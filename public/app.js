@@ -1496,7 +1496,7 @@ function taskForm(task={},sources=[]){
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
 }
 function sourceSettingsForm(source={}){
- const name=source.name||'Nguồn mới',label=esc(name),code=source.id||'new';
+ const name=source.name||'Nguồn mới',label=esc(name),code=source.id?'saved-'+source.id:'draft';
  const unique=(html,key)=>html.replace('for="'+esc(key)+'"','for="source-'+esc(code)+'-'+esc(key)+'"').replace('id="'+esc(key)+'"','id="source-'+esc(code)+'-'+esc(key)+'"');
  const f=(key,...args)=>unique(field(key,...args),key),s=(key,...args)=>unique(select(key,...args),key);
  const authChoices=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']];
