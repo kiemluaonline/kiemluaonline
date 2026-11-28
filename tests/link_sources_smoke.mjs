@@ -60,3 +60,26 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
   await assert.rejects(createSourceLink(az,destination,'fixture-secret',async()=>new Response(bad,{headers:{'Content-Type':'text/plain'}})));
  }
 }
+
+
+{
+ const base=normalizeSource({id:'fixture',name:'Fixture',host:'fixture.org',create_url:'https://fixture.org/create?url={destination}',create_format:'text',create_auth:'bearer',view_url:'https://fixture.org/view/{alias}',view_path:'data.views',view_auth:'header',view_header:'X-API-Key'});
+ const env={LINK_PROVIDER_TOKEN_FIXTURE:'fixture-create',LINK_PROVIDER_TOKEN_FIXTURE_VIEW:'fixture-view'};
+ assert.equal(sourceToken(env,base,'view'),'fixture-view');
+ assert.equal(sourceToken(env,base),'fixture-create');
+ assert.deepEqual(await createSourceLink(base,'https://nhiemvu.click/','fixture-create',async(url,options)=>{
+  assert.equal(options.headers.Authorization,'Bearer fixture-create');
+  assert.equal(options.headers.Accept,'text/plain');
+  assert.equal(options.redirect,'manual');
+  return new Response('https://fixture.org/demo1',{headers:{'Content-Type':'text/plain'}});
+ }),{alias:'demo1',shortUrl:'https://fixture.org/demo1'});
+ assert.equal(await checkSourceView(base,'demo1',sourceToken(env,base,'view'),async(url,options)=>{
+  assert.equal(options.headers['X-API-Key'],'fixture-view');
+  assert.ok(!url.includes('fixture-view'));
+  return response({data:{views:1}});
+ }),1);
+ await assert.rejects(checkSourceView(base,'demo1','',async()=>{throw Error('unexpected fetch');}),/Secret/);
+ assert.throws(()=>normalizeSource({...base,view_header:'Host'}));
+ assert.throws(()=>normalizeSource({...base,view_auth:'bearer',view_url:'https://fixture.org/view/{alias}?api={token}'}));
+ assert.deepEqual(normalizeSource({...source,create_format:'json',create_auth:'query',view_auth:'query'}),source);
+}
