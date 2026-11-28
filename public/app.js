@@ -1386,11 +1386,11 @@ function prepareAdminPage(root,view){
   'admin-withdrawals':{selector:'.admin-withdrawals-panel tbody tr',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['paid','Đã thanh toán'],['rejected','Từ chối'],['invalid_account','Sai tài khoản'],['all','Tất cả']]},
   'admin-shop-orders':{selector:'.sorder-admin-card',labels:[['work','Cần xử lý'],['pending','Chờ xác minh'],['provisional','Chờ giải quyết'],['resolved','Đã giải quyết'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-cards':{selector:'.cards-admin-item',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Chờ phát thẻ'],['delivered','Đã phát'],['rejected','Từ chối'],['all','Tất cả']]},
-  'admin-tasks':{selector:'.admin-tasks-panel tbody tr',labels:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
+  'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
  };
  const config=configs[view];if(!config)return;
  const rows=Array.from(root.querySelectorAll(config.selector));
- const container=rows[0]?.closest('.table-wrap,.sorder-admin-list,.cards-history')||null;
+ const container=rows[0]?.closest('.table-wrap,.sorder-admin-list,.cards-history,.admin-task-list')||null;
  if(!container)return;
  const statusOf=row=>row.dataset.adminStatus||'';
  const work=['pending','approved','provisional'];
@@ -1398,13 +1398,13 @@ function prepareAdminPage(root,view){
  const filters=document.createElement('section');
  filters.className='admin-local-filter';
  const selected=state.adminLocalFilters?.[view]||config.labels[0][0];
- filters.innerHTML=`<div class="admin-filter-tabs" role="group" aria-label="Lọc trạng thái">${config.labels.map(([value,label])=>`<button type="button" class="btn alt" data-admin-local-status="${value}" aria-pressed="${value===selected}">${esc(label)} <span>${rows.filter(row=>matches(row,value)).length}</span></button>`).join('')}</div><label class="admin-search-label">Tìm trong danh sách đã tải<input type="search" class="admin-local-search" placeholder="Nhập tên, email, mã hoặc nội dung..." autocomplete="off"></label><p class="small muted admin-local-count" role="status"></p>`;
+ filters.innerHTML=`<div class="admin-filter-tabs" role="group" aria-label="Lọc trạng thái">${config.labels.map(([value,label])=>`<button type="button" class="btn alt" data-admin-local-status="${value}" aria-pressed="${value===selected}">${esc(label)} <span>${rows.filter(row=>matches(row,value)).length}</span></button>`).join('')}</div><label class="admin-search-label">Tìm trong danh sách đã tải<input type="search" class="admin-local-search" placeholder="${view==='admin-tasks'?'Tìm tên nhiệm vụ hoặc nguồn...':'Nhập tên, email, mã hoặc nội dung...'}" autocomplete="off"></label><p class="small muted admin-local-count" role="status"></p>`;
  container.before(filters);
  let active=selected;
  function apply(){
   const needle=filters.querySelector('input').value.trim().toLocaleLowerCase('vi');
   let count=0;for(const row of rows){row.hidden=!(matches(row,active)&&row.textContent.toLocaleLowerCase('vi').includes(needle));if(!row.hidden)count++;}
-  filters.querySelector('.admin-local-count').textContent=count+'/'+rows.length+' hồ sơ trong danh sách đã tải';
+  filters.querySelector('.admin-local-count').textContent=count+'/'+rows.length+(view==='admin-tasks'?' nhiệm vụ':' hồ sơ trong danh sách đã tải');
   filters.querySelectorAll('[data-admin-local-status]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.adminLocalStatus===active)));
  }
  filters.addEventListener('click',event=>{const button=event.target.closest('[data-admin-local-status]');if(!button)return;active=button.dataset.adminLocalStatus;state.adminLocalFilters??={};state.adminLocalFilters[view]=active;apply();});
@@ -1558,18 +1558,19 @@ async function adminTasks(){
  const rows=selected.map(t=>{
   const max=Math.max(1,Math.min(20,Number(t.link_24h_limit)||1));
   const quota=t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
-  return `<tr data-admin-status="${t.is_active?'active':'suspended'}">
-   <td><strong>${esc(t.title)}</strong><div class="small muted">${esc(t.category)} • ${esc(t.repeat_policy)}</div><div class="btn-row"><button class="btn alt sm" data-action="edit-task" data-id="${esc(t.id)}">Sửa</button><button class="btn danger sm" data-action="delete-task" data-id="${esc(t.id)}" data-title="${esc(t.title)}">Xóa</button></div>
-    ${t.category==='link'?`<div class="small muted">Trang đích cuối (dán vào bên rút gọn link):</div><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(location.origin+'/verify-link?link_return='+encodeURIComponent(t.id))}">📋 Sao chép trang đích</button>`:''}
-   </td>
-   <td class="num">${fmt(t.reward)} Lúa</td>
-   <td><strong>${esc(quota)}</strong><div class="small muted">Hôm nay: ${fmt(t.submitted_today)} đã gửi • ${fmt(t.pending_today)} chờ duyệt</div></td>
-   <td>${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
-    ${t.category==='link'&&t.link_source_id?`<p class="small">${esc(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id)} · ${t.link_source_creation==='api'?'Link riêng qua API':'Link thủ công'}</p>`:''}
-    ${t.category==='link'&&t.review_mode!=='manual'?'<p class="small red">⚠ Link tự quay về cần duyệt tay để không cộng Lúa chỉ bằng CAPTCHA.</p>':''}</td>
-   <td>${t.is_active?chip('active'):chip('suspended')}</td>
-   <td><span class="small muted">Sửa / Xóa ở tên nhiệm vụ</span></td>
-  </tr>`;
+  const provider=t.category==='link'&&t.link_source_id?(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id):'';
+  const mode=t.category==='link'?(t.link_source_creation==='api'?'API riêng':'Link thủ công'):'App';
+  return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
+   <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
+   <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
+   <div class="admin-task-today">Hôm nay: ${fmt(t.submitted_today)} gửi · ${fmt(t.pending_today)} chờ duyệt</div>
+   <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
+   ${t.category==='link'&&t.link_source_id?`<div>Kiểm tra: ${esc(({manual:'Admin đối soát',api_view:'API kiểm tra lượt',api_auto:'API tự động xét thưởng'})[t.link_source_verification]||'Admin đối soát')}</div>`:''}
+   ${t.category==='link'&&t.review_mode!=='manual'?'<div class="red">⚠ Link tự quay về cần duyệt tay; không cộng Lúa chỉ bằng CAPTCHA.</div>':''}</div></details>
+   <div class="admin-task-actions"><button type="button" class="btn alt sm" data-action="edit-task" data-id="${esc(t.id)}">Sửa</button>
+   ${t.category==='link'?`<button type="button" class="btn alt sm" data-action="copy" data-value="${esc(location.origin+'/verify-link?link_return='+encodeURIComponent(t.id))}">Sao chép đích</button>`:''}
+   <button type="button" class="btn danger sm" data-action="delete-task" data-id="${esc(t.id)}" data-title="${esc(t.title)}">Xóa</button></div>
+  </article>`;
  });
  return `${heading('Quản lý nhiệm vụ','Cấu hình phần thưởng, số lượt và trạng thái hiển thị đúng trên thẻ nhiệm vụ thành viên.')}
  <div class="task-filter-row">${[['link','🔗 Link rút gọn'],['app','📱 App']].map(([value,label])=>`<button type="button" class="btn ${category===value?'':'alt'}" data-action="admin-task-filter" data-filter="${value}">${label}</button>`).join('')}</div>
@@ -1579,7 +1580,7 @@ async function adminTasks(){
  ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào. Link thủ công vẫn hoạt động bình thường.</p>'}${sourceSettingsForm()}
 
  </details>`:''}
- <section class="section admin-tasks-panel"><h3>Nhiệm vụ đã tạo (${selected.length})</h3><p class="note">Admin kiểm tra bằng chứng theo từng loại nhiệm vụ. Số lượt hôm nay tính theo giờ Việt Nam.</p>${table(['Tên / trang đích','Lúa','Hạn mức / hôm nay','Duyệt','Trạng thái','Thao tác'],rows)}</section>
+ <section class="section admin-tasks-panel"><h3>Nhiệm vụ đã tạo (${selected.length})</h3><div class="admin-task-list">${rows.length?rows.join(''):empty('Chưa có nhiệm vụ','Tạo nhiệm vụ mới ở phía trên.')}</div></section>
  ${retired.length?`<details class="card section"><summary>Lưu trữ nhiệm vụ cũ (${retired.length})</summary><p class="note">Không hiển thị cho thành viên. Giữ lịch sử và dữ liệu cũ.</p>${retired.map(t=>`<p>${esc(t.title)} · ${esc(t.category)}</p>`).join('')}</details>`:''}`;
 }
 async function adminUsers(){
