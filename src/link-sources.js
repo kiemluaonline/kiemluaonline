@@ -42,6 +42,12 @@ export function normalizeSource(b){
   if(!slugPattern.test(id))throw Error('Mã nguồn: 2–32 chữ thường, số hoặc gạch dưới');
   const name=readText(b.name,80);
   if(name.length<2)throw Error('Nhập tên nhà cung cấp');
+  // Azlink is reserved as an opt-in draft, not a guessed API configuration.
+  const azlink=id==='azlink',enabled=azlink&&(b.enabled==='1'||b.enabled===true)?'1':'0';
+  if(azlink&&!readText(b.host,253)){
+    if(enabled==='1'||[b.short_host,b.create_url,b.view_url,b.short_path,b.alias_path,b.view_path].some(v=>typeof v==='string'&&v.trim()))throw Error('Nhập tên miền API Azlink theo tài liệu trước.');
+    return {id,name,host:'',short_host:'',create_url:'',short_path:'',alias_path:'',view_url:'',view_path:'',paid_confirmed:false,enabled:'0'};
+  }
   const host=domain(readText(b.host,253)),short_host=domain(readText(b.short_host,253)||host);
   const create_url=template(readText(b.create_url,1500),host,'destination');
   const view_url=template(readText(b.view_url,1500),host,'alias');
@@ -49,7 +55,8 @@ export function normalizeSource(b){
   if(create_url&&!short_path)throw Error('Nhập trường JSON chứa link rút gọn');
   if(view_url.includes('{destination}')||create_url.includes('{alias}'))throw Error('Biến API không đúng loại');
   // The diagnostic never approves rewards. Paid semantics still need independent reconciliation.
-  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false};
+  if(azlink&&enabled==='1'&&(!create_url||!short_path||!view_url||!view_path))throw Error('Azlink chưa đủ cấu hình API tạo link và đối soát lượt; chỉ lưu nháp.');
+  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(azlink?{enabled}:{})};
 }
 export function valueAt(data,path){
   if(!path)return undefined;
@@ -63,6 +70,7 @@ export function valueAt(data,path){
 export class SourceDiagnosticError extends Error {}
 const diagnostic=(message)=>new SourceDiagnosticError(message);
 function requestUrl(source,kind,values,token){
+  if(source.id==='azlink'&&source.enabled!=='1')throw diagnostic('Azlink đang tắt; không gọi API đối tác.');
   const tpl=kind==='create'?source.create_url:source.view_url;
   if(!tpl)throw diagnostic(kind==='create'?'Chưa cấu hình API tạo link.':'Chưa cấu hình API kiểm tra view.');
   if(tpl.includes('{token}')&&!token)throw diagnostic('Chưa cài Secret cho nguồn này.');
@@ -136,15 +144,15 @@ export async function settingValue(env,key){
 export async function getSource(env,id){
   if(!slugPattern.test(id))return null;
   const stored=await settingValue(env,SOURCE_PREFIX+id);
-  return stored?normalizeSource(stored):null;
+  return stored?normalizeSource(stored):id==='azlink'?normalizeSource({id:'azlink',name:'Azlink'}):null;
 }
 export function sourceToken(env,source){return typeof env[secretName(source.id)]==='string'?env[secretName(source.id)].trim():'';}
 export function sourceReady(env,source){
-  return Boolean(source?.create_url&&source.short_path&&(!source.create_url.includes('{token}')||sourceToken(env,source)));
+  return Boolean(source?.create_url&&source.short_path&&(source.id!=='azlink'||source.enabled==='1')&&(!source.create_url.includes('{token}')||sourceToken(env,source)));
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
 export function autoRewardEnabled(env,source){
-  return Boolean(source&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()]==='confirmed');
+  return Boolean(source&&(source.id!=='azlink'||source.enabled==='1')&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()]==='confirmed');
 }
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
@@ -161,6 +169,7 @@ export async function validateTaskSource(env,body,category){
   if(!config.id)return config;
   const source=await getSource(env,config.id);
   if(!source)throw Error('Không tìm thấy nguồn rút gọn');
+  if(source.id==='azlink'&&body.is_active&&(source.enabled!=='1'||config.creation!=='api'||!sourceReady(env,source)))throw Error('Azlink đang tắt hoặc chưa kết nối API. Chỉ lưu nhiệm vụ ở trạng thái Tắt / nháp.');
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
     if(config.verification!=='manual'&&(!source.view_url||!source.view_path))throw Error('Chưa cấu hình API kiểm tra view');
