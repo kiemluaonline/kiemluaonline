@@ -1722,7 +1722,7 @@ async function handler(req, env) {
     if(sourceLink){
       if(['api_view','api_auto'].includes(sourceLink.verification))try{
         const source=await getSource(env,sourceLink.id);
-        if(source&&JSON.stringify(source)===sourceLink.config){views=await checkSourceView(source,sourceLink.alias,sourceToken(env,source));verifiedSource=source;}
+        if(source&&JSON.stringify(source)===sourceLink.config){views=await checkSourceView(source,sourceLink.alias,sourceToken(env,source,'view'));verifiedSource=source;}
       }catch{}
       sourceAudit='; Nguồn: '+sourceLink.id+'; Alias: '+sourceLink.alias+'; View API: '+(views===null?'Chưa xác nhận':views)+' (chờ đối soát doanh thu)';
     }
@@ -1887,7 +1887,7 @@ async function handler(req, env) {
         const destination='https://nhiemvu.click/verify-link?link_return='+encodeURIComponent(task.id)+'&link_session='+encodeURIComponent(returnSession);
         const link=await createSourceLink(source,destination,sourceToken(env,source));
         let baseline=null;
-        if(sourceConfig.verification==='api_auto'&&autoRewardEnabled(env,source))try{baseline=await checkSourceView(source,link.alias,sourceToken(env,source));}catch{}
+        if(sourceConfig.verification==='api_auto'&&autoRewardEnabled(env,source))try{baseline=await checkSourceView(source,link.alias,sourceToken(env,source,'view'));}catch{}
         // Alias cannot be assigned to two attempts. No fallback to a shared link.
         const current=await env.DB.prepare('SELECT id FROM task_attempts WHERE id=? AND consumed_by IS NULL AND expires_at>?').bind(attempt,now()).first();
         if(!current)throw Error('Phiên đã thay đổi');
@@ -2149,7 +2149,7 @@ async function handler(req, env) {
           return json({ok:true,...result,message:'Đã tạo link kiểm thử; không có thưởng.'});
         }
         if(body.kind!=='view')fail(400,'Loại kiểm tra không hợp lệ.');
-        const views=await checkSourceView(source,String(body.alias||''),sourceToken(env,source));
+        const views=await checkSourceView(source,String(body.alias||''),sourceToken(env,source,'view'));
         return json({ok:true,views,message:'Số view trong dữ liệu API trả về (có thể chỉ là kỳ thống kê hiện tại); chưa xác minh doanh thu.'});
       }catch(error){fail(502,error instanceof SourceDiagnosticError?error.message:'Không đọc được phản hồi API. Kiểm tra kết nối hoặc thử lại.');}
     }
@@ -2763,7 +2763,7 @@ async function retryPendingLinkViews(env){
    // Rotate unavailable sources too, so one disabled provider cannot starve the queue.
    if(!autoRewardEnabled(env,source)||JSON.stringify(source)!==snap.config)continue;
    let views=null;
-   try{views=await checkSourceView(source,snap.alias,sourceToken(env,source));}catch{}
+   try{views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{}
    await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(JSON.stringify({last:now(),views,stopped:views!==null&&views>1}),key,stamp).run();
    if(!autoRewardEligible({views,baseline:snap.baseline,fastReturn:false,confirmed:autoRewardEnabled(env,source),unchanged:true}))continue;
    const approved=await env.DB.batch([
