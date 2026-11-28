@@ -1496,42 +1496,57 @@ function taskForm(task={},sources=[]){
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
 }
 function sourceSettingsForm(source={}){
- return `<details class="section" ${source.id?'':'id="new-link-source"'}><summary><strong>${esc(source.name||'+ Thêm nguồn mới')}</strong> ${source.id?(source.create_ready?' · Đã có cấu hình tạo link':' · Chưa đủ cấu hình') : ''}${source.id&&source.auto_reward_ready?' · Đã xác nhận tự động thưởng':''}</summary>
- <form data-form="link-source-save" class="section">
- <p class="note">1. Điền cấu hình API GET theo tài liệu từng đối tác. 2. Lưu nguồn và thêm Secret trong Cloudflare nếu cần. 3. Kiểm tra kết nối trước khi bật nhiệm vụ. JSON và text đều được hỗ trợ khi tạo link; API kiểm tra lượt dùng JSON. Nguồn chưa đủ cấu hình thì giữ nhiệm vụ Tắt / nháp.</p>
- ${field('id','Mã nguồn (ví dụ trafficvn)',source.id||'','required maxlength="32" '+(source.id?'readonly':''))}
- ${field('name','Tên nhà cung cấp',source.name||'','required maxlength="80"')}
- ${field('host','Tên miền API',source.host||'','required placeholder="example.com"')}
- ${field('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
- ${source.id==='azlink'?'<p class="note">Azlink · Quick Link dạng text theo tài liệu. Chưa xác nhận tên miền link trả về và API kiểm tra lượt hợp lệ. Chỉ lưu nhiệm vụ Tắt / nháp đến khi đủ cấu hình và đối tác chấp thuận.</p>':''}
- <h4>1. API tạo link</h4>
- ${field('create_url','Đường dẫn API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${select('create_format','Kiểu dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
- ${select('create_auth','Cách xác thực API tạo link',[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']],source.create_auth||'query')}
- ${field('create_header','Tên header nếu chọn Header',source.create_header||'','placeholder="X-API-Key"')}
- ${field('short_path','Trường JSON chứa link (bỏ trống nếu text)',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
- ${field('alias_path','Trường JSON chứa alias (bỏ trống nếu text hoặc lấy cuối URL)',source.alias_path||'','placeholder="data.alias"')}
- <h4>2. API kiểm tra lượt</h4>
- ${field('view_url','API kiểm tra lượt GET JSON',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
- ${field('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
- ${select('view_auth','Cách xác thực API kiểm tra lượt',[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']],source.view_auth||'query')}
- ${field('view_header','Tên header nếu chọn Header',source.view_header||'','placeholder="X-API-Key"')}
- <p class="note">Nếu dùng Header hoặc Bearer cho kiểm tra lượt, đặt key riêng trong Cloudflare Secret ${esc(source.view_auth?source.view_secret_name:source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW')}. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Nếu dùng {token} trong URL, dùng Secret tạo link như trước. Chỉ nhập tên header ở đây, không nhập giá trị key.</p>
- <p class="note">Nếu API trả danh sách view theo ngày, dùng dạng data.chart.*.views để cộng các dòng trong kỳ API trả về. Dùng {destination}, {alias}, {token} theo tài liệu đối tác. Không dán token thật vào đây. Nếu cần token, tạo Secret ${esc(source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA')} trong Cloudflare Worker. ${source.id?(source.token_configured?'Đã có Secret.':'Chưa có Secret (không cần nếu API công khai).'):''}</p>
- <button class="btn" type="submit">Lưu nguồn</button></form>
- ${source.id?`<form class="section card" data-form="link-source-quota"><input type="hidden" name="id" value="${esc(source.id)}">
- <h4>🛡️ Hạn mức riêng của nguồn</h4>
- <p class="note">Giới hạn số lần cấp phiên Link mới trong ngày Việt Nam (00:00 đặt lại), tính chung các nhiệm vụ gắn nguồn này. Tính cả phiên chưa hoàn thành hoặc cấp Link lỗi để bảo vệ nguồn. Phiên cũ đang làm vẫn theo quy tắc cũ. IP dùng chung có thể hết lượt chung. Phiên cũ chưa có mã nguồn lưu riêng được đối chiếu theo cấu hình nhiệm vụ hiện tại. 0 = không giới hạn riêng; các quy tắc chung vẫn áp dụng.</p>
- ${field('account','Lượt cấp / tài khoản / ngày',source.quota?.account??0,'type="number" min="0" max="1000" step="1" required')}
- ${field('ip','Lượt cấp / IP hoặc nhóm IPv6 / ngày',source.quota?.ip??0,'type="number" min="0" max="1000" step="1" required')}
- ${field('browser','Lượt cấp / mã trình duyệt / ngày',source.quota?.browser??0,'type="number" min="0" max="1000" step="1" required')}
- <button class="btn" type="submit">Lưu hạn mức nguồn</button></form>`:''}
- ${source.id?`<form class="section" data-form="link-source-test"><input type="hidden" name="id" value="${esc(source.id)}">
- ${select('kind','Kiểm tra API',[...(source.view_url&&source.view_path?[['view','Kiểm tra view']]:[]),['create','Tạo link kiểm thử (không thưởng)']],source.view_url&&source.view_path?'view':'create')}
- <p class="note">Tạo link kiểm thử sẽ tạo một link thật bên đối tác, kể cả khi phản hồi không hợp lệ. Chỉ bấm một lần; nếu lỗi, đọc thông báo trước khi thử lại. Không phát thưởng.</p>
- ${field('alias','Alias để kiểm tra view','','placeholder="Alias thật đã có"')}
- <button class="btn alt" type="submit">Kiểm tra kết nối</button><pre data-source-result role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></form><button type="button" class="btn danger sm" data-action="delete-link-source" data-id="${esc(source.id)}" data-name="${esc(source.name)}">Xóa nguồn</button>`:''}
- </details>`;
+ const name=source.name||'Nguồn mới',label=esc(name),code=source.id?'saved-'+source.id:'draft';
+ const unique=(html,key)=>html.replace('for="'+esc(key)+'"','for="source-'+esc(code)+'-'+esc(key)+'"').replace('id="'+esc(key)+'"','id="source-'+esc(code)+'-'+esc(key)+'"');
+ const f=(key,...args)=>unique(field(key,...args),key),s=(key,...args)=>unique(select(key,...args),key);
+ const authChoices=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']];
+ const secret=source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA',viewSecret=source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW';
+ return `<details class="source-entry" name="admin-link-source" data-source-entry ${source.id?'':'id="new-link-source"'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
+ <div class="source-body">
+ ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.id)}</code></p>`:''}
+ <form data-form="link-source-save" data-source-name="${label}">
+ <details class="source-part" ${source.id?'':'open'}><summary>${label} · Thông tin nguồn</summary><div class="source-part-body">
+ ${f('id','Mã nguồn',source.id||'','required maxlength="32" '+(source.id?'readonly':''))}
+ ${f('name','Tên nhà cung cấp',source.name||'','required maxlength="80"')}
+ ${f('host','Tên miền API',source.host||'','required placeholder="example.com"')}
+ ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
+ </div></details>
+ <details class="source-part"><summary>${label} · API tạo Link</summary><div class="source-part-body">
+ ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Chờ xác nhận API kiểm tra lượt và sự chấp thuận của đối tác.</p>':''}
+ ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ ${s('create_format','Dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
+ ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
+ ${f('create_header','Tên header (nếu chọn Header)',source.create_header||'','placeholder="X-API-Key"')}
+ ${f('short_path','Trường JSON chứa link (bỏ trống nếu text)',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
+ ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}
+ <p class="note">Secret Cloudflare: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Không dán key thật vào ô API.</p>
+ </div></details>
+ <details class="source-part"><summary>${label} · API kiểm tra lượt</summary><div class="source-part-body">
+ ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
+ ${f('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
+ ${s('view_auth','Xác thực API',authChoices,source.view_auth||'query')}
+ ${f('view_header','Tên header (nếu chọn Header)',source.view_header||'','placeholder="X-API-Key"')}
+ <details class="source-help"><summary>Hướng dẫn Secret và trường dữ liệu</summary><p class="note">Header/Bearer dùng Secret riêng <code>${esc(viewSecret)}</code>. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Với {token} trong URL, dùng Secret tạo link. data.chart.*.views cộng các dòng của kỳ thống kê API trả về; không mặc định là lượt được tính tiền.</p></details>
+ </div></details>
+ <button class="btn sm source-save" type="submit">Lưu cấu hình ${label}</button></form>
+ ${source.id?`<details class="source-part"><summary>${label} · Giới hạn lượt cấp</summary><div class="source-part-body">
+ <form data-form="link-source-quota" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
+ <p class="note">0 = không giới hạn riêng. Đặt lại 00:00 giờ Việt Nam.</p>
+ <div class="source-quota-grid">
+ ${f('account','Tài khoản / ngày',source.quota?.account??0,'type="number" min="0" max="1000" step="1" required')}
+ ${f('ip','IP / nhóm IPv6 / ngày',source.quota?.ip??0,'type="number" min="0" max="1000" step="1" required')}
+ ${f('browser','Mã trình duyệt / ngày',source.quota?.browser??0,'type="number" min="0" max="1000" step="1" required')}
+ </div>
+ <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Tính chung các nhiệm vụ của ${label}, kể cả cấp link lỗi hoặc chưa hoàn thành. IP dùng chung có thể hết lượt chung. Phiên cũ theo quy tắc cũ; phiên chưa lưu mã nguồn đối chiếu theo cấu hình nhiệm vụ hiện tại. Quy tắc chung vẫn áp dụng.</p></details>
+ <button class="btn sm source-save" type="submit">Lưu giới hạn ${label}</button></form></div></details>
+ <details class="source-part"><summary>${label} · Kiểm tra kết nối</summary><div class="source-part-body">
+ <form data-form="link-source-test" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
+ ${s('kind','Loại kiểm tra',[...(source.view_url&&source.view_path?[['view','Kiểm tra view']]:[]),['create','Tạo link kiểm thử (không thưởng)']],source.view_url&&source.view_path?'view':'create')}
+ <p class="note">Tạo link thật bên đối tác, không thưởng. Chỉ bấm một lần.</p>
+ ${f('alias','Alias (khi kiểm tra view)','','placeholder="Alias thật đã có"')}
+ <button class="btn alt sm" type="submit">Kiểm tra ${label}</button><pre data-source-result role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></form></div></details>
+ <details class="source-part source-danger"><summary>${label} · Xóa nguồn</summary><div class="source-part-body"><button type="button" class="btn danger sm" data-action="delete-link-source" data-id="${esc(source.id)}" data-name="${label}">Xóa ${label}</button></div></details>`:''}
+ </div></details>`;
 }
 async function adminTasks(){
  const [d,s]=await Promise.all([api('/api/admin/tasks'),api('/api/admin/link-sources')]);state.adminTasks=d.tasks;
@@ -1560,7 +1575,7 @@ async function adminTasks(){
  <div class="task-filter-row">${[['link','🔗 Link rút gọn'],['app','📱 App']].map(([value,label])=>`<button type="button" class="btn ${category===value?'':'alt'}" data-action="admin-task-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-open-reviews">Duyệt nhiệm vụ ${category==='link'?'Link':'App'}</button></div>
  <details class="card admin-fold" ${edit?'open':''}><summary>${edit?'✎ Chỉnh sửa nhiệm vụ':'+ Tạo nhiệm vụ mới'}</summary>${taskForm(edit||{},sources)}</details>
- ${category==='link'?` <details class="card section admin-fold" id="link-source-manager"><summary>🔗 Quản lý nguồn rút gọn (${sources.length})</summary><p class="note">Tự cấu hình nguồn GET/JSON hoặc GET/text, xác thực qua URL, header hoặc Bearer theo tài liệu đối tác. Không cần sửa mã nguồn cho API tương thích. API POST hoặc định dạng khác chưa hỗ trợ; không đoán cấu hình.</p>
+ ${category==='link'?` <details class="card section admin-fold" id="link-source-manager"><summary>🔗 Quản lý nguồn rút gọn (${sources.length})</summary><p class="note">Chọn đúng nguồn để chỉnh sửa. Mỗi lần chỉ mở một nguồn.</p>
  ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào. Link thủ công vẫn hoạt động bình thường.</p>'}${sourceSettingsForm()}
 
  </details>`:''}
@@ -2266,6 +2281,10 @@ app.addEventListener('keydown',e=>{
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 });
+// Keep only one provider expanded, including browsers without details name grouping.
+app.addEventListener('click',e=>{const summary=e.target.closest('[data-source-entry] > summary');if(summary&&!summary.parentElement.open){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==summary.parentElement)other.open=false;}});
+// Reveal required inputs in collapsed sections when native validation rejects a save.
+app.addEventListener('invalid',e=>{if(e.target.closest('[data-source-entry]'))for(let p=e.target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;},true);
 app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
@@ -2434,7 +2453,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
   if(act==='delete-link-source'){if(!localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-tasks');return;}
-  if(act==='add-link-source'){const panel=document.getElementById('new-link-source');if(panel){panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});}return;}
+  if(act==='add-link-source'){const panel=document.getElementById('new-link-source');if(panel){document.getElementById('link-source-manager').open=true;for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});}return;}
   if(act==='admin-task-filter'){state.adminTaskFilter=el.dataset.filter==='app'?'app':'link';state.taskEdit=null;await navigate('admin-tasks');return;}
   if(act==='admin-queue'&&state.me?.user?.role==='admin'){
    const view=el.dataset.view;if(!['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards'].includes(view))return;
@@ -2629,14 +2648,14 @@ app.addEventListener('submit',async e=>{
   }
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-save'){
-    await api('/api/admin/link-sources','POST',b);toast('Đã lưu nguồn rút gọn.');await navigate('admin-tasks');return;
+    await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-tasks');return;
   }
   if(kind==='link-source-quota'){
-    await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu hạn mức riêng nguồn.');await navigate('admin-tasks');return;
+    await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu giới hạn '+form.dataset.sourceName+'.');await navigate('admin-tasks');return;
   }
   if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
-    if(b.kind==='create'&&!localizedConfirm('Thao tác này tạo một link thật bên đối tác, không thưởng. Bạn muốn tạo một link kiểm thử mới?'))return;
+    if(b.kind==='create'&&!localizedConfirm('Tạo một link kiểm thử thật cho '+form.dataset.sourceName+'? Không cộng thưởng.'))return;
     if(output)output.textContent='Đang kiểm tra...';
     try{const r=await api('/api/admin/link-sources/check','POST',b);if(output)output.textContent=JSON.stringify(r,null,2);}
     catch(error){if(output)output.textContent=error.message||'Kiểm tra thất bại';throw error;}return;
