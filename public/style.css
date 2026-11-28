@@ -2043,3 +2043,27 @@ body.task-result-open{overflow:hidden}
 /* Public introduction: three remaining task categories, balanced on mobile. */
 .welcome-site .welcome-type-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:730px){.welcome-site .welcome-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.welcome-site .welcome-type-grid>.welcome-type-card:last-child{grid-column:1/-1}}
+
+
+/* Compact Admin source manager: isolated provider sections, clear labels. */
+#link-source-manager .source-entry{margin:8px 0;border:1px solid #d0e0d4;border-radius:12px;overflow:hidden}
+#link-source-manager .source-entry>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;cursor:pointer;list-style:none}
+#link-source-manager .source-entry>summary::-webkit-details-marker{display:none}
+#link-source-manager .source-entry>summary::before{content:"▸";font-size:14px}
+#link-source-manager .source-entry[open]>summary::before{content:"▾"}
+#link-source-manager .source-entry[open]>summary{background:#e9f3ec;color:#154a35}
+#link-source-manager .source-state{font-size:12px;font-weight:400;opacity:.85;margin-left:auto}
+#link-source-manager .source-body{padding:10px}
+#link-source-manager .source-identity{font-size:13px;margin:0 0 10px;overflow-wrap:anywhere}
+#link-source-manager .source-part{border:1px solid #d0e0d4;border-radius:9px;margin:6px 0;overflow:hidden}
+#link-source-manager .source-part>summary{padding:11px;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+#link-source-manager .source-part[open]>summary{border-bottom:1px solid #d0e0d4}
+#link-source-manager .source-part-body{padding:10px}
+#link-source-manager .source-part-body .field{margin:8px 0;min-width:0}
+#link-source-manager .source-part-body .note{font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+#link-source-manager .source-help{font-size:13px;margin:9px 0}
+#link-source-manager .source-help>summary{cursor:pointer;font-weight:600}
+#link-source-manager .source-save{margin:8px 0;max-width:100%;white-space:normal}
+#link-source-manager .source-quota-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px 10px}
+#link-source-manager .source-danger>summary{color:#a73c36;font-size:13px}
+#link-source-manager [data-source-result]:empty{display:none}
