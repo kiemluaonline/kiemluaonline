@@ -2110,6 +2110,7 @@ async function handler(req, env) {
       const rows=await env.DB.prepare("SELECT value FROM settings WHERE key LIKE 'link_source_config:%' ORDER BY key LIMIT 100").all();
       const sources=new Map();
       for(const row of rows.results){const source=normalizeSource(JSON.parse(row.value));sources.set(source.id,source);}
+      if(!sources.has('azlink'))sources.set('azlink',await getSource(env,'azlink'));
       const policies=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_quota:%'").all();
       const quotas=new Map(policies.results.map(row=>[row.key,normalizeSourceQuota(JSON.parse(row.value))]));
       return json({sources:[...sources.values()].map(source=>({...presentSource(env,source),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
