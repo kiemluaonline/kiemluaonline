@@ -39,6 +39,19 @@ function viewPath(v){
   if(parts.length!==2||!parts[0]||!parts[1])throw Error('Đường dẫn tổng view cần dạng danh_sach.*.views');
   jsonPath(parts[0]);jsonPath(parts[1]);return v;
 }
+// Optional header credentials are server-side only. Preserve the old normalized
+// shape for existing GET/JSON sources so saved attempt snapshots remain valid.
+function authOptions(b,kind,url){
+ const mode=readText(b[kind+'_auth'],16)||'query';
+ if(!['query','header','bearer'].includes(mode))throw Error('Kiểu xác thực API không hợp lệ');
+ if(mode==='query')return {};
+ if(url.includes('{token}'))throw Error('Xác thực bằng header không dùng {token} trong URL.');
+ if(mode==='bearer')return {[kind+'_auth']:mode};
+ const header=readText(b[kind+'_header'],64);
+ if(!/^x-[a-z0-9-]{1,60}$/i.test(header)||/^(?:x-forwarded-|x-real-ip|x-tram-|x-tl-)/i.test(header))throw Error('Tên header API phải có dạng X-API-Key hoặc header X-… hợp lệ.');
+ return {[kind+'_auth']:mode,[kind+'_header']:header};
+}
+function isTextCreate(source){return source.create_format==='text'||(source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url);}
 export function normalizeSource(b){
   const id=readText(b.id,32).toLowerCase();
   if(!slugPattern.test(id))throw Error('Mã nguồn: 2–32 chữ thường, số hoặc gạch dưới');
@@ -48,12 +61,16 @@ export function normalizeSource(b){
   const create_url=template(readText(b.create_url,1500),host,'destination');
   const view_url=template(readText(b.view_url,1500),host,'alias');
   const short_path=jsonPath(readText(b.short_path,180)),alias_path=jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
-  const textCreate=id==='azlink'&&host==='azlink.io'&&create_url===AZLINK_DRAFT.create_url;
-  if(id==='azlink'&&create_url&&!textCreate)throw Error('Azlink hiện chỉ hỗ trợ mẫu Quick Link đã xác nhận.');
+  const legacyText=id==='azlink'&&host==='azlink.io'&&create_url===AZLINK_DRAFT.create_url;
+  const format=readText(b.create_format,12)||(legacyText?'text':'json');
+  if(!['json','text'].includes(format))throw Error('Định dạng tạo link không hợp lệ.');
+  const textCreate=format==='text'||legacyText;
+  if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
+  const createAuth=authOptions(b,'create',create_url),viewAuth=authOptions(b,'view',view_url);
   if(create_url&&!short_path&&!textCreate)throw Error('Nhập trường JSON chứa link rút gọn');
   if(view_url.includes('{destination}')||create_url.includes('{alias}'))throw Error('Biến API không đúng loại');
   // The diagnostic never approves rewards. Paid semantics still need independent reconciliation.
-  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false};
+  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(textCreate&&!legacyText?{create_format:'text'}:{}),...createAuth,...viewAuth};
 }
 export function valueAt(data,path){
   if(!path)return undefined;
@@ -74,27 +91,34 @@ function requestUrl(source,kind,values,token){
 }
 async function getJson(source,kind,values,token,fetcher){
   const url=requestUrl(source,kind,values,token);
-  const plain=kind==='create'&&source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url;
+  const plain=kind==='create'&&isTextCreate(source);
+  const mode=source[kind+'_auth']||'query';
+  const headers={Accept:plain?'text/plain':'application/json'};
+  if(mode!=='query'){
+   if(!token)throw diagnostic('Chưa cài Secret cho API này.');
+   if(mode==='bearer')headers.Authorization='Bearer '+token;
+   else headers[source[kind+'_header']]=token;
+  }
   let response;
-  try{response=await fetcher(url,{method:'GET',redirect:'manual',headers:{Accept:plain?'text/plain':'application/json'},signal:AbortSignal.timeout(8000)});}
+  try{response=await fetcher(url,{method:'GET',redirect:'manual',headers,signal:AbortSignal.timeout(8000)});}
   catch(error){throw diagnostic(error?.name==='TimeoutError'||error?.name==='AbortError'?'API không phản hồi trong 8 giây.':'Không kết nối được API; kiểm tra đường dẫn và hỏi nhà cung cấp.');}
   if(response.status>=300&&response.status<400)throw diagnostic('API trả chuyển hướng HTTP '+Number(response.status)+'. Cần URL API trực tiếp; không chuyển tiếp Token.');
   if(!response.ok)throw diagnostic('API trả HTTP '+Number(response.status)+'. '+([401,403].includes(response.status)?'Kiểm tra Token hoặc quyền truy cập API.':'Kiểm tra đường dẫn và trạng thái nhà cung cấp.'));
   const ct=response.headers.get('content-type')||'';
-  if(plain?!/^text\/plain(?:\s*;|$)/i.test(ct):!/\bapplication\/(?:[\w.+-]+\+)?json\b/i.test(ct))throw diagnostic(plain?'Azlink chưa trả phản hồi text/plain đúng định dạng.':'API không khai báo Content-Type JSON. Kiểm tra có chọn Developer API JSON hay không.');
+  if(plain?!/^text\/plain(?:\s*;|$)/i.test(ct):!/\bapplication\/(?:[\w.+-]+\+)?json\b/i.test(ct))throw diagnostic(plain?'API chưa trả phản hồi text/plain đúng định dạng.':'API không khai báo Content-Type JSON. Kiểm tra có chọn Developer API JSON hay không.');
   const reader=response.body?.getReader();
   if(!reader)throw diagnostic('API không trả dữ liệu.');
   let size=0,raw='';const decoder=new TextDecoder();
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536)throw diagnostic('JSON vượt giới hạn 64 KB.');raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
-  if(plain){const link=raw.trim();if(!/^https:\/\/[^\s]+$/.test(link))throw diagnostic('Azlink không trả một link HTTPS hợp lệ.');return link;}
+  if(plain){const link=raw.trim();if(!/^https:\/\/[^\s]+$/.test(link))throw diagnostic('API không trả một link HTTPS hợp lệ.');return link;}
   let data;try{data=JSON.parse(raw);}catch{throw diagnostic('API trả nội dung không phải JSON hợp lệ.');}
   if(data?.status==='error'||data?.success===false)throw diagnostic('Nhà cung cấp báo lỗi trong JSON. Kiểm tra Token, URL đích và quyền tạo link.');
   return data;
 }
 export async function createSourceLink(source,destination,token,fetcher=fetch){
   const data=await getJson(source,'create',{destination},token,fetcher);
-  const plain=source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url;
+  const plain=isTextCreate(source);
   const link=plain?data:valueAt(data,source.short_path);
   if(typeof link!=='string')throw diagnostic('Không tìm thấy link trong trường JSON đã cấu hình. Kiểm tra tên trường chứa link, phân biệt chữ hoa và chữ thường.');
   if(link.length>700||(token&&link.includes(token)))throw diagnostic('Link trả về không hợp lệ.');
@@ -111,7 +135,7 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
     if(source.short_host==='www.'+u.hostname)throw diagnostic('API trả tên miền không có www.; kiểm tra tên miền link rút gọn thực tế.');
     throw diagnostic('API trả tên miền khác tên miền link rút gọn đã cấu hình.');
   }
-  if(plain&&(u.search||!u.pathname.split('/').filter(Boolean).length||u.pathname==='/st'))throw diagnostic('Azlink trả URL không phải link rút gọn trực tiếp.');
+  if(plain&&(u.search||!u.pathname.split('/').filter(Boolean).length||u.pathname==='/st'))throw diagnostic('API trả URL không phải link rút gọn trực tiếp.');
   const alias=!plain&&source.alias_path?valueAt(data,source.alias_path):u.pathname.split('/').filter(Boolean).pop();
   if(typeof alias!=='string'||!aliasPattern.test(alias)||(token&&alias.includes(token)))throw diagnostic('Alias trả về không hợp lệ.');
   return {alias,shortUrl:u.href};
@@ -147,10 +171,12 @@ export async function getSource(env,id){
   const stored=await settingValue(env,SOURCE_PREFIX+id);
   return stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;
 }
-export function sourceToken(env,source){return typeof env[secretName(source.id)]==='string'?env[secretName(source.id)].trim():'';}
+export function viewSecretName(source){return secretName(source.id)+(source.view_auth?'_VIEW':'');}
+export function sourceToken(env,source,kind='create'){const key=kind==='view'?viewSecretName(source):secretName(source.id);return typeof env[key]==='string'?env[key].trim():'';}
+export function viewReady(env,source){return Boolean(source?.view_url&&source.view_path&&(!(source.view_auth||source.view_url.includes('{token}'))||sourceToken(env,source,'view')));}
 export function sourceReady(env,source){
-  if(source?.id==='azlink')return Boolean(source.create_url===AZLINK_DRAFT.create_url&&source.view_url&&source.view_path&&sourceToken(env,source));
-  return Boolean(source?.create_url&&source.short_path&&(!source.create_url.includes('{token}')||sourceToken(env,source)));
+  const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
+  return ready&&(source.id!=='azlink'||viewReady(env,source));
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
 export function autoRewardEnabled(env,source){
@@ -159,7 +185,7 @@ export function autoRewardEnabled(env,source){
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
 }
-export function presentSource(env,source){return {...source,secret_name:secretName(source.id),token_configured:Boolean(sourceToken(env,source)),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
+export function presentSource(env,source){return {...source,create_format:isTextCreate(source)?'text':'json',secret_name:secretName(source.id),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
 export function taskSourceConfig(body,category){
   if(category!=='link')return {id:'',creation:'manual',verification:'manual'};
   const id=readText(body.link_source_id,32),creation=body.link_source_creation||'manual',verification=body.link_source_verification||'manual';
@@ -174,7 +200,7 @@ export async function validateTaskSource(env,body,category){
   if(source.id==='azlink'&&body.is_active&&(config.creation!=='api'||!sourceReady(env,source)))throw Error('Azlink chưa đủ cấu hình API tạo link và kiểm tra lượt. Chỉ lưu Tắt / nháp.');
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
-    if(config.verification!=='manual'&&(!source.view_url||!source.view_path))throw Error('Chưa cấu hình API kiểm tra view');
+    if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view');
     if(config.verification==='api_auto'&&!autoRewardEnabled(env,source))throw Error('Nguồn chưa được xác nhận điều kiện tính tiền. Chỉ lưu tự động ở trạng thái nháp hoặc chọn Admin duyệt.');
   }
   return config;
