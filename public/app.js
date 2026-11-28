@@ -1498,17 +1498,25 @@ function taskForm(task={},sources=[]){
 function sourceSettingsForm(source={}){
  return `<details class="section" ${source.id?'':'id="new-link-source"'}><summary><strong>${esc(source.name||'+ Thêm nguồn mới')}</strong> ${source.id?(source.create_ready?' · Đã có cấu hình tạo link':' · Chưa đủ cấu hình') : ''}${source.id&&source.auto_reward_ready?' · Đã xác nhận tự động thưởng':''}</summary>
  <form data-form="link-source-save" class="section">
- <p class="note">1. Nhập tên miền và mẫu API GET/JSON theo tài liệu đối tác. 2. Lưu nguồn và thêm Secret trong Cloudflare nếu cần. 3. Tạo một link kiểm thử, rồi mới bật nhiệm vụ. Không có API View thì để trống cả hai ô View và chọn Admin đối soát.</p>
+ <p class="note">1. Điền cấu hình API GET theo tài liệu từng đối tác. 2. Lưu nguồn và thêm Secret trong Cloudflare nếu cần. 3. Kiểm tra kết nối trước khi bật nhiệm vụ. JSON và text đều được hỗ trợ khi tạo link; API kiểm tra lượt dùng JSON. Nguồn chưa đủ cấu hình thì giữ nhiệm vụ Tắt / nháp.</p>
  ${field('id','Mã nguồn (ví dụ trafficvn)',source.id||'','required maxlength="32" '+(source.id?'readonly':''))}
  ${field('name','Tên nhà cung cấp',source.name||'','required maxlength="80"')}
  ${field('host','Tên miền API',source.host||'','required placeholder="example.com"')}
  ${field('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
  ${source.id==='azlink'?'<p class="note">Azlink · Quick Link dạng text theo tài liệu. Chưa xác nhận tên miền link trả về và API kiểm tra lượt hợp lệ. Chỉ lưu nhiệm vụ Tắt / nháp đến khi đủ cấu hình và đối tác chấp thuận.</p>':''}
- ${field('create_url',source.id==='azlink'?'API tạo link GET text':'API tạo link GET JSON',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${source.id==='azlink'?'<input type="hidden" name="short_path" value="">':field('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
- ${source.id==='azlink'?'<input type="hidden" name="alias_path" value="">':field('alias_path','Trường JSON chứa alias (bỏ trống nếu lấy cuối URL)',source.alias_path||'','placeholder="data.alias"')}
+ <h4>1. API tạo link</h4>
+ ${field('create_url','Đường dẫn API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ ${select('create_format','Kiểu dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
+ ${select('create_auth','Cách xác thực API tạo link',[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']],source.create_auth||'query')}
+ ${field('create_header','Tên header nếu chọn Header',source.create_header||'','placeholder="X-API-Key"')}
+ ${field('short_path','Trường JSON chứa link (bỏ trống nếu text)',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
+ ${field('alias_path','Trường JSON chứa alias (bỏ trống nếu text hoặc lấy cuối URL)',source.alias_path||'','placeholder="data.alias"')}
+ <h4>2. API kiểm tra lượt</h4>
  ${field('view_url','API kiểm tra lượt GET JSON',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
- ${field('view_path','Trường JSON chứa tổng view',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
+ ${field('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
+ ${select('view_auth','Cách xác thực API kiểm tra lượt',[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']],source.view_auth||'query')}
+ ${field('view_header','Tên header nếu chọn Header',source.view_header||'','placeholder="X-API-Key"')}
+ <p class="note">Nếu dùng Header hoặc Bearer cho kiểm tra lượt, đặt key riêng trong Cloudflare Secret ${esc(source.view_auth?source.view_secret_name:source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW')}. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Nếu dùng {token} trong URL, dùng Secret tạo link như trước. Chỉ nhập tên header ở đây, không nhập giá trị key.</p>
  <p class="note">Nếu API trả danh sách view theo ngày, dùng dạng data.chart.*.views để cộng các dòng trong kỳ API trả về. Dùng {destination}, {alias}, {token} theo tài liệu đối tác. Không dán token thật vào đây. Nếu cần token, tạo Secret ${esc(source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA')} trong Cloudflare Worker. ${source.id?(source.token_configured?'Đã có Secret.':'Chưa có Secret (không cần nếu API công khai).'):''}</p>
  <button class="btn" type="submit">Lưu nguồn</button></form>
  ${source.id?`<form class="section card" data-form="link-source-quota"><input type="hidden" name="id" value="${esc(source.id)}">
@@ -1552,7 +1560,7 @@ async function adminTasks(){
  <div class="task-filter-row">${[['link','🔗 Link rút gọn'],['app','📱 App']].map(([value,label])=>`<button type="button" class="btn ${category===value?'':'alt'}" data-action="admin-task-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-open-reviews">Duyệt nhiệm vụ ${category==='link'?'Link':'App'}</button></div>
  <details class="card admin-fold" ${edit?'open':''}><summary>${edit?'✎ Chỉnh sửa nhiệm vụ':'+ Tạo nhiệm vụ mới'}</summary>${taskForm(edit||{},sources)}</details>
- ${category==='link'?` <details class="card section admin-fold" id="link-source-manager"><summary>🔗 Quản lý nguồn rút gọn (${sources.length})</summary><p class="note">Thêm hoặc sửa nguồn GET/JSON theo tài liệu nhà cung cấp. Không cần sửa mã nguồn cho API tương thích. Nguồn khác định dạng hoặc không cung cấp API có thể dùng link thủ công.</p>
+ ${category==='link'?` <details class="card section admin-fold" id="link-source-manager"><summary>🔗 Quản lý nguồn rút gọn (${sources.length})</summary><p class="note">Tự cấu hình nguồn GET/JSON hoặc GET/text, xác thực qua URL, header hoặc Bearer theo tài liệu đối tác. Không cần sửa mã nguồn cho API tương thích. API POST hoặc định dạng khác chưa hỗ trợ; không đoán cấu hình.</p>
  ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào. Link thủ công vẫn hoạt động bình thường.</p>'}${sourceSettingsForm()}
 
  </details>`:''}
