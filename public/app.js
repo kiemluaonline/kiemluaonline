@@ -1503,9 +1503,10 @@ function sourceSettingsForm(source={}){
  ${field('name','Tên nhà cung cấp',source.name||'','required maxlength="80"')}
  ${field('host','Tên miền API',source.host||'','required placeholder="example.com"')}
  ${field('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
- ${field('create_url','API tạo link GET JSON',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${field('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
- ${field('alias_path','Trường JSON chứa alias (bỏ trống nếu lấy cuối URL)',source.alias_path||'','placeholder="data.alias"')}
+ ${source.id==='azlink'?'<p class="note">Azlink · Quick Link dạng text theo tài liệu. Chưa xác nhận tên miền link trả về và API kiểm tra lượt hợp lệ. Chỉ lưu nhiệm vụ Tắt / nháp đến khi đủ cấu hình và đối tác chấp thuận.</p>':''}
+ ${field('create_url',source.id==='azlink'?'API tạo link GET text':'API tạo link GET JSON',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ ${source.id==='azlink'?'<input type="hidden" name="short_path" value="">':field('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
+ ${source.id==='azlink'?'<input type="hidden" name="alias_path" value="">':field('alias_path','Trường JSON chứa alias (bỏ trống nếu lấy cuối URL)',source.alias_path||'','placeholder="data.alias"')}
  ${field('view_url','API kiểm tra lượt GET JSON',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
  ${field('view_path','Trường JSON chứa tổng view',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
  <p class="note">Nếu API trả danh sách view theo ngày, dùng dạng data.chart.*.views để cộng các dòng trong kỳ API trả về. Dùng {destination}, {alias}, {token} theo tài liệu đối tác. Không dán token thật vào đây. Nếu cần token, tạo Secret ${esc(source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA')} trong Cloudflare Worker. ${source.id?(source.token_configured?'Đã có Secret.':'Chưa có Secret (không cần nếu API công khai).'):''}</p>

@@ -45,3 +45,18 @@ assert.equal(autoRewardEnabled({LINK_PROVIDER_PAID_VIEW_CONFIRMED_TRAFFICVN:'con
 const valid={views:1,baseline:0,fastReturn:false,confirmed:true,unchanged:true};
 assert.equal(autoRewardEligible(valid),true);
 for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{fastReturn:true},{confirmed:false},{unchanged:false}])assert.equal(autoRewardEligible({...valid,...x}),false);
+
+
+{
+ const az=normalizeSource({id:'azlink',name:'Azlink',host:'azlink.io',short_host:'azlink.io',create_url:'https://azlink.io/st?apikey={token}&url={destination}&format=text'});
+ const destination='https://nhiemvu.click/verify-link?a=1&b=2';
+ assert.deepEqual(await createSourceLink(az,destination,'fixture-secret',async(url,options)=>{
+  assert.equal(new URL(url).searchParams.get('url'),destination);
+  assert.equal(new URL(url).searchParams.get('format'),'text');
+  assert.equal(options.redirect,'manual');
+  return new Response('https://azlink.io/demo123',{headers:{'Content-Type':'text/plain'}});
+ }),{alias:'demo123',shortUrl:'https://azlink.io/demo123'});
+ for(const bad of ['https://evil.test/demo123','https://azlink.io/st?apikey=fixture-secret','invalid']){
+  await assert.rejects(createSourceLink(az,destination,'fixture-secret',async()=>new Response(bad,{headers:{'Content-Type':'text/plain'}})));
+ }
+}
