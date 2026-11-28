@@ -2067,3 +2067,21 @@ body.task-result-open{overflow:hidden}
 #link-source-manager .source-quota-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px 10px}
 #link-source-manager .source-danger>summary{color:#a73c36;font-size:13px}
 #link-source-manager [data-source-result]:empty{display:none}
+
+
+/* Compact Admin task cards, independent of the generic responsive tables. */
+.admin-tasks-panel .admin-task-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:9px}
+.admin-tasks-panel .admin-task-item{border:1px solid #d6e1d9;border-radius:12px;padding:11px 12px;background:var(--card,#fff);min-width:0}
+.admin-tasks-panel .admin-task-item[hidden]{display:none!important}
+.admin-tasks-panel .admin-task-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.admin-tasks-panel .admin-task-name{font-size:16px;min-width:0;overflow-wrap:anywhere}
+.admin-tasks-panel .admin-task-top .chip{flex-shrink:0;font-size:11px;white-space:nowrap;padding:3px 7px}
+.admin-tasks-panel .admin-task-metrics{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:5px 0 2px;font-size:14px}
+.admin-tasks-panel .admin-task-metrics strong{color:#166348;font-size:16px}
+.admin-tasks-panel .admin-task-today{font-size:12px;color:var(--muted,#65766e);line-height:1.4}
+.admin-tasks-panel .admin-task-info{font-size:12px;margin:5px 0}
+.admin-tasks-panel .admin-task-info>summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.4}
+.admin-tasks-panel .admin-task-info>div{margin:5px 0}
+.admin-tasks-panel .admin-task-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px}
+.admin-tasks-panel .admin-task-actions .btn{min-height:36px;padding:6px 10px;font-size:12px;line-height:1.25;margin:0;white-space:normal}
+@media(max-width:600px){.admin-tasks-panel .admin-task-list{grid-template-columns:minmax(0,1fr)}.admin-tasks-panel .admin-task-actions .btn{min-height:40px}}
