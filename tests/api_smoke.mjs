@@ -2454,6 +2454,27 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   const lateHistory=(await call('/api/history','GET',undefined,member.cookie,ip,device)).data;
   assert.equal(lateHistory.wallet_entries.find(w=>w.reference_id===delayed.id).reason,'Nhiệm vụ đã duyệt');
   assert.doesNotMatch(JSON.stringify(lateHistory),/delayedFixture|API_AUTO_V1|link_view_retry/);
+  // New risk hold: two independent server-observed activity signals.
+  const heldTask=await call('/api/admin/tasks','POST',{...cfg,title:'Risk hold fixture'},admCookie);assert.equal(heldTask.status,201);
+  views=0;globalThis.fetch=async raw=>new Response(JSON.stringify(new URL(raw).pathname==='/create'?{shortenedUrl:'https://example.com/go/riskHeldFixture'}:{views}),{headers:{'Content-Type':'application/json'}});
+  const hp='/api/tasks/'+heldTask.data.id;
+  const hs=await call(hp+'/start','POST',{},member.cookie,ip,device);assert.equal(hs.status,200,JSON.stringify(hs));
+  sqlite.prepare("UPDATE task_attempts SET created_at=datetime('now','-1 minute') WHERE id=?").run(hs.data.attempt_id);
+  const hc=await call(hp+'/return','POST',{link_session:hs.data.attempt_id},member.cookie,ip,device);assert.equal(hc.status,200);
+  const uid=sqlite.prepare('SELECT user_id FROM task_attempts WHERE id=?').get(hs.data.attempt_id).user_id;
+  const insert=sqlite.prepare('INSERT INTO task_attempts(id,user_id,task_id,captcha_a,captcha_b,available_at,expires_at,ip,device_code) VALUES(?,?,?,?,?,?,?,?,?)');
+  for(let n=0;n<2;n++)insert.run('af4-test-'+n,uid,taskId,1,1,0,0,ip,'ABCD12340000000'+n);
+  for(let n=0;n<5;n++)sqlite.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code) VALUES(?,?,'captcha_wrong','fixture',?,?)").run('af4-wrong-'+n,uid,ip,'ABCD123400000000');
+  views=1;
+  const hr=await call(hp+'/return','POST',{link_session:hs.data.attempt_id,answer:hc.data.a+hc.data.b},member.cookie,ip,device);assert.equal(hr.status,200,JSON.stringify(hr));assert.equal(hr.data.status,'pending');
+  const held=sqlite.prepare('SELECT * FROM task_completions WHERE task_id=?').get(heldTask.data.id);assert.match(held.evidence,/LINK_RISK_HOLD_V1/);
+  await worker.scheduled(cron,env);assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(held.id).status,'pending');
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(held.id).n,0);
+  assert.equal((await call('/api/admin/reviews/'+held.id,'POST',{status:'approved',revenue_confirmed:true},admCookie)).status,400);
+  assert.equal((await call('/api/admin/reviews/'+held.id,'POST',{status:'approved',revenue_confirmed:true,risk_override_reason:'Đã đối chiếu độc lập nguồn thu mô phỏng.'},admCookie)).status,200);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(held.id).n,1);
+  console.log('PASS: AF4 multi-signal risk hold prevents immediate and cron credit; independent Admin review can approve once.');
+
  }finally{globalThis.fetch=oldFetch;delete env.LINK_PROVIDER_PAID_VIEW_CONFIRMED_AUTO_FIXTURE;}
  console.log('PASS: opt-in auto reward gated, zero baseline then one view, one wallet entry, replay blocked.');
 }

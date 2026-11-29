@@ -402,13 +402,24 @@ async function loadFraudProfiles(env,targetId=null){
  // Khi chấm điểm cho một yêu cầu rút, luôn nạp đúng tài khoản đích dù cũ.
  const [users,events,withdrawals,completions,selected]=await Promise.all([
   env.DB.prepare("SELECT id,name,email,role,status FROM users WHERE role='member' ORDER BY created_at DESC LIMIT 1000").all(),
-  env.DB.prepare("SELECT user_id,event_type,detail,ip,device_code FROM risk_events WHERE user_id IS NOT NULL AND created_at>=datetime('now','-14 days') ORDER BY created_at DESC LIMIT 5000").all(),
-  env.DB.prepare("SELECT user_id,bank_name,bank_account FROM withdrawals WHERE status IN ('pending','paid') AND created_at>=datetime('now','-90 days') ORDER BY created_at DESC LIMIT 3000").all(),
-  env.DB.prepare("SELECT user_id,created_at FROM task_completions WHERE created_at>=datetime('now','-1 hour') ORDER BY created_at DESC LIMIT 2000").all(),
+  env.DB.prepare("SELECT id,user_id,event_type,detail,ip,device_code FROM risk_events WHERE user_id IS NOT NULL AND created_at>=datetime('now','-14 days') ORDER BY created_at DESC LIMIT 5000").all(),
+  env.DB.prepare("SELECT id,user_id,bank_name,bank_account FROM withdrawals WHERE status IN ('pending','paid') AND created_at>=datetime('now','-90 days') ORDER BY created_at DESC LIMIT 3000").all(),
+  env.DB.prepare("SELECT id,user_id,created_at FROM task_completions WHERE created_at>=datetime('now','-1 hour') ORDER BY created_at DESC LIMIT 2000").all(),
   targetId?env.DB.prepare("SELECT id,name,email,role,status FROM users WHERE id=?").bind(targetId).first():Promise.resolve(null)
  ]);
  const members=users.results;
  if(selected&&!members.some(u=>u.id===selected.id))members.push(selected);
+ if(targetId){
+  const [ownEvents,relatedEvents,ownPayments,relatedPayments,ownClaims]=await Promise.all([
+   env.DB.prepare("SELECT id,user_id,event_type,detail,ip,device_code FROM risk_events WHERE user_id=? AND created_at>=datetime('now','-14 days') ORDER BY created_at DESC LIMIT 5000").bind(targetId).all(),
+   env.DB.prepare(`SELECT id,user_id,event_type,detail,ip,device_code FROM risk_events WHERE user_id<>? AND event_type='device_seen' AND detail='browser_id' AND created_at>=datetime('now','-14 days') AND device_code IN (SELECT device_code FROM risk_events WHERE user_id=? AND event_type='device_seen' AND detail='browser_id' AND created_at>=datetime('now','-14 days')) ORDER BY created_at DESC LIMIT 5000`).bind(targetId,targetId).all(),
+   env.DB.prepare("SELECT id,user_id,bank_name,bank_account FROM withdrawals WHERE user_id=? AND status IN ('pending','paid') AND created_at>=datetime('now','-90 days') ORDER BY created_at DESC LIMIT 3000").bind(targetId).all(),
+   env.DB.prepare(`SELECT w.id,w.user_id,w.bank_name,w.bank_account FROM withdrawals w WHERE w.user_id<>? AND w.status IN ('pending','paid') AND w.created_at>=datetime('now','-90 days') AND EXISTS(SELECT 1 FROM withdrawals x WHERE x.user_id=? AND x.status IN ('pending','paid') AND x.created_at>=datetime('now','-90 days') AND lower(trim(x.bank_name))=lower(trim(w.bank_name)) AND replace(x.bank_account,' ','')=replace(w.bank_account,' ','')) ORDER BY w.created_at DESC LIMIT 3000`).bind(targetId,targetId).all(),
+   env.DB.prepare("SELECT id,user_id,created_at FROM task_completions WHERE user_id=? AND created_at>=datetime('now','-1 hour') ORDER BY created_at DESC LIMIT 2000").bind(targetId).all()
+  ]);
+  const merge=(...lists)=>[...new Map(lists.flat().map(row=>[row.id,row])).values()];
+  return computeFraudProfiles(members,merge(events.results,ownEvents.results,relatedEvents.results),merge(withdrawals.results,ownPayments.results,relatedPayments.results),merge(completions.results,ownClaims.results));
+ }
  return computeFraudProfiles(members,events.results,withdrawals.results,completions.results);
 }
 
@@ -628,6 +639,49 @@ async function event(env, req, type, userId = null, detail = '') {
   await env.DB.prepare('INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code) VALUES(?,?,?,?,?,?)')
     .bind(id(), userId, type, str(detail, 500), clientIP(req), await deviceCode(req, env)).run();
 }
+// Account-bound request budgets are atomic across Workers, including rejected calls.
+async function takeLinkBudget(env,req,userId,kind){
+ const policy=kind==='answer'?{limit:20,ms:5*60000}:{limit:60,ms:15*60000};
+ const at=now(),key='af4_budget:'+kind+':'+userId;
+ const write=await env.DB.prepare(`INSERT INTO settings(key,value) VALUES(?,json_object('n',1,'until',?))
+ ON CONFLICT(key) DO UPDATE SET value=CASE WHEN CAST(json_extract(settings.value,'$.until') AS INTEGER)<=?
+ THEN excluded.value ELSE json_set(settings.value,'$.n',CAST(json_extract(settings.value,'$.n') AS INTEGER)+1) END
+ WHERE CAST(json_extract(settings.value,'$.until') AS INTEGER)<=? OR CAST(json_extract(settings.value,'$.n') AS INTEGER)<?`).bind(key,at+policy.ms,at,at,policy.limit).run();
+ if(!write.meta?.changes){
+  await env.DB.prepare(`INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code)
+    SELECT ?,?,'link_request_limited',?,?,? WHERE NOT EXISTS (SELECT 1 FROM risk_events WHERE user_id=? AND event_type='link_request_limited' AND detail=? AND created_at>=datetime('now','-15 minutes'))`)
+    .bind(id(),userId,kind,clientIP(req),await deviceCode(req,env),userId,kind).run().catch(()=>{});
+  fail(429,'Bạn thao tác quá nhiều lần. Vui lòng thử lại sau. Lượt đã ghi nhận vẫn được giữ.');
+ }
+}
+// Risk triage: server-recorded activity is independent of optional client signals.
+// No client-only flag, common IP, or single behavioral signal automatically blocks an account.
+async function linkRiskAssessment(env,userId,advisory=false){
+ const [attempts,events]=await Promise.all([
+  env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN created_at>=datetime('now','-1 day') THEN device_code END) AS devices,
+    COALESCE(SUM(created_at>=datetime('now','-15 minutes')),0) AS starts
+    FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-1 day')`).bind(userId).first(),
+  env.DB.prepare(`SELECT COALESCE(SUM(event_type='captcha_wrong'),0) AS wrong,
+    COALESCE(MAX(event_type='link_preflight_observation'),0) AS advisory,
+    COALESCE(MAX(event_type='link_request_limited'),0) AS limited
+    FROM risk_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')
+      AND event_type IN ('captcha_wrong','link_preflight_observation','link_request_limited')`).bind(userId).first()
+ ]);
+ const reasons=[];
+ if(Number(attempts?.devices)>=3)reasons.push('Nhiều mã trình duyệt trong lịch sử nhiệm vụ');
+ if(Number(attempts?.starts)>=12)reasons.push('Tần suất mở nhiệm vụ bất thường');
+ if(Number(events?.wrong)>=5)reasons.push('Nhiều phép tính sai trong thời gian ngắn');
+ // A rate-limit event overlaps the start/CAPTCHA signal; do not double-count it.
+ if(Number(events?.limited)&&!reasons.length)reasons.push('Yêu cầu vượt giới hạn');
+ const independent=reasons.length;
+ if(advisory||Number(events?.advisory))reasons.push('Dấu hiệu trình duyệt hoặc mạng cần kiểm tra');
+ return {hold:independent>=2||(independent>=1&&reasons.length>independent),reasons};
+}
+async function safeLinkRiskAssessment(env,userId,advisory=false){
+ try{return await linkRiskAssessment(env,userId,advisory);}
+ catch{return {hold:true,reasons:['Chưa kiểm tra được dữ liệu rủi ro']};}
+}
+const linkRiskEvidence=risk=>risk.hold?' [LINK_RISK_HOLD_V1] Cần đối soát: '+risk.reasons.join('; ')+'.':'';
 // Audit thiết bị chỉ là mô tả User-Agent để Admin đối chiếu, không phải định danh cứng.
 // Ghi nhật ký vào risk_events đang có: không cần migration, không ảnh hưởng Lúa.
 // Anti-Fraud 3.0: coarse advisory observations, never authorization or reward evidence.
@@ -1720,6 +1774,7 @@ async function handler(req, env) {
     if (!hasAnswer)
       return json({ok:true,challenge:true,a:attempt.captcha_a,b:attempt.captcha_b,
         attempt_id:attempt.id,expires_at:attempt.expires_at});
+    await takeLinkBudget(env,req,me.id,'answer');
     if (!/^\d+$/.test(String(body.answer)) ||
         Number(body.answer)!==attempt.captcha_a+attempt.captcha_b) {
       const a=rand(),b=rand();
@@ -1749,9 +1804,10 @@ async function handler(req, env) {
       }catch{}
       sourceAudit='; Nguồn: '+sourceLink.id+'; Alias: '+sourceLink.alias+'; View API: '+(views===null?'Chưa xác nhận':views)+' (chờ đối soát doanh thu)';
     }
+    const risk=await safeLinkRiskAssessment(env,me.id,linkObservationTags(req,null).tags.length>0);
     const evidence='[LINK_RETURN_V1] Thành viên đã quay về và giải phép tính trên Trạm Có Lúa (không phải xác nhận lượt xem hoặc doanh thu của bên rút gọn). Phiên: ' +
       attempt.id + '; UTC: ' + new Date().toISOString() +
-      (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần Admin đối soát.':'')+sourceAudit;
+      (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần Admin đối soát.':'')+sourceAudit+linkRiskEvidence(risk);
     const batch=await env.DB.batch([
       env.DB.prepare(TASK_CLAIM_UPDATE)
         .bind(completionId,attempt.id,me.id,now(),now(),task.category,
@@ -1776,7 +1832,7 @@ async function handler(req, env) {
     }
     await recordTaskDevice(env, req, me.id, attempt.id, 'submit');
     if(confirmationIP!==returnIP)await event(env,req,'link_confirmation_network_changed',me.id,'attempt:'+attempt.id).catch(()=>{});
-    if(!recoveredLate&&sourceLink?.verification==='api_auto'&&sourceConfig.verification==='api_auto'&&autoRewardEligible({views,baseline:sourceLink.baseline,fastReturn:Boolean(fastReturn),confirmed:autoRewardEnabled(env,verifiedSource),unchanged:sourceConfig.id===sourceLink.id&&(sourceConfig.method||'')===(sourceLink.method||'')})){
+    if(!risk.hold&&!recoveredLate&&sourceLink?.verification==='api_auto'&&sourceConfig.verification==='api_auto'&&autoRewardEligible({views,baseline:sourceLink.baseline,fastReturn:Boolean(fastReturn),confirmed:autoRewardEnabled(env,verifiedSource),unchanged:sourceConfig.id===sourceLink.id&&(sourceConfig.method||'')===(sourceLink.method||'')})){
       // Re-check current settings, task and user inside the atomic write; no client-supplied view.
       const approved=await env.DB.batch([
         env.DB.prepare(`UPDATE task_completions SET status='approved',reviewed_at=CURRENT_TIMESTAMP,evidence=evidence||' [API_AUTO_V1] Đã xét tự động theo nguồn được xác nhận.' WHERE id=? AND status='pending'
@@ -1835,6 +1891,7 @@ async function handler(req, env) {
     }
     const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(me.id).first();
     if (count.n >= 30) { await event(env, req, 'too_many_task_starts', me.id); fail(429, 'Bạn mở nhiệm vụ quá nhiều lần. Vui lòng thử lại sau.'); }
+    if(task.category==='link')await takeLinkBudget(env,req,me.id,'start');
     // No new external URL or provider API call until the network check passes.
     // Resume of a previously returned confirmation is deliberately not a new issuance.
     if(task.category==='link'&&settings.link_proxy_enabled==='1'){
@@ -2425,7 +2482,7 @@ async function handler(req, env) {
         FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id
         LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id
         WHERE ${visibleWhere}${scoped?` AND ${categoryWhere}${taskWhere} AND c.status=?`:''}
-        ORDER BY CASE WHEN c.status='pending' THEN 0 ELSE 1 END, ${scoped&&reviewStatus!=='pending'?'COALESCE(c.reviewed_at,c.created_at)':'c.created_at'} DESC,c.id DESC LIMIT 150${scoped?' OFFSET ?':''}`);
+        ORDER BY CASE WHEN c.status='pending' THEN 0 ELSE 1 END, CASE WHEN c.status='pending' AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')>0 THEN 0 ELSE 1 END, ${scoped&&reviewStatus!=='pending'?'COALESCE(c.reviewed_at,c.created_at)':'c.created_at'} DESC,c.id DESC LIMIT 150${scoped?' OFFSET ?':''}`);
       const rows=await (scoped?rowsQuery.bind(...scopeArgs,reviewStatus,(safePage-1)*pageSize):rowsQuery).all();
       // Query only the attempts visible in this Admin page; older records without
       // User-Agent events remain 'Chưa ghi nhận' instead of being guessed.
@@ -2527,7 +2584,9 @@ async function handler(req, env) {
       const isFastReturn=isReturn&&String(c.evidence).includes('[LINK_RETURN_FAST_V1]');
       if (b.status === 'approved' && isReturn && b.revenue_confirmed !== true)
         fail(400, 'Cần xác nhận đã tự đối soát nguồn thu thật trước khi duyệt lượt quay về.');
+      const isRiskHold=isReturn&&String(c.evidence).includes('[LINK_RISK_HOLD_V1]');
       const riskReason=str(b.risk_override_reason,500);
+      if(b.status==='approved'&&isRiskHold&&riskReason.length<20)fail(400,'Hồ sơ cần đối soát rủi ro. Ghi căn cứ đối soát độc lập (tối thiểu 20 ký tự) trước khi duyệt.');
       if(b.status==='approved'&&isFastReturn&&riskReason.length<20)
         fail(400, 'Lượt quay về quá nhanh. Cần ghi lý do đối soát độc lập (tối thiểu 20 ký tự) trước khi duyệt.');
       const actionId = id();
@@ -2541,6 +2600,7 @@ async function handler(req, env) {
           .bind(actionId, c.user_id, approvedReward, c.id, b.status, c.id)
       ]);
       if (!r[0].meta?.changes) fail(409, 'Bằng chứng đã được xử lý.');
+      if(b.status==='approved'&&isRiskHold)await event(env,req,'link_risk_hold_approved',c.user_id,'completion:'+c.id+'; đối soát: '+riskReason);
       if(b.status==='approved'&&isFastReturn)
         await event(env,req,'link_fast_return_approved',c.user_id,'completion:'+c.id+'; đối soát: '+riskReason);
       if (b.status === 'approved') await giveReferral(env, c.user_id, await getSettings(env));
@@ -2813,7 +2873,7 @@ async function retryPendingLinkViews(env){
   JOIN settings alias ON alias.key='link_source_alias:'||json_extract(snap.value,'$.id')||':'||json_extract(snap.value,'$.alias') AND alias.value=a.id
   LEFT JOIN settings retry ON retry.key='link_view_retry:'||c.id
   WHERE c.status='pending' AND c.created_at>=datetime('now','-72 hours')
-    AND c.evidence LIKE '[LINK_RETURN_V1]%' AND instr(c.evidence,'[LINK_RETURN_FAST_V1]')=0 AND instr(c.evidence,'[LINK_RETURN_RECOVERED_V1]')=0
+    AND c.evidence LIKE '[LINK_RETURN_V1]%' AND instr(c.evidence,'[LINK_RETURN_FAST_V1]')=0 AND instr(c.evidence,'[LINK_RETURN_RECOVERED_V1]')=0 AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')=0
     AND (instr(c.evidence,'; View API: 0 (chờ đối soát doanh thu)')>0 OR instr(c.evidence,'; View API: Chưa xác nhận (chờ đối soát doanh thu)')>0)
     AND json_extract(snap.value,'$.verification')='api_auto' AND json_extract(snap.value,'$.baseline')=0
     AND json_extract(ts.value,'$.verification')='api_auto' AND json_extract(ts.value,'$.id')=json_extract(snap.value,'$.id')
@@ -2839,6 +2899,8 @@ async function retryPendingLinkViews(env){
    try{stats.checked++;views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{stats.errors++;}
    await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(JSON.stringify({last:now(),views,stopped:views!==null&&views>1}),key,stamp).run();
    if(!autoRewardEligible({views,baseline:snap.baseline,fastReturn:false,confirmed:autoRewardEnabled(env,source),unchanged:true}))continue;
+   const risk=await safeLinkRiskAssessment(env,row.user_id);
+   if(risk.hold){await env.DB.prepare("UPDATE task_completions SET evidence=evidence||? WHERE id=? AND status='pending' AND evidence=?").bind(linkRiskEvidence(risk),row.id,row.evidence).run();continue;}
    const approved=await env.DB.batch([
     env.DB.prepare(`UPDATE task_completions SET status='approved',reviewed_at=CURRENT_TIMESTAMP,
       evidence=evidence||' [API_AUTO_V1] Đã xét tự động sau đối soát lại.'
@@ -2872,6 +2934,7 @@ export default {
     // Chỉ dọn dữ liệu tạm, không xóa lịch sử Lúa hay giao dịch ngân hàng.
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
+      env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_budget:%' AND CAST(json_extract(value,'$.until') AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM login_attempts WHERE created_at<datetime('now','-30 days')"),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'link_view_retry:%' AND NOT EXISTS(SELECT 1 FROM task_completions c WHERE c.id=substr(settings.key,17) AND c.status='pending' AND c.created_at>=datetime('now','-72 hours'))"),
       env.DB.prepare("DELETE FROM task_attempts WHERE created_at<datetime('now','-7 days') AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id=task_attempts.task_id AND t.category='link')"),
