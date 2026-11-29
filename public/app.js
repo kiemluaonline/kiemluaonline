@@ -1452,22 +1452,19 @@ function sourceCreationChoices(source){
  return [['manual','Nhập link thủ công'],...(source?[['api','API hiện tại — '+sourceCreationLabel(source)],...sourceMethods.map(([method,label])=>[method,label+' — cấp link riêng'+(sourceForMethod(source,method)?.create_ready?'':' (chưa cấu hình)')])]:[])];
 }
 function sourceVerificationChoices(source,creation,current='manual'){
- const choices=[['manual','Admin đối soát']];
- if(creation==='api'&&source?.view_url&&source?.view_path&&source.view_ready!==false){
-  choices.push(['api_view','Tự động tra cứu view — Admin duyệt thưởng']);
-  if(source.auto_reward_ready)choices.push(['api_auto','Tự động Check View và cộng Lúa (nguồn đã xác nhận)']);
- }
- // Preserve previously saved selections until Admin deliberately changes them.
- if(current!=='manual'&&!choices.some(([v])=>v===current)&&['api_view','api_auto'].includes(current))
-  choices.push([current,'Cấu hình cũ — chưa đủ điều kiện, cần chọn lại hoặc lưu nháp']);
- return choices;
+ const hasView=creation==='api'&&Boolean(source?.create_ready&&source?.view_url&&source?.view_path&&source.view_ready!==false);
+ const viewSuffix=creation!=='api'?' (cần link riêng)':hasView?'':' (chưa đủ cấu hình)';
+ const autoSuffix=creation!=='api'?' (cần link riêng)':!hasView?' (chưa đủ cấu hình)':source.auto_reward_ready?'':' (chưa xác nhận nguồn)';
+ return [['manual','Admin đối soát'],['api_view','Tự động tra cứu view — Admin duyệt thưởng'+viewSuffix],['api_auto','Tự động Check View và cộng Lúa'+autoSuffix]];
 }
-function sourceVerificationHint(source,creation){
- if(!source||creation!=='api')return 'Link thủ công: Admin đối soát và duyệt thưởng.';
- if(!source.create_ready)return 'Chưa đủ cấu hình tạo link hoặc Secret. Mở Quản lý nguồn rút gọn để kiểm tra trước khi bật công khai.';
- if(!source.view_url||!source.view_path||source.view_ready===false)return 'Nguồn chưa đủ API View: chọn Admin đối soát. Link riêng và mã Alias vẫn được lưu.';
- if(!source.auto_reward_ready)return 'Có API View: có thể tự tra cứu, Admin duyệt. Tự động cộng Lúa chỉ bật sau khi xác nhận điều kiện tính tiền.';
- return 'Có API View và đã xác nhận nguồn. Chỉ tự cộng Lúa khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
+function sourceVerificationHint(source,creation,verification='manual'){
+ if(creation!=='api')return verification==='manual'?'Link thủ công: Admin đối soát và duyệt thưởng.':'Cần chọn hình thức cấp link riêng qua API để dùng cách xác minh này.';
+ if(!source||!source.create_ready)return 'Chưa đủ cấu hình tạo link hoặc Secret. Mở Quản lý nguồn rút gọn để bổ sung hoặc lưu nhiệm vụ nháp.';
+ if(verification==='manual')return 'Admin đối soát và duyệt thưởng. Không bắt buộc API View. Link riêng và mã Alias vẫn được lưu.';
+ if(!source.view_url||!source.view_path||source.view_ready===false)return 'Chưa đủ API View. Có thể lưu nháp; bổ sung cấu hình trước khi bật công khai hoặc chọn Admin đối soát.';
+ if(verification==='api_auto'&&!source.auto_reward_ready)return 'Chưa xác nhận điều kiện tính tiền của nguồn. Có thể lưu nháp; chưa được tự cộng Lúa.';
+ if(verification==='api_view')return 'Tự động tra cứu view, Admin đối soát và duyệt thưởng.';
+ return 'Chỉ tự cộng Lúa khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
 }
 function taskForm(task={},sources=[]){
  const category=state.adminTaskFilter==='app'?'app':'link';
@@ -1491,7 +1488,7 @@ function taskForm(task={},sources=[]){
  <div id="task-source-api-options" ${sourceId?'':'hidden'}>
  ${select('link_source_creation','Cách tạo link',sourceCreationChoices(provider),creation)}
  ${select('link_source_verification','Cách xác minh',sourceVerificationChoices(source,apiCreation,verification),verification)}
- <p class="note" data-source-verification-hint>${esc(apiCreation==='api'&&!source?'Chưa cấu hình hình thức này. Mở Quản lý nguồn rút gọn để bổ sung, hoặc lưu nhiệm vụ nháp.':sourceVerificationHint(source,apiCreation))}</p></div>
+ <p class="note" data-source-verification-hint>${esc(sourceVerificationHint(source,apiCreation,verification))}</p></div>
  <input type="hidden" name="bbmkts_creation" value="manual"><input type="hidden" name="bbmkts_verification" value="manual">
 
  <div data-manual-link-field ${creation!=='manual'?'hidden':''}>${field('url','URL link rút gọn (nếu nhập thủ công)',task.url||'', 'type="url" placeholder="https://..."')}</div>
@@ -2287,16 +2284,16 @@ app.addEventListener('change',e=>{
   const selectedSource=JSON.parse(form.dataset.sourceCapabilities||'[]').find(s=>s.id===e.target.value);
   const createSelect=form.elements.link_source_creation;
   createSelect.replaceChildren(...sourceCreationChoices(selectedSource).map(([value,label])=>new Option(label,value)));
-  createSelect.value=selectedSource?.create_ready?'api':'manual';form.elements.link_source_verification.value='manual';
+  createSelect.value=selectedSource?.create_ready?'api':'manual';if(!selectedSource)form.elements.link_source_verification.value='manual';
  }
- if(e.target.matches('#task-form [name="link_source_id"],#task-form [name="link_source_creation"]')){
+ if(e.target.matches('#task-form [name="link_source_id"],#task-form [name="link_source_creation"],#task-form [name="link_source_verification"]')){
   const form=e.target.closest('form'),source=JSON.parse(form.dataset.sourceCapabilities||'[]').find(s=>s.id===form.elements.link_source_id.value);
   const method=form.elements.link_source_creation.value,creation=method==='manual'?'manual':'api',selected=sourceForMethod(source,method),verification=form.elements.link_source_verification;
   const manualField=form.querySelector('[data-manual-link-field]');if(manualField)manualField.hidden=creation==='api';
   const choices=sourceVerificationChoices(selected,creation),previous=verification.value;
   verification.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
   verification.value=choices.some(([v])=>v===previous)?previous:'manual';
-  form.querySelector('[data-source-verification-hint]').textContent=creation==='api'&&!selected?'Chưa cấu hình hình thức này. Mở Quản lý nguồn rút gọn để bổ sung, hoặc lưu nhiệm vụ nháp.':sourceVerificationHint(selected,creation);
+  form.querySelector('[data-source-verification-hint]').textContent=sourceVerificationHint(selected,creation,verification.value);
  }
  if(e.target.matches('input[data-shop-image-input]')){
   previewShopPhoto(e.target).catch(err=>toast(err.message,true));
