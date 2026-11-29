@@ -1,4 +1,4 @@
-// Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
+// Đổi Bắp lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
 export const CARD_DENOMINATIONS=Object.freeze([10000,20000,50000,100000,200000,500000]);
 export const CARD_FREE_FROM_VND=25000;
@@ -85,7 +85,7 @@ export async function cardRedemptionsAPI(req,env,H){
    if(!carriers.includes(carrier)||!denominations.includes(denomination))
      fail(400,'Nhà mạng hoặc mệnh giá thẻ cào không hợp lệ.');
    const fee=denomination>=freeFrom?0:configuredFee;
-   // Khách phải nhìn thấy đúng số phí trước khi máy chủ giữ Lúa.
+   // Khách phải nhìn thấy đúng số phí trước khi máy chủ giữ Bắp.
    if((fee>0 || b.expected_fee_lua!==undefined) && Number(b.expected_fee_lua)!==fee)
      fail(409,'Phí đổi thẻ đã thay đổi. Vui lòng tải lại để xem phí mới trước khi xác nhận.');
    const cost=denomination*rate;
@@ -107,14 +107,14 @@ export async function cardRedemptionsAPI(req,env,H){
        SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM card_redemptions WHERE id=? AND user_id=?)`)
        .bind(cardId,me.id,carrier,denomination,cost,rate,rid,me.id));
    const holds=ids.map(cardId=>db.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
-       SELECT ?,?,-?,'Giữ Lúa đổi thẻ (bao gồm phí)','card_redemption_hold',?
+       SELECT ?,?,-?,'Giữ Bắp đổi thẻ (bao gồm phí)','card_redemption_hold',?
        WHERE EXISTS(SELECT 1 FROM card_redemptions WHERE id=? AND user_id=?)`)
        .bind(id(),me.id,total,cardId,cardId,me.id));
    const results=await db.batch([...inserts,...holds]);
    if(results.some(r=>!r.meta?.changes))
-     fail(400,'Số dư Lúa không đủ cho thẻ cào và phí xử lý hoặc yêu cầu chưa được lưu.');
+     fail(400,'Số dư Bắp không đủ cho thẻ cào và phí xử lý hoặc yêu cầu chưa được lưu.');
    return json({ok:true,id:rid,ids,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
-     message:'Đã gửi yêu cầu đổi thẻ. Tổng Lúa gồm giá thẻ và phí đã được giữ tạm, chờ Admin duyệt.'},201);
+     message:'Đã gửi yêu cầu đổi thẻ. Tổng Bắp gồm giá thẻ và phí đã được giữ tạm, chờ Admin duyệt.'},201);
  }
  if(!isAdmin)fail(405,'Phương thức không hỗ trợ.');
  if(p==='/api/admin/card-redemptions'&&m==='GET'){
@@ -136,7 +136,7 @@ export async function cardRedemptionsAPI(req,env,H){
    const b=await readBody(req),target=str(b.enabled,5);
    if(!['0','1'].includes(target))fail(400,'Chọn bật hoặc tắt tính năng đổi thẻ.');
    if(target==='1'&&(!secretReady||!Number.isSafeInteger(rate)||rate<=0))
-     fail(409,'Cần đặt CARD_VOUCHER_SECRET (64 ký tự hex) và tỷ giá Lúa/VNĐ hợp lệ trước khi bật.');
+     fail(409,'Cần đặt CARD_VOUCHER_SECRET (64 ký tự hex) và tỷ giá Bắp/VNĐ hợp lệ trước khi bật.');
    await db.prepare(`INSERT INTO settings(key,value) VALUES('card_redemption_enabled',?)
      ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(target).run();
    return json({ok:true,message:target==='1'?'Đã bật chức năng đổi thẻ cào.':'Đã tạm tắt nhận yêu cầu đổi thẻ mới.'});
@@ -166,13 +166,13 @@ export async function cardRedemptionsAPI(req,env,H){
          reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
          WHERE id=? AND status IN ('pending','approved')`).bind(note,rid),
        db.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
-         SELECT ?,?,(SELECT -held.amount FROM wallet_entries held WHERE held.user_id=? AND held.reference_type='card_redemption_hold' AND held.reference_id=? LIMIT 1),'Hoàn toàn bộ Lúa đổi thẻ và phí','card_redemption_refund',?
+         SELECT ?,?,(SELECT -held.amount FROM wallet_entries held WHERE held.user_id=? AND held.reference_type='card_redemption_hold' AND held.reference_id=? LIMIT 1),'Hoàn toàn bộ Bắp đổi thẻ và phí','card_redemption_refund',?
          WHERE EXISTS(SELECT 1 FROM card_redemptions WHERE id=? AND status='rejected')
          ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`)
          .bind(id(),row.user_id,row.user_id,rid,rid,rid)
      ]);
      if(!results[0].meta?.changes||!results[1].meta?.changes)fail(409,'Yêu cầu đã thay đổi, vui lòng tải lại.');
-     return json({ok:true,message:'Đã từ chối đổi thẻ và hoàn Lúa đúng một lần.'});
+     return json({ok:true,message:'Đã từ chối đổi thẻ và hoàn Bắp đúng một lần.'});
    }
    if(row.status!=='approved')fail(409,'Cần duyệt trước khi phát thẻ.');
    if(row.account_status!=='active')fail(409,'Tài khoản tạm khóa, chưa thể phát thẻ.');
