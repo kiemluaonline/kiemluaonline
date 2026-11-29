@@ -2762,3 +2762,18 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.doesNotMatch(html,/<table/);
  console.log('PASS: compact review cards preserve copy, risk warning, evidence, and review actions.');
 }
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const users=client.slice(client.indexOf('async function adminUsers(){'),client.indexOf('function renderReviewCheckView('));
+ const user={id:'u1',name:'Member',email:'test@example.com',status:'active',role:'member',balance:10,joined_ip:'192.0.2.1'};
+ const renderUser=new Function('api','esc','fmt','dt','chip','heading','empty','adminIP',users+'\nreturn adminUsers;')(async()=>({users:[user]}),String,String,String,String,()=>'',()=>'',String);
+ const u=await renderUser();assert.match(u,/class="admin-record"/);assert.match(u,/data-action="change-user"/);assert.match(u,/data-lock-type="confirmed"/);assert.match(u,/data-action="view-fraud-account"/);
+ const wd=client.slice(client.indexOf('async function adminWithdrawals(){'),client.indexOf('// Chỉ Admin mới gọi'));
+ const w={id:'w1',user_id:'u1',name:'Member',email:'test@example.com',vnd_amount:5000,amount:5000,fee_lua:2000,bank_name:'Test Bank',bank_account:'123456789',bank_owner:'MEMBER',status:'approved',account_status:'suspended'};
+ const renderW=new Function('api','esc','fmt','dt','chip','heading','empty','withdrawalCode',wd+'\nreturn adminWithdrawals;')(async(path)=>path.endsWith('fraud-scores')?{profiles:[{user_id:'u1',level:'serious',score:99}]}:{withdrawals:[w]},String,String,String,String,()=>'',()=>'',String);
+ const html=await renderW();assert.match(html,/data-value="123456789"/);assert.match(html,/data-status="paid"[^>]*disabled/);assert.match(html,/Tạm dừng chi trả/);assert.match(html,/Cần đối chiếu/);assert.match(html,/data-status="invalid_account"/);assert.match(html,/data-status="rejected"/);
+ assert.match(client,/selector:'.admin-users-panel .admin-record'/);assert.match(client,/selector:'.admin-withdrawals-panel .admin-record'/);
+ assert.match(client,/fold\(card.querySelector\('\[data-form="shop-order-resolve"\]'\)/);
+ console.log('PASS: compact admin member and withdrawal records retain safety actions, filtering and bank copy; shop forms fold without recreation.');
+}
