@@ -2509,13 +2509,15 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.match(client,/data-manual-link-field/);
  const manual={id:'trafficvn',create_ready:true};
  const views={...manual,view_url:true,view_path:true};
- assert.deepEqual(choices(manual,'api').map(x=>x[0]),['manual']);
- assert.deepEqual(choices(views,'api').map(x=>x[0]),['manual','api_view']);
- assert.deepEqual(choices({...views,auto_reward_ready:true},'api').map(x=>x[0]),['manual','api_view','api_auto']);
- assert.deepEqual(choices({...views,auto_reward_ready:true},'manual').map(x=>x[0]),['manual']);
- assert.match(choices(manual,'api','api_auto').at(-1)[1],/Cấu hình cũ/);
+ for(const [source,creation] of [[null,'api'],[manual,'api'],[views,'api'],[{...views,auto_reward_ready:true},'api'],[views,'manual']])assert.deepEqual(choices(source,creation).map(x=>x[0]),['manual','api_view','api_auto']);
+ assert.match(choices(manual,'api')[1][1],/chưa đủ cấu hình/);
+ assert.match(choices(views,'api')[2][1],/chưa xác nhận nguồn/);
+ assert.doesNotMatch(choices({...views,auto_reward_ready:true},'api')[2][1],/chưa/);
+ assert.match(choices(views,'manual')[1][1],/cần link riêng/);
  assert.match(hint(manual,'api'),/Alias vẫn được lưu/);
- assert.match(hint({...views,auto_reward_ready:true},'api'),/đúng 1 View/);
+ assert.match(hint(manual,'api','api_view'),/lưu nháp/);
+ assert.match(hint(views,'api','api_auto'),/Chưa xác nhận/);
+ assert.match(hint({...views,auto_reward_ready:true},'api','api_auto'),/đúng 1 View/);
  console.log('PASS: Admin source capability choices, old settings preserved, helpful guidance.');
 }
 

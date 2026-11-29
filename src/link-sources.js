@@ -205,7 +205,8 @@ export function presentSource(env,source,method='auto'){return {...source,create
 export function taskSourceConfig(body,category){
   if(category!=='link')return {id:'',creation:'manual',verification:'manual'};
   const id=readText(body.link_source_id,32),creation=body.link_source_creation||'manual',verification=body.link_source_verification||'manual';
-  if(id&&!slugPattern.test(id)||!['manual','api'].includes(creation)||!['manual','api_view','api_auto'].includes(verification)||(!id&&creation==='api')||(verification!=='manual'&&creation!=='api'))throw Error('Cấu hình nguồn rút gọn không hợp lệ');
+  if(id&&!slugPattern.test(id)||!['manual','api'].includes(creation)||!['manual','api_view','api_auto'].includes(verification)||(!id&&creation==='api'))throw Error('Cấu hình nguồn rút gọn không hợp lệ');
+  if(verification!=='manual'&&creation!=='api')throw Error('Cách xác minh bằng API cần cấp link riêng qua API; hãy chọn cách tạo link phù hợp.');
   const method=body.link_source_method||'';
   if(method&&!SOURCE_PROFILES.includes(method))throw Error('Hình thức tạo link không hợp lệ.');
   return {id,creation,verification,...(creation==='api'&&method?{method}:{})};
@@ -218,7 +219,7 @@ export async function validateTaskSource(env,body,category){
   const source=config.method?await getSource(env,config.id,config.method):base;
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
-    if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view');
+    if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view. Có thể lưu Tắt / nháp hoặc chọn Admin đối soát.');
     if(config.verification==='api_auto'&&!autoRewardEnabled(env,source))throw Error('Nguồn chưa được xác nhận điều kiện tính tiền. Chỉ lưu tự động ở trạng thái nháp hoặc chọn Admin duyệt.');
   }
   return config;

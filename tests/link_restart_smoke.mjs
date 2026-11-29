@@ -82,7 +82,16 @@ try{
  {
  env.LINK_PROVIDER_TOKEN_AZLINK='fixture-azlink-secret';
  const cfg={title:'Azlink manual fixture',category:'link',url:'',reward:250,review_mode:'manual',repeat_policy:'daily',link_24h_limit:2,is_active:true,link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual'};
- for(const verification of ['api_view','api_auto']) assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_verification:verification},adm.cookie)).status,400);
+ for(const verification of ['api_view','api_auto']){
+  assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_verification:verification},adm.cookie)).status,400);
+  const draft=await call('/api/admin/tasks','POST',{...cfg,link_source_verification:verification,is_active:false},adm.cookie);
+  assert.equal(draft.status,201,JSON.stringify(draft));
+  const item=(await call('/api/admin/tasks','GET',undefined,adm.cookie)).data.tasks.find(x=>x.id===draft.data.id);
+  assert.equal(item.link_source_verification,verification);assert.equal(Number(item.is_active),0);
+  assert.equal((await call('/api/admin/tasks/'+draft.data.id,'PATCH',{...cfg,link_source_verification:verification},adm.cookie)).status,400);
+  assert.equal((await call('/api/admin/tasks/'+draft.data.id,'DELETE',{},adm.cookie)).status,200);
+ }
+ console.log('PASS: all future verification modes may be saved as draft; missing View API blocks only unsafe activation.');
  const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201,JSON.stringify(made));
  const ip2='203.0.113.218',device2='aabb4567-1234-4123-8123-123456789abc';
  const m=await call('/api/auth/register','POST',{name:'Azlink fixture',email:'azlink-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip2,device2);
