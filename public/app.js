@@ -1376,7 +1376,27 @@ function prepareAdminPage(root,view){
   fold(root.querySelector('form[data-form="shop-showcase"]'),'Trang trưng bày TikTok Shop');
   fold(root.querySelector('.shop-guide-admin'),'Ảnh hướng dẫn mua hàng');
  }
- if(view==='admin-cards')fold(root.querySelector('.cards-admin-settings'),'Cấu hình dịch vụ đổi thẻ');
+ if(view==='admin-cards'){
+  fold(root.querySelector('.cards-admin-settings'),'Cấu hình dịch vụ đổi thẻ');
+  root.querySelectorAll('.cards-admin-item .cards-deliver-form').forEach(form=>fold(form,'🎁 Nhập seri và mã thẻ'));
+ }
+ if(view==='admin-shop-orders'){
+  fold(root.querySelector('.sorder-admin-warning'),'⚠ Quy trình đối soát đơn hàng');
+  root.querySelectorAll('.sorder-admin-card').forEach(card=>{
+   fold(card.querySelector('[data-form="shop-order-provisional"]'),'✓ Tạm duyệt đơn');
+   fold(card.querySelector('[data-form="shop-order-estimate"]'),'✎ Cập nhật Lúa dự kiến');
+   fold(card.querySelector('[data-form="shop-order-resolve"]'),'🌾 Đối soát & cộng Lúa');
+   fold(card.querySelector('[data-form="shop-order-reject"]'),'Từ chối đơn');
+  });
+ }
+ if(view==='admin-security'){
+  for(const section of root.querySelectorAll(':scope > section.card')){
+   const title=section.querySelector(':scope > h3')?.textContent||'';
+   if(title.startsWith('🛡️ Chống VPN')||title.includes('Nghi vấn giả lập')||title.includes('Nhận diện trình duyệt nâng cao'))fold(section,title);
+  }
+  const priority=root.querySelector('#fraud-priority-review');
+  if(priority&&!priority.querySelector('.fraud-connection'))fold(priority,'Ưu tiên đối soát trước khi khóa');
+ }
  // Decorate only existing Admin tables. Preserve every form, button and data attribute.
  root.querySelectorAll('.table-wrap table').forEach(table=>{
   const heads=Array.from(table.tHead?.rows[0]?.cells||[],cell=>cell.textContent.trim());
@@ -1388,15 +1408,15 @@ function prepareAdminPage(root,view){
  });
  // Add filters without recreating rows or losing typed form values.
  const configs={
-  'admin-users':{selector:'.admin-users-panel tbody tr',labels:[['all','Tất cả'],['active','Hoạt động'],['suspended','Đã khóa']]},
-  'admin-withdrawals':{selector:'.admin-withdrawals-panel tbody tr',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['paid','Đã thanh toán'],['rejected','Từ chối'],['invalid_account','Sai tài khoản'],['all','Tất cả']]},
+  'admin-users':{selector:'.admin-users-panel .admin-record',labels:[['all','Tất cả'],['active','Hoạt động'],['suspended','Đã khóa']]},
+  'admin-withdrawals':{selector:'.admin-withdrawals-panel .admin-record',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['paid','Đã thanh toán'],['rejected','Từ chối'],['invalid_account','Sai tài khoản'],['all','Tất cả']]},
   'admin-shop-orders':{selector:'.sorder-admin-card',labels:[['work','Cần xử lý'],['pending','Chờ xác minh'],['provisional','Chờ giải quyết'],['resolved','Đã giải quyết'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-cards':{selector:'.cards-admin-item',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Chờ phát thẻ'],['delivered','Đã phát'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
  };
  const config=configs[view];if(!config)return;
  const rows=Array.from(root.querySelectorAll(config.selector));
- const container=rows[0]?.closest('.table-wrap,.sorder-admin-list,.cards-history,.admin-task-list')||null;
+ const container=rows[0]?.closest('.table-wrap,.sorder-admin-list,.cards-history,.admin-task-list,.admin-record-list')||null;
  if(!container)return;
  const statusOf=row=>row.dataset.adminStatus||'';
  const work=['pending','approved','provisional'];
@@ -1659,9 +1679,10 @@ async function adminTasks(){
 }
 async function adminUsers(){
  const d=await api('/api/admin/users');
- return `${heading('Quản lý thành viên','Tra cứu tài khoản, số Lúa và tình trạng sử dụng.')}<section class="card admin-users-panel">${table(['Thành viên','Tài khoản','Số dư','IP đăng ký','Trạng thái','Thao tác'],d.users.map(u=>`<tr data-admin-status="${esc(u.status)}">
- <td>${esc(u.name)}<div class="small muted">${dt(u.created_at)}</div></td><td>${esc(u.email)}</td><td class="num">${fmt(u.balance)}</td><td>${adminIP(u.joined_ip,u.ipv4_observation)}</td><td>${chip(u.status)}</td>
- <td>${u.role==='admin'?'Admin':`<div class="btn-row">
+ return `${heading('Quản lý thành viên','Tra cứu tài khoản, số Lúa và tình trạng sử dụng.')}<section class="card admin-users-panel"><div class="admin-record-list">${d.users.length?d.users.map(u=>`<article class="admin-record" data-admin-status="${esc(u.status)}">
+ <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small></div><div class="admin-record-value"><strong>${fmt(u.balance)} Lúa</strong>${chip(u.status)}</div></div>
+ <div class="admin-record-meta">${u.status==='suspended'?(u.suspension_type==='confirmed'?'🚫 Khóa vĩnh viễn':'⚠ Tạm khóa – Đang xác minh'):esc(dt(u.created_at))}</div>
+ <details class="admin-record-detail"><summary>Chi tiết IP & quản lý tài khoản</summary><div class="admin-record-extra"><small>Ngày đăng ký: ${dt(u.created_at)}</small><div>IP đăng ký: ${adminIP(u.joined_ip,u.ipv4_observation)}</div>${u.role==='admin'?'Admin':`<div class="btn-row">
   ${u.status==='active'?`
    <button class="btn alt sm" data-action="view-fraud-account" data-id="${esc(u.id)}">🔎 Xem rủi ro</button>
    <button class="btn alt sm" data-action="change-user" data-id="${esc(u.id)}" data-status="suspended" data-lock-type="review">⚠ Tạm khóa</button>
@@ -1670,7 +1691,8 @@ async function adminUsers(){
    <button class="btn alt sm" data-action="view-fraud-account" data-id="${esc(u.id)}">🔎 Xem rủi ro</button>
    <button class="btn alt sm" data-action="change-user" data-id="${esc(u.id)}" data-status="active" data-lock-type="${esc(u.suspension_type||'review')}">Mở khóa</button>`}
   </div>`}
-  ${u.status==='suspended'?`<div class="small muted">${u.suspension_type==='confirmed'?'<strong class="red">🚫 Khóa vĩnh viễn – Đã xác minh vi phạm</strong>':'⚠ Tạm khóa – Đang xác minh'}<div>Lý do: ${esc(u.suspension_reason||'Đang xác minh')}</div>${u.suspension_type==='confirmed'&&u.suspension_evidence?`<div>Bằng chứng Admin lưu: ${esc(u.suspension_evidence)}</div>`:''}</div>`:''}</td></tr>`))}</section>`;
+  ${u.status==='suspended'?`<div class="small muted">${u.suspension_type==='confirmed'?'<strong class="red">🚫 Khóa vĩnh viễn – Đã xác minh vi phạm</strong>':'⚠ Tạm khóa – Đang xác minh'}<div>Lý do: ${esc(u.suspension_reason||'Đang xác minh')}</div>${u.suspension_type==='confirmed'&&u.suspension_evidence?`<div>Bằng chứng Admin lưu: ${esc(u.suspension_evidence)}</div>`:''}</div>`:''}</div></details>
+ </article>`).join(''):empty('Chưa có thành viên')}</div></section>`;
 }
 function renderReviewCheckView(c){
  // Read only the server-recorded provider audit, never infer alias from member input.
@@ -1732,14 +1754,16 @@ async function adminReviews(){
 async function adminWithdrawals(){
  const [d,riskData]=await Promise.all([api('/api/admin/withdrawals'),api('/api/admin/fraud-scores')]);
  const risks=new Map((riskData.profiles||[]).map(x=>[x.user_id,x]));
- return `${heading('Yêu cầu rút tiền','Bước 1: Duyệt yêu cầu. Bước 2: Chuyển tiền thật. Bước 3: Đánh dấu đã thanh toán.')}
- <div class="callout">Website chỉ ghi nhận yêu cầu và trạng thái. Bạn chuyển tiền theo thông tin nhận của từng yêu cầu, đối chiếu giao dịch thực tế rồi mới bấm “Đã thanh toán”.</div>
- <section class="card section admin-withdrawals-panel">${table(['Thành viên','Số tiền','Kênh nhận','Trạng thái','Thao tác'],d.withdrawals.map(w=>`<tr data-admin-status="${esc(w.status)}">
- <td>${esc(w.name)}<div class="small muted">${esc(w.email)}</div><div class="small muted">${dt(w.created_at)}</div>${risks.get(w.user_id)?.level==='serious'?`<div class="small red">⚠ Cần đối chiếu trước khi thanh toán • ${fmt(risks.get(w.user_id).score)}/100</div>`:''}</td>
- <td class="num">${fmt(w.amount)} Lúa<div class="small muted">Phí: ${fmt(w.fee_lua)} Lúa</div><div class="small muted">Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div><div class="green">${fmt(w.vnd_amount)} ₫</div></td>
- <td><strong>${esc(w.payment_method==='zalopay'?'Ví ZaloPay':w.bank_name)}</strong><br><code>${esc(w.bank_account)}</code><div class="small">${esc(w.bank_owner)}</div><div class="small green">Mã lệnh: <strong>${esc(withdrawalCode(w.id))}</strong></div></td>
- <td>${chip(w.status)}<div class="small muted">${esc(w.admin_note||'')}</div>${w.account_status==='suspended'&&['pending','approved'].includes(w.status)?'<div class="small red">🔒 Tạm dừng chi trả để xác minh tài khoản</div>':''}</td>
- <td>${['pending','approved'].includes(w.status)?`<div class="btn-row">${w.status==='pending'?`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="approved" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã duyệt</button>`:`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="paid" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã thanh toán</button>`}<button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="invalid_account">Thông tin sai</button><button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="rejected">Từ chối</button></div>`:'—'}</td></tr>`))}</section>`;
+ return `${heading('Yêu cầu rút tiền','Duyệt → chuyển tiền thật → xác nhận đã thanh toán.')}
+ <details class="card admin-record-detail"><summary>Quy trình thanh toán an toàn</summary><p class="note">Website chỉ ghi nhận yêu cầu và trạng thái. Chuyển tiền đúng thông tin, đối chiếu giao dịch thực tế rồi mới xác nhận đã thanh toán.</p></details>
+ <section class="card section admin-withdrawals-panel"><div class="admin-record-list">${d.withdrawals.length?d.withdrawals.map(w=>`<article class="admin-record" data-admin-status="${esc(w.status)}">
+ <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(w.name)}</strong><small>${esc(w.email)}</small></div><div class="admin-record-value"><strong>${fmt(w.vnd_amount)} ₫</strong>${chip(w.status)}</div></div>
+ <div class="admin-record-meta">${dt(w.created_at)} · ${esc(withdrawalCode(w.id))}</div>
+ <div class="admin-bank-line"><div><strong>${esc(w.payment_method==='zalopay'?'Ví ZaloPay':w.bank_name)}</strong><code>${esc(w.bank_account)}</code><small>${esc(w.bank_owner)}</small></div><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(w.bank_account)}">📋 Sao chép</button></div>
+ ${risks.get(w.user_id)?.level==='serious'?`<div class="admin-record-alert">⚠ Cần đối chiếu trước khi thanh toán • ${fmt(risks.get(w.user_id).score)}/100</div>`:''}
+ ${w.account_status==='suspended'&&['pending','approved'].includes(w.status)?'<div class="admin-record-alert">🔒 Tạm dừng chi trả để xác minh tài khoản</div>':''}
+ <details class="admin-record-detail"><summary>Chi tiết Lúa, phí & ghi chú</summary><div class="admin-record-extra"><div>Số Lúa rút: ${fmt(w.amount)} · Phí: ${fmt(w.fee_lua)}</div><div>Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div><div>${esc(w.admin_note||'Không có ghi chú')}</div></div></details>
+ <div class="admin-record-actions">${['pending','approved'].includes(w.status)?`<div class="btn-row">${w.status==='pending'?`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="approved" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã duyệt</button>`:`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="paid" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã thanh toán</button>`}<button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="invalid_account">Thông tin sai</button><button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="rejected">Từ chối</button></div>`:'—'}</div></article>`).join(''):empty('Chưa có yêu cầu rút tiền')}</div></section>`;
 }
 // Chỉ Admin mới gọi được API chi tiết; các tài khoản thành viên khác
 // không thể đọc quan hệ mạng hay tài khoản của nhau.
@@ -2419,7 +2443,7 @@ app.addEventListener('input',e=>{if(e.target.id!=='source-search')return;const q
 // Keep only one provider expanded, including browsers without details name grouping.
 app.addEventListener('click',e=>{const summary=e.target.closest('[data-source-entry] > summary');if(summary&&!summary.parentElement.open){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==summary.parentElement)other.open=false;}});
 // Reveal required inputs in collapsed sections when native validation rejects a save.
-app.addEventListener('invalid',e=>{if(e.target.closest('[data-source-entry]'))for(let p=e.target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;},true);
+app.addEventListener('invalid',e=>{if(e.target.closest('[data-source-entry],.admin-panel-fold,.admin-record-detail'))for(let p=e.target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;},true);
 app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
