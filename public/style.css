@@ -2085,3 +2085,17 @@ body.task-result-open{overflow:hidden}
 .admin-tasks-panel .admin-task-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px}
 .admin-tasks-panel .admin-task-actions .btn{min-height:36px;padding:6px 10px;font-size:12px;line-height:1.25;margin:0;white-space:normal}
 @media(max-width:600px){.admin-tasks-panel .admin-task-list{grid-template-columns:minmax(0,1fr)}.admin-tasks-panel .admin-task-actions .btn{min-height:40px}}
+
+/* Member rules: mobile-first collapsible articles, readable long text. */
+.member-rules-card{overflow-wrap:anywhere;line-height:1.65;min-width:0}
+.member-rules-card h2{font-size:clamp(18px,4.8vw,24px);color:#176b54;margin:0 0 12px}
+.member-rules-card p{margin:10px 0}
+.member-rule-item{border:1px solid #d6e5da;border-radius:12px;margin:10px 0;overflow:hidden}
+.member-rule-item>summary{font-size:14px;font-weight:750;padding:14px;cursor:pointer;background:#f4f9f5;color:#164f3d}
+.member-rule-item[open]>summary{background:#e8f4eb}
+.member-rule-body{padding:2px 14px 12px}
+.member-rule-body ul{padding-left:20px;margin:10px 0}
+.member-rule-body li{margin:6px 0}
+.member-rule-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.rule-preview{padding:12px}
+.admin-setting-fields textarea[name="content"]{width:100%;min-height:260px;max-height:65vh;resize:vertical;line-height:1.55}
