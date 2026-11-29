@@ -1441,7 +1441,7 @@ async function shrinkAppLogo(file){
 }
 function sourceVerificationChoices(source,creation,current='manual'){
  const choices=[['manual','Admin đối soát']];
- if(creation==='api'&&source?.view_url&&source?.view_path){
+ if(creation==='api'&&source?.view_url&&source?.view_path&&source.view_ready!==false){
   choices.push(['api_view','Tự động tra cứu view — Admin duyệt thưởng']);
   if(source.auto_reward_ready)choices.push(['api_auto','Tự động Check View và cộng Lúa (nguồn đã xác nhận)']);
  }
@@ -1453,7 +1453,7 @@ function sourceVerificationChoices(source,creation,current='manual'){
 function sourceVerificationHint(source,creation){
  if(!source||creation!=='api')return 'Link thủ công: Admin đối soát và duyệt thưởng.';
  if(!source.create_ready)return 'Chưa đủ cấu hình tạo link hoặc Secret. Mở Quản lý nguồn rút gọn để kiểm tra trước khi bật công khai.';
- if(!source.view_url||!source.view_path)return 'Nguồn chưa có API View: chọn Admin đối soát. Link riêng và mã Alias vẫn được lưu.';
+ if(!source.view_url||!source.view_path||source.view_ready===false)return 'Nguồn chưa đủ API View: chọn Admin đối soát. Link riêng và mã Alias vẫn được lưu.';
  if(!source.auto_reward_ready)return 'Có API View: có thể tự tra cứu, Admin duyệt. Tự động cộng Lúa chỉ bật sau khi xác nhận điều kiện tính tiền.';
  return 'Có API View và đã xác nhận nguồn. Chỉ tự cộng Lúa khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
 }
@@ -1463,7 +1463,7 @@ function taskForm(task={},sources=[]){
  const sourceId=sources.some(s=>s.id===task.link_source_id)?task.link_source_id:'';
  const source=sources.find(s=>s.id===sourceId),creation=sourceId&&task.link_source_creation==='api'?'api':'manual';
  const verification=sourceId&&['api_view','api_auto'].includes(task.link_source_verification)?task.link_source_verification:'manual';
- const capabilities=sources.map(({id,create_ready,view_url,view_path,auto_reward_ready})=>({id,create_ready,view_url:Boolean(view_url),view_path:Boolean(view_path),auto_reward_ready}));
+ const capabilities=sources.map(({id,create_ready,view_ready,view_url,view_path,auto_reward_ready})=>({id,create_ready,view_ready,view_url:Boolean(view_url),view_path:Boolean(view_path),auto_reward_ready}));
  return `<form class="card" data-form="admin-task" id="task-form" data-source-capabilities="${esc(JSON.stringify(capabilities))}"><h3>${task.id?'Sửa':'Tạo'} nhiệm vụ ${link?'Link rút gọn':'App'}</h3>
  <input type="hidden" name="id" value="${esc(task.id||'')}">
  <input type="hidden" name="category" value="${category}">
@@ -1512,16 +1512,17 @@ function sourceSettingsForm(source={}){
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
  </div></details>
  <details class="source-part"><summary>${label} · API tạo Link</summary><div class="source-part-body">
- ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Không có API kiểm tra lượt thì chọn Admin đối soát.</p>':''}
+ <p class="note">Dùng chung mọi nguồn: Developer API hoặc Quick Link có trả link riêng. Chọn đúng định dạng phản hồi theo tài liệu đối tác. Không có API View vẫn dùng Admin đối soát.</p>
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${s('create_format','Dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
+ ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
  ${f('create_header','Tên header (nếu chọn Header)',source.create_header||'','placeholder="X-API-Key"')}
- ${f('short_path','Trường JSON chứa link (bỏ trống nếu text)',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
- ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}
+ <div data-source-json-fields ${source.create_format==='text'?'hidden':''}>${f('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
+ ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}</div>
  <p class="note">Secret Cloudflare: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Không dán key thật vào ô API.</p>
  </div></details>
  <details class="source-part"><summary>${label} · API kiểm tra lượt (tùy chọn)</summary><div class="source-part-body">
+ <p class="note">Không có API kiểm tra lượt: để trống mục này và chọn Admin đối soát khi tạo nhiệm vụ.</p>
  ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
  ${f('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
  ${s('view_auth','Xác thực API',authChoices,source.view_auth||'query')}
@@ -2239,10 +2240,15 @@ app.addEventListener('input',e=>{
  }
 });
 app.addEventListener('change',e=>{
+ if(e.target.matches('form[data-form="link-source-save"] [name="create_format"]')){
+  const form=e.target.closest('form'),fields=form.querySelector('[data-source-json-fields]');
+  if(fields)fields.hidden=e.target.value==='text';
+ }
  if(e.target.matches('#task-form [name="link_source_id"]')){
   const form=e.target.closest('form'),options=form.querySelector('#task-source-api-options');
   if(options)options.hidden=!e.target.value;
-  form.elements.link_source_creation.value='manual';form.elements.link_source_verification.value='manual';
+  const selectedSource=JSON.parse(form.dataset.sourceCapabilities||'[]').find(s=>s.id===e.target.value);
+  form.elements.link_source_creation.value=selectedSource?.create_ready?'api':'manual';form.elements.link_source_verification.value='manual';
  }
  if(e.target.matches('#task-form [name="link_source_id"],#task-form [name="link_source_creation"]')){
   const form=e.target.closest('form'),source=JSON.parse(form.dataset.sourceCapabilities||'[]').find(s=>s.id===form.elements.link_source_id.value);

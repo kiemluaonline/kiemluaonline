@@ -91,3 +91,14 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  assert.throws(()=>normalizeSource({...base,view_auth:'bearer',view_url:'https://fixture.org/view/{alias}?api={token}'}));
  assert.deepEqual(normalizeSource({...source,create_format:'json',create_auth:'query',view_auth:'query'}),source);
 }
+
+// A new provider with only a Quick Link endpoint needs no special-case code.
+{
+ const quick=normalizeSource({id:'new_quick',name:'New Quick fixture',host:'quick.example.org',create_url:'https://quick.example.org/st?apikey={token}&url={destination}&format=text',create_format:'text'});
+ const env={LINK_PROVIDER_TOKEN_NEW_QUICK:'fixture-only',DB:{prepare:()=>({bind:()=>({first:async()=>({value:JSON.stringify(quick)})})})}};
+ assert.equal(sourceReady(env,quick),true);assert.equal(viewReady(env,quick),false);
+ assert.equal((await validateTaskSource(env,{link_source_id:quick.id,link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true},'link')).verification,'manual');
+ const link=await createSourceLink(quick,'https://nhiemvu.click/verify-link?link_session=fixture','fixture-only',async()=>new Response('https://quick.example.org/newalias',{headers:{'Content-Type':'text/plain'}}));
+ assert.equal(link.alias,'newalias');
+ console.log('PASS: generic new Quick Link source works without View API or provider-specific code.');
+}

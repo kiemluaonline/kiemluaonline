@@ -7,3 +7,9 @@ Kiểm tra kết nối bằng nút Tạo link kiểm thử (không có nhiệm v
 Danh sách nguồn ban đầu trống. Chỉ nguồn do Admin tự lưu mới xuất hiện trong lựa chọn nhiệm vụ. BBMKTS không được tự thêm. Chọn Link thủ công nếu chưa muốn dùng API; không cần tạo nhà cung cấp.
 
 Không còn công cụ riêng theo tên đối tác trong giao diện. Mỗi nguồn tự thêm dùng chung nút Kiểm tra kết nối. Có nút Xóa nguồn cho nguồn chưa gắn với nhiệm vụ hoặc phiên thực hiện; nguồn có lịch sử được bảo vệ.
+
+## Chọn cách tạo link cho bất kỳ nguồn nào
+- Developer API trả JSON: chọn JSON, nhập trường chứa link theo tài liệu.
+- Quick Link trả link trực tiếp dạng text/plain: chọn Link dạng chữ; không cần trường JSON. Quick Link trả JSON thì chọn JSON. Quick Link chỉ chuyển hướng trình duyệt, POST hoặc HTML cần adapter được xác minh riêng; không chuyển tiếp key sang trình duyệt.
+- Không có API kiểm tra lượt: để trống và chọn Admin đối soát. Có API View: cấu hình nếu muốn; tự cộng Lúa vẫn cần xác nhận nguồn đủ điều kiện.
+- Không có API tạo link: dùng link nhập thủ công; không bảo đảm link riêng từng lượt.
