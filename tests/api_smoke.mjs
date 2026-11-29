@@ -2710,3 +2710,20 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal((await call('/api/admin/settings','PUT',{task_security_notice_vi:old.task_security_notice_vi,task_security_notice_hmn:old.task_security_notice_hmn},admCookie)).status,200);
  console.log('PASS: editable bilingual task security notice; admin-only; escaped text; unchanged enforcement settings.');
 }
+
+{
+ const before=await call('/api/admin/operations','GET',undefined,admCookie);
+ assert.equal(before.status,200,JSON.stringify(before));
+ assert.ok(Array.isArray(before.data.tasks));assert.ok(Number.isInteger(before.data.auto_today.count));
+ assert.equal((await call('/api/admin/operations','GET')).status,401);
+ await worker.scheduled({cron:'*/15 * * * *'},env);
+ const after=await call('/api/admin/operations','GET',undefined,admCookie);
+ assert.equal(after.status,200);assert.ok(after.data.last_run.finished_at);
+ assert.ok(['completed','partial'].includes(after.data.last_run.status));
+ assert.ok(Number.isInteger(after.data.last_run.checked));
+ assert.ok(!JSON.stringify(after.data).includes('test_setup_key'));
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=new Function('api','fmt','esc','heading',client.slice(client.indexOf('async function adminOperations(){'),client.indexOf('async function adminOverview(){'))+'\nreturn adminOperations;')(async()=>({...after.data,last_run:null}),String,String,()=>'<h2>Test</h2>');
+ const html=await render();assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);
+ console.log('PASS: Admin operations dashboard exposes real run heartbeat, source configuration status and safe queues.');
+}
