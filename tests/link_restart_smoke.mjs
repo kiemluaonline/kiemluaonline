@@ -211,3 +211,20 @@ try{
  assert.equal(sqlite.prepare('SELECT ip FROM task_attempts WHERE id=?').get(first.data.attempt_id).ip,ipA);
  console.log('PASS: canonical IPv6 /64 matches compressed, padded and uppercase addresses; separate network remains available; raw audit preserved.');
  }
+
+ // Request throttling keeps the existing return session and never credits a failed answer.
+ {
+ const made=await call('/api/admin/tasks','POST',{title:'AF4 rate limit fixture',category:'link',url:'https://example.com/fixture',reward:10,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_creation:'manual'},adm.cookie);assert.equal(made.status,201);
+ const ip='203.0.113.245',device='dead4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'AF4 fixture',email:'af4-rate@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);assert.equal(m.status,201);
+ const p='/api/tasks/'+made.data.id;
+ const start=await call(p+'/start','POST',{},m.cookie,ip,device);assert.equal(start.status,200);
+ const gate=await call(p+'/return','POST',{attempt_id:start.data.attempt_id},m.cookie,ip,device);assert.equal(gate.status,200);
+ for(let i=0;i<20;i++)assert.equal((await call(p+'/return','POST',{attempt_id:start.data.attempt_id,answer:0},m.cookie,ip,device)).status,422);
+ assert.equal((await call(p+'/return','POST',{attempt_id:start.data.attempt_id,answer:0},m.cookie,ip,device)).status,429);
+ const same=await call(p+'/return','POST',{attempt_id:start.data.attempt_id},m.cookie,ip,device);assert.equal(same.status,200);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=?').get(made.data.id).n,0);
+ sqlite.prepare("UPDATE settings SET value=json_set(value,'$.until',0) WHERE key LIKE 'af4_budget:answer:%'").run();
+ const submitted=await call(p+'/return','POST',{attempt_id:start.data.attempt_id,answer:same.data.a+same.data.b},m.cookie,ip,device);assert.equal(submitted.status,200,JSON.stringify(submitted));assert.equal(submitted.data.status,'pending');
+ console.log('PASS: AF4 account request throttle blocks answer spam, preserves pending session and allows recovery.');
+ }
