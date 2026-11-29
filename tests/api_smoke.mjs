@@ -759,6 +759,8 @@ const exceeded2=await call('/api/tasks/'+linkC.data.id+'/start','POST',{},user2.
 assert.equal(exceeded2.status,200,JSON.stringify(exceeded2)); // No global cap after two links.
 // Đúng ngày Việt Nam: sau khi các lượt trên IP đều đã cũ, tài khoản thứ hai có thể thực hiện.
 sqlite.prepare("UPDATE task_completions SET created_at=datetime('now','-25 hours') WHERE ip=?").run(linkIp);
+// Simulate the old day for unconsumed reservations as well, not just completions.
+sqlite.prepare("UPDATE task_attempts SET created_at=datetime('now','-25 hours'),expires_at=? WHERE id=?").run(Date.now()-3600000,exceeded2.data.attempt_id);
 assert.equal((await claimFor(user3.cookie,linkC.data.id,linkIp,user3Device)).status,200);
 // Hai điện thoại cùng một dải IPv6 /64 (host khác nhau) vẫn bị giới hạn cùng IP mạng.
 const v6Task1=await call('/api/admin/tasks','POST',{
