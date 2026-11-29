@@ -1438,7 +1438,9 @@ function prepareAdminPage(root,view){
  apply();
 }
 async function adminOperations(){
+ const started=performance.now();
  const d=await api('/api/admin/operations'),last=d.last_run;
+ const elapsed=Math.round(performance.now()-started);
  const show=n=>n===undefined||n===null?'—':fmt(n);
  const labels={auto_configured:'Đủ cấu hình tự động',view_manual:'Tra cứu View · Admin duyệt',manual:'Admin đối soát',missing_create:'Thiếu cấu hình tạo Link',missing_view:'Thiếu API View',missing_confirmation:'Chưa xác nhận lượt tính tiền'};
  const broken=d.tasks.filter(t=>t.status.startsWith('missing_'));
@@ -1450,7 +1452,7 @@ async function adminOperations(){
  const security=d.security||{};
  const configs=[['Google đăng nhập',d.configuration.google?'Đã đặt cấu hình':'Chưa đặt cấu hình'],['Khóa nhận diện thiết bị',d.configuration.device_salt?'Đã đặt':'Chưa đặt'],['VPN / Proxy',d.configuration.proxy_enabled?(d.configuration.proxy_key?'Đã bật, có key':'Đã bật, thiếu key'):'Đang tắt']];
  return `${heading('Trung tâm vận hành','Theo dõi tự động hóa và những việc cần Admin xử lý.','<button type="button" class="btn alt sm" data-go="admin-operations">↻ Tải lại</button>')}
- <section class="card ops-status"><h3>Sức khỏe hệ thống</h3><p class="note">D1: đọc dữ liệu thành công. Kiểm tra chỉ đọc, không tạo link hoặc cộng Lúa. Có cấu hình không đồng nghĩa API hoạt động.</p><button type="button" class="btn alt" data-go="admin-operations">Kiểm tra toàn bộ cấu hình</button>${(d.health||[]).map(h=>`<div class="ops-task"><div><strong>${esc(h.label)}</strong><small style="overflow-wrap:anywhere">${esc(h.name)}</small></div><span>${h.status==='configured'?'🟢 Đã đặt':h.status==='missing'?'🔴 Thiếu / lỗi':'🟡 Tùy chọn'}</span></div>`).join('')}<p class="note">Nếu thiếu, kiểm tra tên biến trong Cloudflare → Settings → Variables and Secrets. Không tự đổi DEVICE_SALT. Không hiển thị giá trị bí mật.</p></section>
+ <section class="card ops-status"><h3>Sức khỏe hệ thống</h3><div class="ops-metrics">${[['D1 đọc thử',d.timing?.db_ms],['Nhóm truy vấn D1',d.timing?.queries_ms],['Xử lý vận hành',d.timing?.total_ms],['API từ thiết bị',elapsed]].map(([label,ms])=>`<div><small>${label}</small><b>${Number.isFinite(ms)?fmt(ms)+' ms':'—'}</b></div>`).join('')}</div><p class="note">Thời gian đo tại lần tải này; API từ thiết bị gồm mạng và xử lý máy chủ. Không đo kết nối đối tác.</p><p class="note">D1: đọc dữ liệu thành công. Kiểm tra chỉ đọc, không tạo link hoặc cộng Lúa. Có cấu hình không đồng nghĩa API hoạt động.</p><button type="button" class="btn alt" data-go="admin-operations">Kiểm tra toàn bộ cấu hình</button>${(d.health||[]).map(h=>`<div class="ops-task"><div><strong>${esc(h.label)}</strong><small style="overflow-wrap:anywhere">${esc(h.name)}</small></div><span>${h.status==='configured'?'🟢 Đã đặt':h.status==='missing'?'🔴 Thiếu / lỗi':'🟡 Tùy chọn'}</span></div>`).join('')}<p class="note">Nếu thiếu, kiểm tra tên biến trong Cloudflare → Settings → Variables and Secrets. Không tự đổi DEVICE_SALT. Không hiển thị giá trị bí mật.</p></section>
  <section class="card ops-status"><div class="eyebrow">ĐỐI SOÁT LINK TỰ ĐỘNG</div><h3>${esc(status)}</h3><p class="note">Lịch kiểm tra: mỗi 15 phút. ${last?'Lần ghi nhận: '+esc(new Date(last.finished_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})):'Chưa có dữ liệu kể từ bản cập nhật này.'}</p>
  <div class="ops-metrics">${[['Tự cộng hôm nay',d.auto_today.count],['Lúa tự cộng hôm nay',d.auto_today.lua],['Tra cứu lần cuối',last?.checked],['Lỗi lần cuối',last?.errors]].map(([label,value])=>`<div><small>${label}</small><b>${show(value)}</b></div>`).join('')}</div>
  <p class="note">Hoàn tất lần kiểm tra không có nghĩa tất cả hồ sơ đã được duyệt. Không cộng thưởng khi chưa đủ điều kiện.</p></section>
