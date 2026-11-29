@@ -1001,6 +1001,11 @@ function taskPaymentCard(d){
     <div class="paid-rotation-slides">${payment}</div>
   </section>`;
 }
+function taskSecurityNotice(d,language){
+ const vi=d.task_security_notice_vi||'Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP/VPN/4G không giúp vượt giới hạn.';
+ const hmn=d.task_security_notice_hmn||'Qhov txwv raug xyuas raws tus lej cim browser thiab IP - hloov IP/VPN/4G tsis pab hla qhov txwv.';
+ return `<span data-task-notice-language="vi" lang="vi" ${language==='hmn'?'hidden':''}>${esc(vi)}</span><span data-task-notice-language="hmn" lang="hmn" ${language==='hmn'?'':'hidden'}>${esc(hmn)}</span>`;
+}
 function taskDashboardCard(d,quotas={}){
  return `<div class="task-dashboard">
   <div class="task-stats">
@@ -1012,7 +1017,7 @@ function taskDashboardCard(d,quotas={}){
   <section class="card task-device-card task-security-compact" aria-label="Bảo vệ chống gian lận">
    <h3 class="task-security-title">🛡️ Bảo vệ chống gian lận</h3>
    <div class="task-security-ip"><span>IP hiện tại:</span> <strong id="taskDisplayIP">${esc(compactIP(d.ip))}</strong></div>
-   <p class="task-security-policy" role="note">🛡️ Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP/VPN/4G không giúp vượt giới hạn.</p>
+   <p class="task-security-policy" role="note" data-rules-content>🛡️ ${taskSecurityNotice(d,window.TramI18n?.getLanguage())}</p>
    <div class="task-security-id"><span>📱 Đã định danh thiết bị:</span> <code>${esc(maskDeviceCode(d.device_code))}</code></div>
    <div class="task-security-quotas"><span>Hạn mức nhiệm vụ được đặt lại lúc 00:00 (giờ Việt Nam).</span></div>
    <details class="task-security-details"><summary>Thông tin IP</summary>
@@ -1964,7 +1969,10 @@ async function memberRulesPage(){
  <div class="member-rule-links"><a href="/terms.html" target="_blank" rel="noopener">${language==='hmn'?'Cov nqe lus siv':'Điều khoản sử dụng'}</a><a href="/privacy.html" target="_blank" rel="noopener">${language==='hmn'?'Txoj cai ceev ntiag tug':'Chính sách quyền riêng tư'}</a></div>
  </section>`;
 }
-document.addEventListener('tramco:language-changed',()=>{if(state.view==='member-rules'&&state.me?.user?.role==='member')navigate('member-rules');});
+document.addEventListener('tramco:language-changed',e=>{
+ document.querySelectorAll('[data-task-notice-language]').forEach(el=>{el.hidden=el.dataset.taskNoticeLanguage!==e.detail.language;});
+ if(state.view==='member-rules'&&state.me?.user?.role==='member')navigate('member-rules');
+});
 async function adminRulesPage(){
  const d=await api('/api/admin/member-rules');
  return `${heading('Nội quy & Chính sách','Chỉnh sửa nội dung hiển thị cho thành viên.')}
@@ -2003,6 +2011,10 @@ async function adminSettings(){
  <div class="field"><label for="withdrawal_rules">Nội dung quy định rút tiền</label><textarea id="withdrawal_rules" name="withdrawal_rules" rows="6" maxlength="2000" required>${esc(s.withdrawal_rules||'')}</textarea></div>
  ${field('withdrawal_payment_time','Thời gian thanh toán',s.withdrawal_payment_time||'1–3 ngày làm việc','required maxlength="120" placeholder="Ví dụ: 1–3 ngày làm việc"')}
  <p class="note">Nội dung hiển thị ngay trên trang rút tiền ngân hàng. Cài đặt này chỉ thay đổi thông báo, không tự duyệt hay chuyển tiền.</p>`)}
+ ${group('📝 Cảnh báo trên trang nhiệm vụ','Dòng chữ dưới IP hiện tại, chỉ thay đổi nội dung hiển thị',`
+ <div class="field"><label for="task_security_notice_vi">Cảnh báo — Tiếng Việt</label><textarea id="task_security_notice_vi" name="task_security_notice_vi" rows="3" maxlength="500" required>${esc(s.task_security_notice_vi)}</textarea></div>
+ <div class="field"><label for="task_security_notice_hmn">Cảnh báo — Hmoob</label><textarea id="task_security_notice_hmn" name="task_security_notice_hmn" rows="3" maxlength="500" required>${esc(s.task_security_notice_hmn)}</textarea></div>
+ <p class="note">Biểu tượng khiên được giữ nguyên. Lưu từng nội dung theo ngôn ngữ. Không thay đổi cách kiểm tra IP, thiết bị hoặc hạn mức.</p>`)}
  ${group('🛡️ Chống gian lận nhiệm vụ App','Kiểm soát tài khoản theo IP và trình duyệt',`
  <p class="note">Mỗi App chỉ làm một lần/tài khoản. Không giới hạn tổng số App được làm. Hai mục dưới chỉ kiểm soát số tài khoản, không phải số lượt nhiệm vụ.</p>
  ${select('quota_device_accounts_daily','Một tài khoản trên mỗi mã trình duyệt/ngày',[['1','Bật – chỉ 1 tài khoản'],['0','Tắt']],s.quota_device_accounts_daily)}

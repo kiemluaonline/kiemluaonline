@@ -42,6 +42,8 @@ const DEFAULTS = {
   withdrawals_enabled: '0', withdrawal_fee_lua: '0', withdrawal_fee_vnd: '2000', payout_free_from_vnd: '25000', card_fee_lua: '0', announcement: '',
   withdrawal_rules: '✅ Yêu cầu hợp lệ và không vi phạm quy định sẽ được thanh toán.\n⚠️ Nếu xác minh có gian lận hoặc vi phạm quy định, yêu cầu sẽ bị từ chối thanh toán.',
   withdrawal_payment_time: '1–3 ngày làm việc',
+  task_security_notice_vi: 'Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP/VPN/4G không giúp vượt giới hạn.',
+  task_security_notice_hmn: 'Qhov txwv raug xyuas raws tus lej cim browser thiab IP - hloov IP/VPN/4G tsis pab hla qhov txwv.',
   telegram_group_enabled: '0', telegram_group_url: '',
   quota_user_tasks_daily: '0', quota_device_accounts_daily: '1', quota_ip_accounts_daily: '6',
   quota_link_tasks_ip_24h: '0', quota_link_ip_exclusive: '1',
@@ -1554,13 +1556,14 @@ async function handler(req, env) {
   }
   if (m === 'GET' && p === '/api/task-dashboard') {
     const me=await auth(req,env),today=vnDay();
-    const [todayLua,linkLua,submittedToday,paidAnnouncements] = await Promise.all([
+    const [todayLua,linkLua,submittedToday,paidAnnouncements,settings] = await Promise.all([
       env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
       env.DB.prepare("SELECT COALESCE(SUM(c.reward),0) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND c.status='approved' AND t.category='link'").bind(me.id).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_completions WHERE user_id=? AND status IN ('pending','approved') AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
-      publicPaidAnnouncements(env)
+      publicPaidAnnouncements(env),getSettings(env)
     ]);
     return json({
+      task_security_notice_vi:settings.task_security_notice_vi,task_security_notice_hmn:settings.task_security_notice_hmn,
       today_lua:todayLua.n,link_lua:linkLua.n,submitted_today:submittedToday.n,
       next_reset_at:Date.parse(today+'T00:00:00+07:00')+DAY,
       ip:clientIP(req),device_code:await deviceCode(req,env),device_registered:Boolean(browserDeviceId(req)),
@@ -2736,10 +2739,12 @@ async function handler(req, env) {
       }
       for (const key of Object.keys(DEFAULTS)) {
         if (!(key in body)) continue;
-        const maxLength=key==='withdrawal_rules'?2000:key==='withdrawal_payment_time'?120:key==='announcement'?1000:key==='telegram_group_url'?300:100;
+        const noticeKey=['task_security_notice_vi','task_security_notice_hmn'].includes(key);
+        const maxLength=noticeKey?500:key==='withdrawal_rules'?2000:key==='withdrawal_payment_time'?120:key==='announcement'?1000:key==='telegram_group_url'?300:100;
         if(['withdrawal_rules','withdrawal_payment_time'].includes(key)&&
           (typeof body[key]!=='string'||!body[key].trim()||body[key].trim().length>maxLength))
           fail(400,'Nhập nội dung quy định (tối đa 2000 ký tự) và thời gian thanh toán (tối đa 120 ký tự) hợp lệ.');
+        if(noticeKey&&(typeof body[key]!=='string'||!body[key].trim()||body[key].trim().length>maxLength))fail(400,'Cảnh báo nhiệm vụ phải có nội dung, tối đa 500 ký tự mỗi ngôn ngữ.');
         let value = str(body[key], maxLength);
         if (['signup_enabled', 'withdrawals_enabled','telegram_group_enabled'].includes(key) && !['0', '1'].includes(value)) fail(400, `${key}: chỉ 0 hoặc 1.`);
         if (['checkin_reward', 'referral_reward', 'min_withdraw_lua', 'lua_per_vnd', 'withdrawal_fee_lua', 'card_fee_lua', 'withdrawal_fee_vnd', 'payout_free_from_vnd'].includes(key)
