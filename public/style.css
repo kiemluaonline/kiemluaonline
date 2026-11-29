@@ -2113,3 +2113,11 @@ body.task-result-open{overflow:hidden}
 .ops-task{display:flex;align-items:start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #e0eae2;margin-top:8px}
 .ops-task>div{min-width:0;display:flex;flex-direction:column;gap:3px}
 .ops-task>span{text-align:right;font-size:12px;max-width:48%;color:#456253}
+
+#link-source-manager [data-source-entry][hidden]{display:none!important}
+#link-source-manager .admin-search-label{display:block;margin:10px 0}
+#link-source-manager .admin-search-label input{width:100%;margin-top:6px}
+.review-task-filter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-bottom:12px}
+.review-task-filter label{grid-column:1/-1;font-size:13px;font-weight:700}
+.review-task-filter select{min-width:0;width:100%}
+.review-guidance summary{cursor:pointer;font-weight:700;color:#176b54;font-size:13px}

@@ -103,7 +103,7 @@ const ADMIN_NAV = [
   ['admin-overview','◈','Tổng quan Admin'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-shop','🛍️','Quản lý mua sắm'],['admin-shop-orders','📦','Duyệt đơn TikTok'],
   ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],
   ['admin-withdrawals','⇢','Yêu cầu rút tiền'],['admin-cards','🎁','Quản lý thẻ cào'],['admin-security','♙','Chống gian lận'],
-  ['admin-operations','⚡','Trung tâm vận hành'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
+  ['admin-sources','↗','Nguồn API'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const fmt = v => Number(v || 0).toLocaleString('vi-VN');
@@ -727,7 +727,7 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards']],['Quản lý',['admin-tasks','admin-users','admin-shop']],['Hệ thống',['admin-operations','admin-security','admin-rules','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
@@ -791,6 +791,7 @@ async function refreshMe(){await loadMe();if(!state.me){if(state.accountHold)ren
 function menuKey(user){return 'tram-lua.menu.v1.'+user.role+'.'+user.id;}
 function validMenu(user,view){
  if(user.role==='member'&&view==='cards')view='withdrawals';
+ if(user.role==='admin'&&view==='admin-operations')return 'admin-operations';
  const nav=user.role==='admin'?ADMIN_NAV:NAV;
  return nav.some(n=>n[0]===view)?view:(user.role==='admin'?'admin-overview':'overview');
 }
@@ -852,7 +853,7 @@ async function navigate(view,{checkedMe=false}={}){
  const nav=state.me?.user.role==='admin'?ADMIN_NAV:NAV;
  const found=nav.find(n=>n[0]===view);
  syncSidebarSelection(view);
- const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||'Tổng quan';
+ const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||(view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
  const root=document.getElementById('viewContent');if(!root)return;
  root.innerHTML='<div class="app-loading" style="min-height:180px"><span class="spinner"></span></div>';
  const current=()=>sequence===navigationSequence&&root.isConnected&&state.me?.user?.id===user.id;
@@ -895,7 +896,7 @@ async function page(view){
  switch(view){
  case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
- case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
+ case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
  case 'admin-reviews':return adminReviews();case 'admin-withdrawals':return adminWithdrawals();case 'admin-cards':return adminCardRedemptionsPage({api,esc,heading,dt});
  case 'admin-security':return adminSecurity();case 'admin-operations':return adminOperations();case 'admin-rules':return adminRulesPage();case 'admin-settings':return adminSettings();
  default:return empty('Trang chưa được cấu hình');
@@ -1442,9 +1443,9 @@ async function adminOverview(){
  const showCount=n=>n===null||n===undefined?'—':fmt(n);
  return `<section class="admin-hero"><div class="admin-hero-top"><span>TRẠM CÓ LÚA · ADMIN</span><button type="button" class="admin-hero-refresh" data-go="admin-overview" aria-label="Tải lại tổng quan">↻</button></div><div class="admin-hero-label">Tổng Lúa đã phát hành</div><strong class="admin-hero-value">${fmt(d.total_issued_lua)} <small>Lúa</small></strong><p>Ghi nhận Lúa phát hành, không phải tiền đã chuyển.</p><div class="admin-hero-stats"><button type="button" data-go="admin-users"><span>Thành viên</span><b>${fmt(d.members)}</b></button><button type="button" data-go="admin-tasks"><span>Nhiệm vụ đang mở</span><b>${fmt(d.tasks)}</b></button></div></section>
  <section class="admin-home-section"><h2>Trung tâm xử lý</h2><div class="admin-queue-grid">${queues.map(([go,icon,label,n,tone])=>`<button type="button" class="admin-queue-card tone-${tone}" data-action="admin-queue" data-view="${go}"><div class="admin-queue-top"><span class="admin-queue-icon" aria-hidden="true">${icon}</span><b>${showCount(n)}</b></div><strong>${label}</strong><small>${n===null||n===undefined?'Chưa tải được số lượng':'Cần xử lý'}</small></button>`).join('')}</div></section>
- <button class="admin-security-shortcut" type="button" data-go="admin-operations"><span class="admin-shortcut-icon" aria-hidden="true">⚡</span><span><strong>Trung tâm vận hành</strong><small>Đối soát tự động · tình trạng cấu hình · việc cần xử lý</small></span><b aria-hidden="true">›</b></button>
+ <button class="admin-security-shortcut" type="button" data-go="admin-operations"><span class="admin-shortcut-icon" aria-hidden="true">⚡</span><span><strong>Kiểm tra tự động hóa</strong><small>Xem lỗi và lần đối soát gần nhất</small></span><b aria-hidden="true">›</b></button>
  <button class="admin-security-shortcut" type="button" data-go="admin-security"><span class="admin-shortcut-icon" aria-hidden="true">♙</span><span><strong>Bảo vệ hệ thống</strong><small>${fmt(d.risk_events_today)} sự kiện hôm nay · IP / VPN / thiết bị</small></span><b aria-hidden="true">›</b></button>
- <section class="admin-home-section"><h2>Quản lý nhanh</h2><div class="admin-shortcut-list">${[['admin-users','☻','Thành viên'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-tasks','↗','Nguồn rút gọn','sources'],['admin-shop','▣','Quản lý mua sắm'],['admin-settings','⚙','Cài đặt hệ thống']].map(([go,icon,label,anchor])=>`<button type="button" ${anchor?'data-action="admin-open-sources"':`data-go="${go}"`}><span class="admin-shortcut-icon" aria-hidden="true">${icon}</span><strong>${label}</strong><b aria-hidden="true">›</b></button>`).join('')}</div></section>`;
+ <section class="admin-home-section"><h2>Quản lý nhanh</h2><div class="admin-shortcut-list">${[['admin-users','☻','Thành viên'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-sources','↗','Nguồn API','sources'],['admin-shop','▣','Quản lý mua sắm'],['admin-settings','⚙','Cài đặt hệ thống']].map(([go,icon,label,anchor])=>`<button type="button" ${anchor?'data-action="admin-open-sources"':`data-go="${go}"`}><span class="admin-shortcut-icon" aria-hidden="true">${icon}</span><strong>${label}</strong><b aria-hidden="true">›</b></button>`).join('')}</div></section>`;
 }
 async function shrinkAppLogo(file){
  if(!file || !file.type.startsWith('image/'))throw new Error('Vui lòng chọn ảnh logo.');
@@ -1559,7 +1560,7 @@ function sourceSettingsForm(source={}){
  const f=(key,...args)=>unique(field(key,...args),key),s=(key,...args)=>unique(select(key,...args),key);
  const authChoices=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']];
  const secret=source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA',viewSecret=source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW';
- return `<details class="source-entry" name="admin-link-source" data-source-entry ${source.id?'':'id="new-link-source"'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
+ return `<details class="source-entry" name="admin-link-source" data-source-entry data-source-id="${esc(source.id||'')}" ${source.id?'':'id="new-link-source"'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
  <div class="source-body">
  ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.id)}</code></p>`:''}
  <form data-form="link-source-save" data-source-name="${label}">
@@ -1609,6 +1610,21 @@ function sourceSettingsForm(source={}){
  <details class="source-part source-danger"><summary>${label} · Xóa nguồn</summary><div class="source-part-body"><button type="button" class="btn danger sm" data-action="delete-link-source" data-id="${esc(source.id)}" data-name="${label}">Xóa ${label}</button></div></details>`:''}
  </div></details>`;
 }
+async function adminSources(){
+ const d=await api('/api/admin/link-sources'),sources=d.sources||[];
+ return `${heading('Nguồn API','Quản lý từng đối tác, độc lập với danh sách nhiệm vụ.')}
+ <div class="btn-row"><button type="button" class="btn" data-action="add-link-source">＋ Thêm nguồn</button><button type="button" class="btn alt" data-go="admin-tasks">Nhiệm vụ</button></div>
+ <section class="card section" id="link-source-manager"><div class="ops-metrics"><div><small>Tổng nguồn</small><b>${sources.length}</b></div><div><small>Đủ cấu hình tạo link</small><b>${sources.filter(s=>s.create_ready||Object.values(s.profiles||{}).some(p=>p.create_ready)).length}</b></div></div>
+ <label class="admin-search-label">Tìm nguồn<input type="search" id="source-search" placeholder="Tên hoặc mã nguồn" autocomplete="off"></label>
+ ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào.</p>'}${sourceSettingsForm()}</section>`;
+}
+function reopenSource(id,profile=''){
+ const entry=[...app.querySelectorAll('[data-source-entry]')].find(e=>e.dataset.sourceId===id);
+ if(!entry)return;
+ entry.open=true;
+ if(profile){const form=[...entry.querySelectorAll('form[data-form="link-source-save"]')].find(f=>f.elements.profile_method?.value===profile);for(let p=form?.parentElement;p&&p!==entry;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}
+ entry.scrollIntoView({block:'start'});
+}
 async function adminTasks(){
  const [d,s]=await Promise.all([api('/api/admin/tasks'),api('/api/admin/link-sources')]);state.adminTasks=d.tasks;
  const sources=s.sources||[];
@@ -1637,10 +1653,7 @@ async function adminTasks(){
  <div class="task-filter-row">${[['link','🔗 Link rút gọn'],['app','📱 App']].map(([value,label])=>`<button type="button" class="btn ${category===value?'':'alt'}" data-action="admin-task-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-open-reviews">Duyệt nhiệm vụ ${category==='link'?'Link':'App'}</button></div>
  <details class="card admin-fold" ${edit?'open':''}><summary>${edit?'✎ Chỉnh sửa nhiệm vụ':'+ Tạo nhiệm vụ mới'}</summary>${taskForm(edit||{},sources)}</details>
- ${category==='link'?` <details class="card section admin-fold" id="link-source-manager"><summary>🔗 Quản lý nguồn rút gọn (${sources.length})</summary><p class="note">Chọn đúng nguồn để chỉnh sửa. Mỗi lần chỉ mở một nguồn.</p>
- ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào. Link thủ công vẫn hoạt động bình thường.</p>'}${sourceSettingsForm()}
-
- </details>`:''}
+ ${category==='link'?'<button type="button" class="btn alt sm section" data-go="admin-sources">↗ Quản lý nguồn API</button>':''}
  <section class="section admin-tasks-panel"><h3>Nhiệm vụ đã tạo (${selected.length})</h3><div class="admin-task-list">${rows.length?rows.join(''):empty('Chưa có nhiệm vụ','Tạo nhiệm vụ mới ở phía trên.')}</div></section>
  ${retired.length?`<details class="card section"><summary>Lưu trữ nhiệm vụ cũ (${retired.length})</summary><p class="note">Không hiển thị cho thành viên. Giữ lịch sử và dữ liệu cũ.</p>${retired.map(t=>`<p>${esc(t.title)} · ${esc(t.category)}</p>`).join('')}</details>`:''}`;
 }
@@ -1672,7 +1685,8 @@ async function adminReviews(){
  const category=state.adminReviewFilter;
  const status=state.adminReviewStatus;
  const retryOnly=category==='app'&&status==='rejected'&&state.adminReviewRetryOnly;
- const d=await api('/api/admin/reviews?category='+encodeURIComponent(category)+'&status='+encodeURIComponent(status)+'&page='+state.adminReviewPage+(retryOnly?'&retry_only=1':''));
+ const taskId=state.adminReviewTask||'';
+ const d=await api('/api/admin/reviews?category='+encodeURIComponent(category)+'&status='+encodeURIComponent(status)+'&page='+state.adminReviewPage+(retryOnly?'&retry_only=1':'')+(taskId?'&task_id='+encodeURIComponent(taskId):''));
  const scopeLabel=({link:'Link',app:'App',archive:'Lưu trữ'})[category];
  const filtered=d.reviews.filter(c=>c.status===status&&(category==='archive'?!['link','app'].includes(c.category):c.category===category));
  const page=Number(d.page)||1,pageSize=Number(d.page_size)||150,total=Number(d.total)||0,pages=Math.max(1,Math.ceil(total/pageSize));
@@ -1683,12 +1697,12 @@ async function adminReviews(){
  <div class="task-filter-row">${[['link','🔗 Link'],['app','📱 App'],['archive','Lưu trữ']].map(([value,label])=>`<button class="btn ${category===value?'':'alt'}" data-action="admin-review-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="task-filter-row section" role="group" aria-label="Trạng thái duyệt nhiệm vụ">${Object.entries(statusLabels).map(([value,label])=>`<button type="button" class="btn ${status===value?'':'alt'}" aria-pressed="${status===value}" data-action="admin-review-status" data-status="${value}">${label} (${fmt(d.status_counts?.[value]||0)})</button>`).join('')}</div>
  ${category==='link'&&status==='pending'?`
- <div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Lúa; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
+ <details class="card section review-guidance"><summary>⚠️ Hướng dẫn đối soát · ${fmt(fastReturns)} lượt quay về nhanh</summary><div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Lúa; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
  <div class="callout section"><strong>Đối chiếu với Lentopone / nhà cung cấp khác:</strong> so cùng nhiệm vụ, IP và mốc giờ Việt Nam; tham khảo loại máy và trình duyệt. Có thể sao chép từng IP. Loại thiết bị lấy từ User-Agent (có thể giả), còn IP chung mạng không chứng minh cùng một người. <strong>Không tự duyệt</strong> chỉ dựa trên các dấu hiệu này hoặc việc quay về trang đích.</div>
- <div class="callout section"><strong>Link tự quay về:</strong> “Đã truy cập trang đích” chỉ là tín hiệu kỹ thuật. Không đọc được mã đã nhập trên dịch vụ rút gọn và không có xác nhận doanh thu. Phải kiểm tra nguồn tiền hợp lệ trước khi duyệt Lúa.</div>`:''}${status==='pending'?'<div class="callout section">🔒 Hồ sơ chờ duyệt được bảo vệ, không thể xóa.</div>':retryOnly?'<div class="callout section">Chỉ hiển thị bản ghi tối thiểu để cho phép làm lại App. Ảnh và nội dung bằng chứng đã bị xóa vĩnh viễn.</div>':`<div class="callout section"><strong>Dọn hồ sơ ${statusLabels[status]} · ${scopeLabel}</strong><p class="small">Xóa vĩnh viễn ảnh và nội dung bằng chứng, bỏ hồ sơ khỏi danh sách này. Giữ dữ liệu tối thiểu phục vụ số Lúa, lịch sử và chống trùng lượt. Không xóa mục khác.</p>
- ${total>0?`<button type="button" class="btn danger sm proof-delete-all" data-action="erase-all-processed-evidence" data-status="${status}" data-category="${category}" data-count="${total}">🗑 Xóa tất cả ${statusLabels[status]} (${fmt(total)})</button>`:'<p class="note">Không có hồ sơ cần dọn trong mục này.</p>'}</div>`}
+ <div class="callout section"><strong>Link tự quay về:</strong> “Đã truy cập trang đích” chỉ là tín hiệu kỹ thuật. Không đọc được mã đã nhập trên dịch vụ rút gọn và không có xác nhận doanh thu. Phải kiểm tra nguồn tiền hợp lệ trước khi duyệt Lúa.</div></details>`:''}${status==='pending'?'<div class="callout section">🔒 Hồ sơ chờ duyệt được bảo vệ, không thể xóa.</div>':retryOnly?'<div class="callout section">Chỉ hiển thị bản ghi tối thiểu để cho phép làm lại App. Ảnh và nội dung bằng chứng đã bị xóa vĩnh viễn.</div>':`<div class="callout section"><strong>Dọn hồ sơ ${statusLabels[status]} · ${scopeLabel}</strong><p class="small">Xóa vĩnh viễn ảnh và nội dung bằng chứng, bỏ hồ sơ khỏi danh sách này. Giữ dữ liệu tối thiểu phục vụ số Lúa, lịch sử và chống trùng lượt. Không xóa mục khác.</p>
+ ${taskId?'<p class="note">Bỏ lọc nhiệm vụ để sử dụng chức năng dọn toàn bộ loại hồ sơ.</p>':total>0?`<button type="button" class="btn danger sm proof-delete-all" data-action="erase-all-processed-evidence" data-status="${status}" data-category="${category}" data-count="${total}">🗑 Xóa tất cả ${statusLabels[status]} (${fmt(total)})</button>`:'<p class="note">Không có hồ sơ cần dọn trong mục này.</p>'}</div>`}
  ${category==='app'&&status==='rejected'?`<div class="section"><button class="btn alt sm" data-action="admin-review-retry-only">${retryOnly?'‹ Trở lại danh sách Từ chối':'Quản lý lượt App đã khóa sau khi dọn'}</button></div>`:''}
- <section class="card section admin-reviews-panel"><div class="admin-review-search-wrap"><label for="admin-review-search">🔎 Tìm nhanh trong danh sách đã tải</label><input id="admin-review-search" type="search" placeholder="Tên, email, nhiệm vụ, IP, loại thiết bị…" autocomplete="off"><p class="small muted">${statusLabels[status]}: ${fmt(total)} hồ sơ • Trang ${fmt(page)}/${fmt(pages)} • Tìm trong trang hiện tại.</p></div>
+ <section class="card section admin-reviews-panel"><form data-form="review-task-filter" class="review-task-filter"><label for="review-task-id">Lọc theo nhiệm vụ (toàn bộ dữ liệu)</label><select id="review-task-id" name="task_id"><option value="">Tất cả nhiệm vụ</option>${(d.task_options||[]).map(t=>`<option value="${esc(t.id)}" ${taskId===t.id?'selected':''}>${esc(t.title)} (${fmt(t.n)})</option>`).join('')}</select><button type="submit" class="btn alt sm">Lọc</button></form><div class="admin-review-search-wrap"><label for="admin-review-search">🔎 Tìm nhanh trong danh sách đã tải</label><input id="admin-review-search" type="search" placeholder="Tên, email, nhiệm vụ, IP, loại thiết bị…" autocomplete="off"><p class="small muted">${statusLabels[status]}: ${fmt(total)} hồ sơ • Trang ${fmt(page)}/${fmt(pages)} • Tìm trong trang hiện tại.</p></div>
  ${filtered.length?table(['Thành viên / Nhiệm vụ','Bằng chứng','Thưởng','Đối chiếu IP / thiết bị','Duyệt'],filtered.map(c=>`<tr><td><strong>${esc(c.name)}</strong><div class="small">${esc(c.email)}</div><div class="muted small">${esc(c.title)} • ${dt(c.created_at)}</div></td>
  <td style="max-width:270px;white-space:pre-wrap">${c.evidence_removed?'<span class="muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="app-proof-cell"><strong>📷 Đã gửi ảnh</strong><p class="small muted">${esc(c.evidence||'Không ghi chú')}</p><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh bằng chứng</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<strong class="green">🔗 Đã quay về và giải phép tính</strong>${String(c.evidence).includes('[LINK_RETURN_FAST_V1]')?'<p class="admin-link-risk-warning">⚠️ Cảnh báo: quay về quá nhanh (dưới 20 giây). Có thể do mở thẳng link đích. Cần đối soát độc lập trước khi duyệt.</p>':''}<div class="small muted">Chưa có xác nhận doanh thu từ đối tác.</div>${renderReviewCheckView(c)}<details><summary class="small">Xem ghi nhận phiên</summary><div class="small">${esc(c.evidence)}</div></details>`:esc(c.evidence||'(không có)')}</td><td><strong>${fmt(c.reward)} Lúa</strong></td><td>${category==='link'?`<div class="admin-task-audit">
   <div><strong>📱 Mở:</strong> ${esc(c.started_device)}</div>
@@ -2393,6 +2407,7 @@ app.addEventListener('keydown',e=>{
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 });
+app.addEventListener('input',e=>{if(e.target.id!=='source-search')return;const q=e.target.value.trim().toLocaleLowerCase('vi');for(const entry of app.querySelectorAll('[data-source-entry]'))entry.hidden=Boolean(entry.dataset.sourceId)&&!((entry.querySelector('summary')?.textContent||'')+' '+entry.dataset.sourceId).toLocaleLowerCase('vi').includes(q);});
 // Keep only one provider expanded, including browsers without details name grouping.
 app.addEventListener('click',e=>{const summary=e.target.closest('[data-source-entry] > summary');if(summary&&!summary.parentElement.open){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==summary.parentElement)other.open=false;}});
 // Reveal required inputs in collapsed sections when native validation rejects a save.
@@ -2564,20 +2579,23 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='view-fraud-account'){await showFraudAccount(el.dataset.id);return;}
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
-  if(act==='delete-link-source'){if(!localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-tasks');return;}
-  if(act==='add-link-source'){const panel=document.getElementById('new-link-source');if(panel){document.getElementById('link-source-manager').open=true;for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});}return;}
+  if(act==='delete-link-source'){if(!localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-sources');return;}
+  if(act==='add-link-source'){
+   if(state.view!=='admin-sources'){if(!localizedConfirm('Mở trang Nguồn API? Nội dung nhiệm vụ chưa lưu sẽ không được giữ.'))return;await navigate('admin-sources');}
+   const panel=document.getElementById('new-link-source');if(panel){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
+  }
   if(act==='admin-task-filter'){state.adminTaskFilter=el.dataset.filter==='app'?'app':'link';state.taskEdit=null;await navigate('admin-tasks');return;}
   if(act==='admin-queue'&&state.me?.user?.role==='admin'){
    const view=el.dataset.view;if(!['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards'].includes(view))return;
    state.adminLocalFilters??={};state.adminLocalFilters[view]='work';
-   if(view==='admin-reviews'){state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;}
+   if(view==='admin-reviews'){state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;}
    await navigate(view);return;
   }
   if(act==='admin-open-sources'&&state.me?.user?.role==='admin'){
-   state.adminTaskFilter='link';state.taskEdit=null;await navigate('admin-tasks');const panel=document.getElementById('link-source-manager');if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}return;
+   await navigate('admin-sources');return;
   }
-  if(act==='admin-open-reviews'){state.adminReviewFilter=state.adminTaskFilter;state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
-  if(act==='admin-review-filter'){state.adminReviewFilter=['app','link','archive'].includes(el.dataset.filter)?el.dataset.filter:'link';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
+  if(act==='admin-open-reviews'){state.adminReviewFilter=state.adminTaskFilter;state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
+  if(act==='admin-review-filter'){state.adminReviewFilter=['app','link','archive'].includes(el.dataset.filter)?el.dataset.filter:'link';state.adminReviewTask='';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-status'){state.adminReviewStatus=['pending','approved','rejected'].includes(el.dataset.status)?el.dataset.status:'pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-retry-only'){state.adminReviewRetryOnly=!state.adminReviewRetryOnly;state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(act==='admin-review-page'){if(el.disabled)return;state.adminReviewPage=Math.max(1,Math.min(1000000,Number(el.dataset.page)||1));await navigate('admin-reviews');return;}
@@ -2758,13 +2776,14 @@ app.addEventListener('submit',async e=>{
     await afterAction('withdrawals');
     toast(saveError?'Yêu cầu rút đã gửi, nhưng chưa lưu được tài khoản: '+saveError:savedOk?'Đã gửi yêu cầu rút và lưu tài khoản nhận tiền mặc định.':r.message,!!saveError);
   }
+  if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-save'){
-    await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-tasks');return;
+    await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-sources');reopenSource(String(b.id||'').trim().toLowerCase(),b.profile_method);return;
   }
   if(kind==='link-source-quota'){
-    await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu giới hạn '+form.dataset.sourceName+'.');await navigate('admin-tasks');return;
+    await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu giới hạn '+form.dataset.sourceName+'.');await navigate('admin-sources');reopenSource(b.id);return;
   }
   if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
