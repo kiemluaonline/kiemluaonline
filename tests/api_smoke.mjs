@@ -1822,7 +1822,7 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
   assert.equal(tag(req,check).result,expected);
  }
  const before=await call('/api/admin/risk-events','GET',undefined,admCookie);
- assert.equal((await call('/api/admin/preflight-test','POST',{},cookie)).status,403);
+ assert.equal((await call('/api/admin/preflight-test','POST',{},newLogin.cookie)).status,403);
  const probe=await call('/api/admin/preflight-test','POST',{},admCookie);
  assert.equal(probe.status,200);assert.equal(probe.data.test_only,true);
  const after=await call('/api/admin/risk-events','GET',undefined,admCookie);
@@ -1839,13 +1839,13 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
  for(const invalid of ['https://t.me.evil.test/+fixture_12345','https://t.me@evil.test/+fixture_12345','javascript:alert(1)','https://t.me/+fixture_12345?x=1'])assert.equal(telegramGroupUrl(invalid),'');
  assert.equal(telegramCommunity({telegram_group_enabled:'0',telegram_group_url:invite}),'');
  assert.equal(telegramCommunity({telegram_group_enabled:'1',telegram_group_url:invite}),invite);
- assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},cookie)).status,403);
+ assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},newLogin.cookie)).status,403);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:''},admCookie)).status,400);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},admCookie)).status,200);
- assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.telegram_group_url,invite);
+ assert.equal((await call('/api/member-overview','GET',undefined,newLogin.cookie)).data.telegram_group_url,invite);
  assert.equal((await call('/api/meta','GET')).data.telegram_group_url,undefined);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'0'},admCookie)).status,200);
- assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.telegram_group_url,'');
+ assert.equal((await call('/api/member-overview','GET',undefined,newLogin.cookie)).data.telegram_group_url,'');
  assert.equal((await call('/api/admin/settings','GET',undefined,admCookie)).data.settings.telegram_group_url,invite);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'0',telegram_group_url:''},admCookie)).status,200);
 }
@@ -1864,7 +1864,7 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
  assert.equal(build(users,events,[]).length,0);
  assert.equal(build(users,[],withdrawals).length,0);
  assert.equal(build(users.map(u=>({...u,status:'suspended'})),events,withdrawals).length,0);
- assert.equal((await call('/api/admin/fraud-priority','GET',undefined,cookie)).status,403);
+ assert.equal((await call('/api/admin/fraud-priority','GET',undefined,newLogin.cookie)).status,403);
  const priority=await call('/api/admin/fraud-priority','GET',undefined,admCookie);
  assert.equal(priority.status,200);
  assert.equal(priority.data.audit_only,true);
