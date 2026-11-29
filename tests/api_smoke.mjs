@@ -1772,7 +1772,8 @@ const noticePosition=securityCard.indexOf('class="task-security-policy"');
 const devicePosition=securityCard.indexOf('class="task-security-id"');
 assert.ok(ipPosition>=0&&ipPosition<noticePosition&&noticePosition<devicePosition,
  'Quota policy must be directly below current IP and above masked device code');
-assert.match(securityCard,/Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP\/VPN\/4G không giúp vượt giới hạn\./);
+assert.match(securityCard,/taskSecurityNotice\(d,/);
+assert.match(securityClient,/Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP\/VPN\/4G không giúp vượt giới hạn\./);
 const securityStyle=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
 assert.match(securityStyle,/\.task-security-compact p\.task-security-policy/);
 const hmoobExtra=readFileSync(new URL('../public/i18n-extra.js',import.meta.url),'utf8');
@@ -2686,4 +2687,26 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.match(render(content),/<details/);assert.match(render(content),/<strong>Text<\/strong>/);assert.doesNotMatch(render(content),/<script>/);
  assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content:original.data.rules.vi.content},admCookie)).status,200);
  console.log('PASS: member rules default content, independently editable languages, admin-only writes, validation, escaped rendering.');
+}
+
+{
+ const old=(await call('/api/admin/settings','GET',undefined,admCookie)).data.settings;
+ assert.match(old.task_security_notice_vi,/không giúp vượt giới hạn/);
+ const update={task_security_notice_vi:'Cảnh báo thử <script>alert(1)</script>',task_security_notice_hmn:'Ceeb toom sim'};
+ const noticeMember=await call('/api/auth/register','POST',{name:'Notice fixture',email:'notice-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'','203.0.113.243','abcf4567-1234-4123-8123-123456789abc');
+ assert.equal(noticeMember.status,201,JSON.stringify(noticeMember));
+ assert.equal((await call('/api/admin/settings','PUT',update,noticeMember.cookie)).status,403);
+ assert.equal((await call('/api/admin/settings','PUT',{task_security_notice_vi:' '},admCookie)).status,400);
+ assert.equal((await call('/api/admin/settings','PUT',{task_security_notice_hmn:'x'.repeat(501)},admCookie)).status,400);
+ assert.equal((await call('/api/admin/settings','PUT',update,admCookie)).status,200);
+ const fresh=(await call('/api/task-dashboard','GET',undefined,noticeMember.cookie)).data;
+ assert.equal(fresh.task_security_notice_vi,update.task_security_notice_vi);
+ assert.equal(fresh.task_security_notice_hmn,update.task_security_notice_hmn);
+ const after=(await call('/api/admin/settings','GET',undefined,admCookie)).data.settings;
+ for(const key of ['quota_link_ip_exclusive','quota_link_device_exclusive','link_proxy_enabled'])assert.equal(after[key],old[key]);
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=new Function('esc',src.slice(src.indexOf('function taskSecurityNotice('),src.indexOf('function taskDashboardCard('))+'\nreturn taskSecurityNotice;')(v=>String(v).replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch])));
+ assert.match(render(fresh,'hmn'),/lang="vi" hidden/);assert.match(render(fresh,'vi'),/lang="hmn" hidden/);assert.doesNotMatch(render(fresh,'vi'),/<script>/);
+ assert.equal((await call('/api/admin/settings','PUT',{task_security_notice_vi:old.task_security_notice_vi,task_security_notice_hmn:old.task_security_notice_hmn},admCookie)).status,200);
+ console.log('PASS: editable bilingual task security notice; admin-only; escaped text; unchanged enforcement settings.');
 }
