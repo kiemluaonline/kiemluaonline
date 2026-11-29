@@ -2138,3 +2138,28 @@ body.task-result-open{overflow:hidden}
 @keyframes tl-reward-pop{0%{opacity:0;transform:scale(.8)}75%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 @keyframes tl-reward-shine{0%,100%{box-shadow:0 0 0 1px #d5b65c,0 5px 24px #80c99b44}50%{box-shadow:0 0 0 2px #efcc62,0 0 25px #e9c64b88}}
 @media(prefers-reduced-motion:reduce){.task-result-success .task-result-modal.modal,.task-result-success .task-result-glow,.task-result-success .task-result-reward-amount,.task-result-success .task-result-reward-block,.task-result-success .task-result-icon-wrap::before,.task-result-success .task-result-icon-wrap::after{animation:none!important}}
+
+/* Compact circular celebration, only for server-approved task results. */
+.task-result-success .task-result-modal.modal{position:relative;box-sizing:border-box;width:min(330px,88vw);height:auto;aspect-ratio:1;min-height:0;max-height:none;padding:24px 30px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 20%,#fffbe0,#e5f8d9 65%,#c5eacb);border:3px solid #e7c45e;box-shadow:0 0 0 7px #e7c45e33,0 18px 65px #092f2670;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;animation:tl-circle-in .55s cubic-bezier(.2,.8,.3,1.2) both}
+.task-result-success .task-result-modal::before{content:"";position:absolute;inset:6px;border-radius:50%;border:2px dashed #54ae78;pointer-events:none;animation:tl-ring-spin 12s linear 2}
+.task-result-success .task-result-modal::after{content:"✦  ·  ✧  ·  ✦";position:absolute;top:12%;left:0;right:0;text-align:center;color:#c99822;font-size:22px;letter-spacing:8px;pointer-events:none;animation:tl-spark 1.5s ease-in-out 3}
+.task-result-success .task-result-icon-wrap{height:48px;width:58px;margin:0;flex:none}
+.task-result-success .task-result-icon{width:48px;height:48px;border:0;background:transparent;box-shadow:none;animation:tl-reward-pop .7s .2s both}
+.task-result-success .task-result-icon svg{width:48px;height:48px}
+.task-result-success .task-result-glow{width:65px;height:65px;opacity:.55}
+.task-result-success .task-result-eyebrow{font-size:9px;margin:0}
+.task-result-success .task-result-modal h3#task-result-title{font-size:clamp(15px,4.5vw,19px);margin:0;line-height:1.2;color:#176342}
+.task-result-success .task-result-description{font-size:11px;margin:0;line-height:1.25}
+.task-result-success .task-result-reward-block{background:none;border:0;box-shadow:none;padding:0;margin:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:2px}
+.task-result-success .task-result-reward-label{font-size:10px}
+.task-result-success .task-result-reward-amount{font-size:clamp(23px,7vw,34px);line-height:1.1;color:#176342;animation:tl-reward-pop .65s .35s both}
+.task-result-success .task-result-status{font-size:10px;padding:2px 8px;margin:0}
+.task-result-success .task-result-note,.task-result-success .task-result-accent{display:none}
+.task-result-success .task-result-modal .task-result-primary.btn{width:auto;min-height:44px;padding:7px 24px;margin:3px 0 0;border-radius:24px;font-size:13px;background:#21865b;color:white}
+.task-result-success .task-result-modal .task-result-close{top:16%;right:12%;z-index:2;width:30px;height:30px;min-height:30px}
+@keyframes tl-circle-in{from{opacity:0;transform:scale(.78)}to{opacity:1;transform:scale(1)}}
+@keyframes tl-ring-spin{to{transform:rotate(360deg)}}
+@keyframes tl-spark{0%,100%{opacity:.25;transform:translateY(5px)}50%{opacity:1;transform:translateY(-5px)}}
+@keyframes tl-reward-pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media(max-width:350px),(max-height:430px){.task-result-success .task-result-modal.modal{aspect-ratio:auto;border-radius:36px;max-height:90dvh;overflow:auto;padding:18px 24px}.task-result-success .task-result-modal .task-result-close{top:5px;right:8px}}
+@media(prefers-reduced-motion:reduce){.task-result-success .task-result-modal.modal,.task-result-success .task-result-modal::before,.task-result-success .task-result-modal::after,.task-result-success .task-result-icon,.task-result-success .task-result-reward-amount{animation:none}}
