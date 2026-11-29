@@ -8,7 +8,7 @@ import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
 import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
-// Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
+// Trạm Có Bắp - Cloudflare Worker API. Chỉ server mới được cộng/trừ Bắp.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
 // Tín hiệu rà soát, KHÔNG phải bằng chứng người dùng chưa vượt link.
@@ -38,7 +38,7 @@ function presentWithdrawal(w) {
   return { ...w, payment_method: method };
 }
 const DEFAULTS = {
-  site_name: 'Trạm Có Lúa', signup_enabled: '1', checkin_reward: '0',
+  site_name: 'Trạm Có Bắp', signup_enabled: '1', checkin_reward: '0',
   referral_reward: '0', min_withdraw_lua: '1000', lua_per_vnd: '0',
   withdrawals_enabled: '0', withdrawal_fee_lua: '0', withdrawal_fee_vnd: '2000', payout_free_from_vnd: '25000', card_fee_lua: '0', announcement: '',
   withdrawal_rules: '✅ Yêu cầu hợp lệ và không vi phạm quy định sẽ được thanh toán.\n⚠️ Nếu xác minh có gian lận hoặc vi phạm quy định, yêu cầu sẽ bị từ chối thanh toán.',
@@ -584,7 +584,7 @@ async function auth(req, env, role = null) {
   return user;
 }
 // Thông tin tài khoản bị khóa chỉ dành cho phiên của chính thành viên hoặc
-// người đã nhập đúng mật khẩu. Việc khóa không tự hủy các khoản Lúa đã ghi.
+// người đã nhập đúng mật khẩu. Việc khóa không tự hủy các khoản Bắp đã ghi.
 async function suspendedInfo(env, userId) {
  const [reason,holdType,rows,count]=await Promise.all([
    env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('account_hold:'+userId).first(),
@@ -624,7 +624,7 @@ async function getSettings(env) {
   // Legacy total caps are retired, including values saved before this update.
   const settings={...DEFAULTS,...Object.fromEntries(rows.results.map(r=>[r.key,r.value])),quota_link_tasks_ip_24h:'0',quota_link_tasks_device_24h:'0'};
   // Tên cũ trong D1 đang chạy được hiển thị theo thương hiệu mới, không xóa cấu hình khác.
-  if(settings.site_name==='Trạm Lúa')settings.site_name='Trạm Có Lúa';
+  if(['Trạm Lúa','Trạm Có Lúa','Trạm Bắp'].includes(settings.site_name))settings.site_name='Trạm Có Bắp';
   // Preserve explicit disabled setting; legacy values >1 now mean one account per browser.
   settings.quota_device_accounts_daily=settings.quota_device_accounts_daily==='0'?'0':'1';
   // Per-task repetition remains enforced; no aggregate daily account cap.
@@ -711,7 +711,7 @@ async function requireRiskChallenge(env,req,userId,taskId,body){
 }
 const linkRiskEvidence=risk=>risk.hold?' [LINK_RISK_HOLD_V1] Cần đối soát: '+risk.reasons.join('; ')+'.':'';
 // Audit thiết bị chỉ là mô tả User-Agent để Admin đối chiếu, không phải định danh cứng.
-// Ghi nhật ký vào risk_events đang có: không cần migration, không ảnh hưởng Lúa.
+// Ghi nhật ký vào risk_events đang có: không cần migration, không ảnh hưởng Bắp.
 // Anti-Fraud 3.0: coarse advisory observations, never authorization or reward evidence.
 function linkObservationTags(req,check){
  const reported=req.headers.get('X-TL-Link-Signals')||'';
@@ -776,7 +776,7 @@ async function recordTaskDevice(env, req, userId, attemptId, stage) {
 async function giveReferral(env, userId, settings) {
   const amount = int(settings.referral_reward);
   if (amount <= 0) return;
-  // Chỉ thưởng khi người được giới thiệu đã thực sự có ít nhất một khoản Lúa nhiệm vụ duyệt.
+  // Chỉ thưởng khi người được giới thiệu đã thực sự có ít nhất một khoản Bắp nhiệm vụ duyệt.
   await env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
     SELECT ?,u.referred_by,?,'Thưởng giới thiệu','referral',u.id FROM users u
     WHERE u.id=? AND u.referred_by IS NOT NULL AND EXISTS
@@ -921,8 +921,8 @@ const googleIdentity=(env,sub)=>env.DB.prepare('SELECT value FROM settings WHERE
 const googleForUser=(env,userId)=>env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('google_user:'+userId).first();
 async function connectGoogleIdentity(env,sub,userId){
  const current=await googleIdentity(env,sub), linked=await googleForUser(env,userId);
- if(current&&current.value!==userId)fail(409,'Google này đã liên kết tài khoản Trạm Có Lúa khác.');
- if(linked&&linked.value!==sub)fail(409,'Tài khoản Trạm Có Lúa đã liên kết Google khác.');
+ if(current&&current.value!==userId)fail(409,'Google này đã liên kết tài khoản Trạm Có Bắp khác.');
+ if(linked&&linked.value!==sub)fail(409,'Tài khoản Trạm Có Bắp đã liên kết Google khác.');
  const changes=[];
  if(!current)changes.push(env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('google_sub:'+sub,userId));
  if(!linked)changes.push(env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('google_user:'+userId,sub));
@@ -970,7 +970,7 @@ async function taskQuota(env,req,userId,settings,category=''){
  return {day,ip,device,maxUser,maxDevice,maxIP};
 }
 // Điều kiện được kiểm tra lại trong cùng transaction ghi nhận nhiệm vụ, tránh vượt
-// quota khi nhiều yêu cầu đồng thời. Không ghi nhiệm vụ thì không cộng Lúa.
+// quota khi nhiều yêu cầu đồng thời. Không ghi nhiệm vụ thì không cộng Bắp.
 const TASK_CLAIM_UPDATE=`UPDATE task_attempts SET consumed_by=?
  WHERE id=? AND user_id=? AND consumed_by IS NULL AND expires_at>? AND (available_at<=? OR ?<>'video')
  AND (?=0 OR
@@ -1428,7 +1428,7 @@ async function handler(req, env) {
         const me=await auth(req,env);
         if(flow.linkingId!==me.id)fail(403,'Tài khoản đăng nhập đã thay đổi.',{auth_code:'expired'});
         if(canonicalEmail(me.email)!==canonicalEmail(identity.email))
-          fail(409,'Email Google phải trùng email tài khoản Trạm Có Lúa.',{auth_code:'email_mismatch'});
+          fail(409,'Email Google phải trùng email tài khoản Trạm Có Bắp.',{auth_code:'email_mismatch'});
         await connectGoogleIdentity(env,identity.sub,me.id);
         userId=me.id;
       }else if(mapped){
@@ -1672,7 +1672,7 @@ async function handler(req, env) {
   }
   // Trang đích của link tĩnh: /?link_return=<task_id>.
   // Chỉ ghi nhận phiên đăng nhập đã quay về, KHÔNG xác minh quảng cáo/tiền
-  // và TUYỆT ĐỐI không tự cộng Lúa. URL trang đích có thể bị mở trực tiếp.
+  // và TUYỆT ĐỐI không tự cộng Bắp. URL trang đích có thể bị mở trực tiếp.
   const returnMatch = p.match(/^\/api\/tasks\/([^/]+)\/return$/);
   if (m === 'POST' && returnMatch) {
     const me = await auth(req, env);
@@ -1709,7 +1709,7 @@ async function handler(req, env) {
     }
     if (!attempt) fail(409, 'Chưa tìm được đúng phiên nhiệm vụ. Hãy giữ đường dẫn này và liên hệ Admin để đối soát; không cần làm lại ngay.');
     if(attempt.available_at>=0&&attempt.expires_at===0)
-      fail(409,'Phiên Link này đã được thay bằng phiên mới. Hãy mở nhiệm vụ đang làm trên Trạm Có Lúa.');
+      fail(409,'Phiên Link này đã được thay bằng phiên mới. Hãy mở nhiệm vụ đang làm trên Trạm Có Bắp.');
     const sourceLink=await getAttemptSource(env,attempt.id);
     if(sourceConfig.creation==='api'&&!sourceLink)fail(409,'Phiên chưa được cấp link riêng. Hãy bắt đầu lại.');
     if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession)fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
@@ -1720,7 +1720,7 @@ async function handler(req, env) {
     // Keep attempt.ip pinned to the original reservation for all quota checks.
     if(attempt.available_at<0&&attempt.expires_at===0){
       if(body.abandon===true)return json({ok:true,status:'abandoned'});
-      fail(409,'Bạn đã xác nhận bỏ lượt này. Lượt vẫn được ghi nhận, không nhận Lúa.',{confirmation_abandoned:true});
+      fail(409,'Bạn đã xác nhận bỏ lượt này. Lượt vẫn được ghi nhận, không nhận Bắp.',{confirmation_abandoned:true});
     }
     if(body.abandon===true){
       if(!exactAttempt||attempt.available_at>=0)fail(409,'Chỉ có thể bỏ phiên xác minh đã quay về.');
@@ -1747,7 +1747,7 @@ async function handler(req, env) {
     // có thể mở lại trong phiên để người dùng thật không mất lượt vì reload.
     if(attempt.available_at>=0){
       if(hasAnswer)
-        fail(409,'Chưa xác nhận được phiên thực hiện. Hãy bắt đầu nhiệm vụ từ Trạm Có Lúa rồi làm theo hướng dẫn.');
+        fail(409,'Chưa xác nhận được phiên thực hiện. Hãy bắt đầu nhiệm vụ từ Trạm Có Bắp rồi làm theo hướng dẫn.');
       const perTaskLimit=await linkTaskPerAccountLimit(env,task);
       if(await linkReturnUsage(env,me.id,task.id)>=perTaskLimit)
         fail(429,'Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).');
@@ -1797,7 +1797,7 @@ async function handler(req, env) {
       ).bind(me.id,riskKey).first();
       if(!marked)await event(env,req,'link_return_too_fast',me.id,riskKey);
     }
-    // Lần đến trang đích đã được đếm; hiển thị phép tính không tự cộng Lúa.
+    // Lần đến trang đích đã được đếm; hiển thị phép tính không tự cộng Bắp.
     // Nạp lại link cùng phiên chỉ lấy lại phép tính, không tạo thêm lượt quay về.
     if (!hasAnswer)
       return json({ok:true,challenge:true,a:attempt.captcha_a,b:attempt.captcha_b,
@@ -1833,7 +1833,7 @@ async function handler(req, env) {
       sourceAudit='; Nguồn: '+sourceLink.id+'; Alias: '+sourceLink.alias+'; View API: '+(views===null?'Chưa xác nhận':views)+' (chờ đối soát doanh thu)';
     }
     const risk=await safeLinkRiskAssessment(env,me.id,linkObservationTags(req,null).tags.length>0,attempt.id);
-    const evidence='[LINK_RETURN_V1] Thành viên đã quay về và giải phép tính trên Trạm Có Lúa (không phải xác nhận lượt xem hoặc doanh thu của bên rút gọn). Phiên: ' +
+    const evidence='[LINK_RETURN_V1] Thành viên đã quay về và giải phép tính trên Trạm Có Bắp (không phải xác nhận lượt xem hoặc doanh thu của bên rút gọn). Phiên: ' +
       attempt.id + '; UTC: ' + new Date().toISOString() +
       (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần Admin đối soát.':'')+sourceAudit+linkRiskEvidence(risk);
     const batch=await env.DB.batch([
@@ -1856,7 +1856,7 @@ async function handler(req, env) {
     if (!batch[0].meta?.changes || !batch[1].meta?.changes){
       const existing=await savedReturn();
       if(existing)return json(existing);
-      fail(409, 'Lượt thực hiện đã được ghi nhận hoặc đã hết hạn mức. Không cộng Lúa trùng.');
+      fail(409, 'Lượt thực hiện đã được ghi nhận hoặc đã hết hạn mức. Không cộng Bắp trùng.');
     }
     await recordTaskDevice(env, req, me.id, attempt.id, 'submit');
     if(confirmationIP!==returnIP)await event(env,req,'link_confirmation_network_changed',me.id,'attempt:'+attempt.id).catch(()=>{});
@@ -1872,10 +1872,10 @@ async function handler(req, env) {
           SELECT ?,user_id,reward,'Tự động xác minh nguồn link','task',id FROM task_completions WHERE id=? AND status='approved' AND instr(evidence,'[API_AUTO_V1]')>0
           ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),completionId)
       ]);
-      if(approved[0].meta?.changes){await giveReferral(env,me.id,settings);return json({ok:true,status:'approved',reward:task.reward,message:'Đã xác minh lượt hợp lệ và cộng Lúa.'});}
+      if(approved[0].meta?.changes){await giveReferral(env,me.id,settings);return json({ok:true,status:'approved',reward:task.reward,message:'Đã xác minh lượt hợp lệ và cộng Bắp.'});}
     }
     return json({ok:true,status:'pending',reward:task.reward,
-      message:'Đã nhận yêu cầu xác minh. Đang chờ Admin đối soát; chưa cộng Lúa.'});
+      message:'Đã nhận yêu cầu xác minh. Đang chờ Admin đối soát; chưa cộng Bắp.'});
   }
   const startMatch = p.match(/^\/api\/tasks\/([^/]+)\/start$/);
   if (m === 'POST' && startMatch) {
@@ -2099,7 +2099,7 @@ async function handler(req, env) {
     await recordTaskDevice(env, req, me.id, attempt.id, 'submit');
     if (status === 'approved') await giveReferral(env, me.id, await getSettings(env));
     return json({ ok: true, status, reward: task.reward,
-      message: status === 'approved' ? 'Đã ghi nhận Lúa vào ví.' : 'Đã gửi bằng chứng, đang chờ Admin duyệt.' });
+      message: status === 'approved' ? 'Đã ghi nhận Bắp vào ví.' : 'Đã gửi bằng chứng, đang chờ Admin duyệt.' });
   }
   if (m === 'GET' && p === '/api/history') {
     const me = await auth(req, env);
@@ -2147,8 +2147,8 @@ async function handler(req, env) {
     const me = await auth(req, env), b = await readBody(req), settings = await getSettings(env);
     const rate = int(settings.lua_per_vnd), amount = Number(b.amount);
     if (settings.withdrawals_enabled !== '1' || rate <= 0) fail(403, 'Admin chưa bật chức năng rút tiền hoặc chưa đặt tỷ giá.');
-    if (!positive(amount, 1000000000)) fail(400, 'Số Lúa muốn rút không hợp lệ.');
-    if (amount % rate !== 0) fail(400, `Số Lúa cần chia hết cho ${rate} để quy đổi ra VNĐ.`);
+    if (!positive(amount, 1000000000)) fail(400, 'Số Bắp muốn rút không hợp lệ.');
+    if (amount % rate !== 0) fail(400, `Số Bắp cần chia hết cho ${rate} để quy đổi ra VNĐ.`);
     const vndAmount = amount/rate;
     if (vndAmount < WITHDRAW_MIN_VND)
       fail(400, `Rút tối thiểu ${WITHDRAW_MIN_VND.toLocaleString('vi-VN')}đ.`);
@@ -2157,7 +2157,7 @@ async function handler(req, env) {
       fail(409,'Khoản rút và phí vượt giới hạn cho phép.');
     // Máy chủ tính phí theo VNĐ; phiên bản Safari cũ hoặc khách sửa HTML không được bỏ qua phí.
     if((fee>0 || b.expected_fee_lua!==undefined) && Number(b.expected_fee_lua)!==fee)
-      fail(409,'Phí rút tiền đã thay đổi. Vui lòng tải lại trang và xác nhận tổng Lúa trước khi gửi.');
+      fail(409,'Phí rút tiền đã thay đổi. Vui lòng tải lại trang và xác nhận tổng Bắp trước khi gửi.');
     // Chọn tài khoản đã lưu: CHỈ đọc thông tin từ server của chính thành viên.
     // Không tin số tài khoản, tên hoặc kênh nhận do trình duyệt gửi khi chọn tài khoản đã lưu.
     let saved=null;
@@ -2184,11 +2184,11 @@ async function handler(req, env) {
         SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE user_id=?) >= ?`)
         .bind(wid, me.id, amount, amount / rate, rate, bank, account, owner, me.id, amount+fee),
       env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
-        SELECT ?,?,-?,'Giữ Lúa rút tiền (bao gồm phí)','withdraw_hold',? WHERE EXISTS
+        SELECT ?,?,-?,'Giữ Bắp rút tiền (bao gồm phí)','withdraw_hold',? WHERE EXISTS
         (SELECT 1 FROM withdrawals WHERE id=? AND user_id=? AND status='pending')`)
         .bind(id(), me.id, amount+fee, wid, wid, me.id)
     ]);
-    if (!results[0].meta?.changes || !results[1].meta?.changes) fail(400, 'Số dư Lúa không đủ cho khoản rút và phí xử lý.');
+    if (!results[0].meta?.changes || !results[1].meta?.changes) fail(400, 'Số dư Bắp không đủ cho khoản rút và phí xử lý.');
     return json({ ok: true, message: 'Yêu cầu rút tiền đã lưu, bao gồm phí xử lý. Đang chờ Admin duyệt.', id: wid,
       amount_lua: amount, fee_lua: fee, total_lua: amount+fee });
   }
@@ -2566,8 +2566,8 @@ async function handler(req, env) {
         .bind(ADMIN_REVIEW_CLEARED,...args,...args,expected).run();
       const count=Number(result.meta?.changes||0);
       if(count!==expected)fail(409,'Danh sách đã thay đổi. Vui lòng tải lại trước khi xóa.');
-      await event(env,req,'admin_evidence_deleted_bulk',admin.id,'Đã dọn '+count+' hồ sơ '+b.category+'/'+b.status+'; giữ sổ Lúa và giới hạn lượt.');
-      return json({ok:true,deleted:count,message:'Đã xóa bằng chứng và dọn '+count+' hồ sơ trong mục đã chọn. Lúa và giới hạn lượt được giữ nguyên.'});
+      await event(env,req,'admin_evidence_deleted_bulk',admin.id,'Đã dọn '+count+' hồ sơ '+b.category+'/'+b.status+'; giữ sổ Bắp và giới hạn lượt.');
+      return json({ok:true,deleted:count,message:'Đã xóa bằng chứng và dọn '+count+' hồ sơ trong mục đã chọn. Bắp và giới hạn lượt được giữ nguyên.'});
     }
     const eraseProof=p.match(/^\/api\/admin\/reviews\/([^/]+)\/erase-evidence$/);
     if(m==='POST' && eraseProof){
@@ -2579,7 +2579,7 @@ async function handler(req, env) {
         .bind(PROOF_REMOVED_MARKER,eraseProof[1],PROOF_REMOVED_MARKER,ADMIN_REVIEW_CLEARED).run();
       if(!result.meta?.changes)fail(409,'Không tìm thấy bằng chứng đã xử lý để xóa. Hãy duyệt hoặc từ chối trước.');
       await event(env,req,'admin_evidence_deleted',admin.id,'Nhiệm vụ đã xử lý: '+eraseProof[1]);
-      return json({ok:true,message:'Đã xóa bằng chứng. Quyết định duyệt và số Lúa được giữ nguyên.'});
+      return json({ok:true,message:'Đã xóa bằng chứng. Quyết định duyệt và số Bắp được giữ nguyên.'});
     }
     const proofRead = p.match(/^\/api\/admin\/reviews\/([^/]+)\/photo$/);
     if (m === 'GET' && proofRead) {
@@ -2620,7 +2620,7 @@ async function handler(req, env) {
       const taskForReview = colorSortNoPhoto ? await env.DB.prepare('SELECT * FROM tasks WHERE id=?').bind(c.task_id).first() : null;
       if (colorSortNoPhoto && (!taskForReview || !(await isColorSortReferralTask(env, {...taskForReview, category:'app'})))) fail(409,'Nhiệm vụ không còn hợp lệ để xét thưởng Color Sort.');
       const approvedReward = colorSortNoPhoto && b.status === 'approved' ? Number(b.reward) : Number(c.reward);
-      if (colorSortNoPhoto && b.status === 'approved' && ![30,40].includes(approvedReward)) fail(400,'Chọn mức thưởng 30 hoặc 40 Lúa.');
+      if (colorSortNoPhoto && b.status === 'approved' && ![30,40].includes(approvedReward)) fail(400,'Chọn mức thưởng 30 hoặc 40 Bắp.');
       const isReturn=String(c.evidence||'').startsWith('[LINK_RETURN_V1]');
       const isFastReturn=isReturn&&String(c.evidence).includes('[LINK_RETURN_FAST_V1]');
       if (b.status === 'approved' && isReturn && b.revenue_confirmed !== true)
@@ -2706,7 +2706,7 @@ async function handler(req, env) {
           WHERE id=? AND status='pending'${condition}`)
           .bind(dbStatus, dbNote, w.id),
         env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
-          SELECT ?,?,(SELECT -hold.amount FROM wallet_entries hold WHERE hold.user_id=? AND hold.reference_type='withdraw_hold' AND hold.reference_id=? LIMIT 1),'Hoàn toàn bộ Lúa rút và phí','withdraw_refund',? WHERE ?='rejected' AND EXISTS
+          SELECT ?,?,(SELECT -hold.amount FROM wallet_entries hold WHERE hold.user_id=? AND hold.reference_type='withdraw_hold' AND hold.reference_id=? LIMIT 1),'Hoàn toàn bộ Bắp rút và phí','withdraw_refund',? WHERE ?='rejected' AND EXISTS
           (SELECT 1 FROM withdrawals WHERE id=? AND status='rejected')
           ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`)
           .bind(id(), w.user_id, w.user_id, w.id, w.id, dbStatus, w.id)
@@ -2716,7 +2716,7 @@ async function handler(req, env) {
         await event(env,req,'fraud_payout_override',admin.id,
           `${w.id}:${status}:score=${payoutRiskScore}; ${payoutRiskOverride}`);
       await event(env, req, 'admin_withdrawal_action', admin.id, `${w.id}:${status}`);
-      return json({ ok: true, message: status === 'paid' ? 'Đã đánh dấu thanh toán. Giao dịch đã được đối chiếu.' : status === 'invalid_account' ? 'Đã báo thông tin nhận tiền không đúng và hoàn Lúa để khách gửi lại.' : 'Đã từ chối và hoàn Lúa.' });
+      return json({ ok: true, message: status === 'paid' ? 'Đã đánh dấu thanh toán. Giao dịch đã được đối chiếu.' : status === 'invalid_account' ? 'Đã báo thông tin nhận tiền không đúng và hoàn Bắp để khách gửi lại.' : 'Đã từ chối và hoàn Bắp.' });
     }
     if (m === 'POST' && p === '/api/admin/preflight-test') {
       return json({ok:true,observation:linkObservationTags(req,null),server_at:now(),test_only:true});
@@ -2972,7 +2972,7 @@ export default {
       catch(error){await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:'failed'}).catch(()=>{});throw error;}
       return;
     }
-    // Chỉ dọn dữ liệu tạm, không xóa lịch sử Lúa hay giao dịch ngân hàng.
+    // Chỉ dọn dữ liệu tạm, không xóa lịch sử Bắp hay giao dịch ngân hàng.
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_budget:%' AND CAST(json_extract(value,'$.until') AS INTEGER)<?").bind(now()),
