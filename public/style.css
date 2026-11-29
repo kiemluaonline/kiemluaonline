@@ -228,7 +228,7 @@
 .risk-ip-full{font-size:11px;overflow-wrap:anywhere;word-break:break-all;white-space:normal}
 
 
-/* Hai cấp độ khóa tài khoản: chỉ là thông báo, không thay đổi sổ Lúa. */
+/* Hai cấp độ khóa tài khoản: chỉ là thông báo, không thay đổi sổ Bắp. */
 .auth-card.account-locked{max-width:570px}
 .account-locked h2{font-size:clamp(21px,3vw,28px);line-height:1.3;margin:0 0 14px}
 .account-locked p{line-height:1.65}
@@ -284,7 +284,7 @@
 
 
 /* ====================================================================
-   TRẠM CÓ LÚA · TRANG CHỦ GIỚI THIỆU CÔNG KHAI (CSS không ảnh hưởng Admin)
+   TRẠM CÓ BẮP · TRANG CHỦ GIỚI THIỆU CÔNG KHAI (CSS không ảnh hưởng Admin)
    ==================================================================== */
 .welcome-site{--wc-forest:#134f39;--wc-deep:#123b2d;--wc-green:#23865b;--wc-text:#193c2f;--wc-muted:#657b6c;--wc-cream:#f7f8ee;--wc-gold:#edc568;background:#fff;color:var(--wc-text);line-height:1.55;overflow-x:clip}
 .welcome-site *{box-sizing:border-box}
@@ -471,7 +471,7 @@
 }
 
 
-/* Trạm Có Lúa – giao diện đăng nhập/đăng ký tối xanh ngọc.
+/* Trạm Có Bắp – giao diện đăng nhập/đăng ký tối xanh ngọc.
    Tách lớp để không ảnh hưởng nội dung Admin hay thông báo khóa tài khoản. */
 .auth-page-login{background:
  linear-gradient(rgba(67,179,154,.065) 1px,transparent 1px),
@@ -553,7 +553,7 @@
  .auth-page-login .auth-input-wrap input{font-size:13px}
 }
 
-/* Đồng bộ logo Trạm Có Lúa ở các khu vực còn lại. */
+/* Đồng bộ logo Trạm Có Bắp ở các khu vực còn lại. */
 .brand-hero-logo{display:flex;align-items:center;justify-content:center;opacity:1}
 .brand-hero-logo img{max-width:100%;height:auto;filter:drop-shadow(0 7px 18px rgba(242,214,105,.2))}
 .welcome-art-label img{width:27px;height:27px;object-fit:contain;flex-shrink:0}
@@ -784,7 +784,7 @@ html[lang="hmn"] .language-legal-notice{display:block}
  background:#fff;
 }
 
-/* Số dư Lúa ấm áp và dễ nhận biết, không giả lập biến động số dư. */
+/* Số dư Bắp ấm áp và dễ nhận biết, không giả lập biến động số dư. */
 .balance-pill{
  background:linear-gradient(110deg,#edf9ed,#e4f7e9 62%,#f5fae8);
  border-color:#b8e2c7;
@@ -1008,7 +1008,7 @@ html[lang="hmn"] .language-legal-notice{display:block}
 
 
 /* WELCOME-EMERALD-GOLD-WOW-20261115: CSS-only landing page effects. */
-/* Trạm Có Lúa: xanh lá lúa và vàng óng; không thêm ảnh, JS hoặc thao tác dữ liệu. */
+/* Trạm Có Bắp: xanh lá lúa và vàng óng; không thêm ảnh, JS hoặc thao tác dữ liệu. */
 .welcome-site .welcome-hero{
  isolation:isolate;
  background:
@@ -2121,3 +2121,8 @@ body.task-result-open{overflow:hidden}
 .review-task-filter label{grid-column:1/-1;font-size:13px;font-weight:700}
 .review-task-filter select{min-width:0;width:100%}
 .review-guidance summary{cursor:pointer;font-weight:700;color:#176b54;font-size:13px}
+
+/* Corn brand motion: decorative only, never changes wallet values. */
+@keyframes corn-brand-arrival { from { opacity: .65; transform: translateY(5px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.welcome-logo-icon img,.auth-brand-new-logo img,.task-result-reward-amount { animation: corn-brand-arrival .45s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .welcome-logo-icon img,.auth-brand-new-logo img,.task-result-reward-amount { animation: none; } }
