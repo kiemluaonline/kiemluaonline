@@ -2365,7 +2365,7 @@ async function handler(req, env) {
       const deviceEvents=[];
       for(let offset=0;offset<attemptIds.length;offset+=75){
         const group=attemptIds.slice(offset,offset+75);
-        const result=await env.DB.prepare(`SELECT event_type,detail FROM risk_events
+        const result=await env.DB.prepare(`SELECT event_type,detail,ip FROM risk_events
           WHERE event_type IN ('task_device_start','task_device_submit')
           AND substr(detail,1,36) IN (${group.map(()=>'?').join(',')})
           ORDER BY created_at DESC LIMIT ${group.length*3+10}`).bind(...group).all();
