@@ -97,13 +97,13 @@ const BANK_LIST = [
 ];
 const NAV = [
   ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
-  ['benefits','✦','Phúc lợi'],['withdrawals','⇢','Rút tiền'],['history','◷','Lịch sử'],['profile','☻','Hồ sơ']
+  ['benefits','✦','Phúc lợi'],['withdrawals','⇢','Rút tiền'],['history','◷','Lịch sử'],['member-rules','▧','Nội quy & Chính sách'],['profile','☻','Hồ sơ']
 ];
 const ADMIN_NAV = [
   ['admin-overview','◈','Tổng quan Admin'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-shop','🛍️','Quản lý mua sắm'],['admin-shop-orders','📦','Duyệt đơn TikTok'],
   ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],
   ['admin-withdrawals','⇢','Yêu cầu rút tiền'],['admin-cards','🎁','Quản lý thẻ cào'],['admin-security','♙','Chống gian lận'],
-  ['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
+  ['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const fmt = v => Number(v || 0).toLocaleString('vi-VN');
@@ -727,7 +727,7 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards']],['Quản lý',['admin-tasks','admin-users','admin-shop']],['Hệ thống',['admin-security','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards']],['Quản lý',['admin-tasks','admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
@@ -894,10 +894,10 @@ async function navigate(view,{checkedMe=false}={}){
 async function page(view){
  switch(view){
  case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt});case 'referrals':return referrals();
- case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'profile':return profile();
+ case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
  case 'admin-reviews':return adminReviews();case 'admin-withdrawals':return adminWithdrawals();case 'admin-cards':return adminCardRedemptionsPage({api,esc,heading,dt});
- case 'admin-security':return adminSecurity();case 'admin-settings':return adminSettings();
+ case 'admin-security':return adminSecurity();case 'admin-rules':return adminRulesPage();case 'admin-settings':return adminSettings();
  default:return empty('Trang chưa được cấu hình');
  }
 }
@@ -1940,6 +1940,41 @@ async function adminSecurity(){
   <h4>Nhật ký sự kiện gần đây</h4>${table(['Thời gian','Sự kiện','IP / Mã'],d.events.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${esc(eventLabels[r.event_type]||r.event_type)}<div>${esc(r.email||r.user_id||'—')}</div><div class="small muted">${esc(r.detail)}</div></td><td>${adminIP(r.ip)}<div class="small muted">${esc(r.device_code)}</div></td></tr>`))}`)}
  ${groups('ℹ️ Cách đọc cảnh báo','Nguồn IP, điểm rủi ro và giới hạn dữ liệu',`<p class="note">Điểm dựa trên tín hiệu 14 ngày, lịch sử rút tiền 90 ngày. Quan hệ mạng/trình duyệt trong 30 ngày. Tối đa ${fmt(anti.limits?.member_rows||1000)} tài khoản và ${fmt(anti.limits?.event_rows||5000)} sự kiện theo phạm vi truy vấn hiện có.</p><p class="note">IP kết nối do Cloudflare ghi nhận. IPv4 do trình duyệt tự báo chỉ để tham khảo, có thể bị giả mạo. Không chuyển IPv6 thành IPv4 ảo. Mã trình duyệt không phải IMEI; chung IP không chứng minh gian lận. Không tự khóa hoặc tịch thu Lúa.</p>`)} `;
 }
+// Render only escaped text; no raw HTML or executable Markdown from Admin.
+function rulesMarkup(content){
+ const lines=String(content||'').split(/\r?\n/);
+ const sections=[{title:'',lines:[]}];let title='';
+ for(const raw of lines){const line=raw.trim();if(line.startsWith('# ')){title=line.slice(2);continue;}
+  if(line.startsWith('## ')){sections.push({title:line.slice(3),lines:[]});continue;}
+  sections.at(-1).lines.push(line);}
+ const inline=line=>esc(line).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+ const body=lines=>{let html='',list=false;for(const line of lines){
+  if(line.startsWith('- ')){if(!list){html+='<ul>';list=true;}html+='<li>'+inline(line.slice(2))+'</li>';}
+  else{if(list){html+='</ul>';list=false;}if(line&&line!=='---')html+='<p>'+inline(line)+'</p>';}}
+  return html+(list?'</ul>':'');};
+ return '<h2>'+esc(title||'Nội quy & Chính sách')+'</h2>'+body(sections[0].lines)+sections.slice(1).map(s=>'<details class="member-rule-item"><summary>'+esc(s.title)+'</summary><div class="member-rule-body">'+body(s.lines)+'</div></details>').join('');
+}
+async function memberRulesPage(){
+ const d=await api('/api/member-rules');
+ const language=window.TramI18n?.getLanguage()==='hmn'?'hmn':'vi',r=d.rules[language];
+ return `<section class="card member-rules-card" lang="${language}" data-rules-content>
+ ${rulesMarkup(r.content)}
+ <p class="note">${language==='hmn'?'Hloov kho zaum kawg':'Cập nhật gần nhất'}: ${esc(dt(r.updated_at))}</p>
+ ${language==='hmn'?'<p class="note">Yog muaj lus tsis meej, thov saib daim ntawv Nyab Laj ua qhov tseem ceeb.</p>':''}
+ <div class="member-rule-links"><a href="/terms.html" target="_blank" rel="noopener">${language==='hmn'?'Cov nqe lus siv':'Điều khoản sử dụng'}</a><a href="/privacy.html" target="_blank" rel="noopener">${language==='hmn'?'Txoj cai ceev ntiag tug':'Chính sách quyền riêng tư'}</a></div>
+ </section>`;
+}
+document.addEventListener('tramco:language-changed',()=>{if(state.view==='member-rules'&&state.me?.user?.role==='member')navigate('member-rules');});
+async function adminRulesPage(){
+ const d=await api('/api/admin/member-rules');
+ return `${heading('Nội quy & Chính sách','Chỉnh sửa nội dung hiển thị cho thành viên.')}
+ <section class="card section"><p class="note">Mỗi ngôn ngữ lưu riêng. Dùng # cho tiêu đề, ## cho từng điều, - cho dòng liệt kê và **chữ** để in đậm. Cập nhật nội dung phí và thời hạn tại đây khi thay đổi chính sách rút tiền. Bản Hmoob cần được đối chiếu khi sửa bản tiếng Việt.</p></section>
+ ${[['vi','Tiếng Việt'],['hmn','Hmoob']].map(([lang,label])=>`<details class="card admin-setting-group" ${lang==='vi'?'open':''}><summary><strong>${label}</strong><small>${esc(dt(d.rules[lang].updated_at))}</small></summary>
+ <form data-form="member-rules" class="admin-setting-fields"><input type="hidden" name="language" value="${lang}">
+ <div class="field"><label for="rules-${lang}">Nội dung ${label}</label><textarea id="rules-${lang}" name="content" rows="20" maxlength="20000" required>${esc(d.rules[lang].content)}</textarea></div>
+ <button type="submit" class="btn">Lưu nội quy ${label}</button></form>
+ <details class="rule-preview"><summary>Xem nội dung đã lưu</summary><div class="member-rules-card" lang="${lang}" data-rules-content>${rulesMarkup(d.rules[lang].content)}</div></details></details>`).join('')}`;
+}
 async function adminSettings(){
  const d=await api('/api/admin/settings'),s=d.settings;
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
@@ -2690,6 +2725,7 @@ app.addEventListener('submit',async e=>{
     await afterAction('withdrawals');
     toast(saveError?'Yêu cầu rút đã gửi, nhưng chưa lưu được tài khoản: '+saveError:savedOk?'Đã gửi yêu cầu rút và lưu tài khoản nhận tiền mặc định.':r.message,!!saveError);
   }
+  if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-save'){
     await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-tasks');return;

@@ -1,3 +1,4 @@
+import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-rules.js';
 import { checkLinkProxy } from './link-proxy.js';
 import { shopAPI } from './shop.js';
 import { shopOrdersAPI } from './shop-orders.js';
@@ -1172,6 +1173,10 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
+  if(m==='GET'&&p==='/api/member-rules'){
+    await auth(req,env);
+    return json({rules:await readMemberRules(env)});
+  }
   if (m === 'GET' && p === '/api/meta') {
     const settings = await getSettings(env);
     const admin = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").first();
@@ -2079,6 +2084,14 @@ async function handler(req, env) {
   // -------------------- KHU VỰC ADMIN --------------------
   if (isPath(p, '/api/admin/')) {
     const admin = await auth(req, env, 'admin');
+    if(m==='GET'&&p==='/api/admin/member-rules')return json({rules:await readMemberRules(env)});
+    if(m==='PUT'&&p==='/api/admin/member-rules'){
+      const body=await readBody(req,90000);
+      let validated;try{validated=normalizeMemberRules(body);}catch(error){fail(400,error.message);}
+      const result=await saveMemberRules(env,validated);
+      await event(env,req,'admin_member_rules',admin.id,result.language).catch(()=>{});
+      return json({ok:true,...result});
+    }
     if(m==='POST'&&p==='/api/admin/proxy-test'){
       // Admin diagnostic only: no task attempt, reward, risk event, or provider Link creation.
       const settings=await getSettings(env),ip=clientIP(req),key=String(env.IPAPI_API_KEY||'').trim();

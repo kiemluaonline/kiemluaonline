@@ -127,6 +127,7 @@
   "ĐĂNG KÝ BẰNG GOOGLE": "SAU NPE NROG GOOGLE",
   "Đăng xuất": "Tawm mus",
   "Đăng xuất ↗": "Tawm mus ↗",
+  "Nội quy & Chính sách": "Kev cai thiab txoj cai",
   "Tổng quan": "Saib tag nrho",
   "Tuyển Ref": "Caw phooj ywg",
   "Phúc lợi": "Cov txiaj ntsig",
@@ -437,7 +438,7 @@
  }
  function translateText(node){
   const parent=node.parentElement;
-  if(!parent||parent.closest('script,style,textarea,code,pre,[contenteditable="true"],.captcha'))return;
+  if(!parent||parent.closest('script,style,textarea,code,pre,[contenteditable="true"],.captcha,[data-rules-content]'))return;
   let original=originals.get(node);
   if(original!==undefined){
    const prev=translation(original.trim());

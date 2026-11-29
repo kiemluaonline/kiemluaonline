@@ -2667,3 +2667,23 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  for(const key of ['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards','admin-security','admin-settings','admin-open-sources','Chưa tải được số lượng'])assert.ok(overview.includes(key));
  console.log('PASS: Admin premium overview routes, complete grouped navigation, unknown count not zero.');
 }
+
+{
+ const original=await call('/api/member-rules','GET',undefined,admCookie);
+ assert.equal(original.status,200);assert.match(original.data.rules.vi.content,/Tool, Script, Bot/);
+ assert.match(original.data.rules.vi.content,/quay lại Trạm Có Lúa/);assert.match(original.data.rules.hmn.content,/Nqe 9/);
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content:'Unauthorized'})).status,401);
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content:' '},admCookie)).status,400);
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'en',content:'test'},admCookie)).status,400);
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content:'x'.repeat(20001)},admCookie)).status,400);
+ const content='# Test\n## Điều 1\n- **Text**\n<script>alert(1)</script>';
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content},admCookie)).status,200);
+ const saved=await call('/api/member-rules','GET',undefined,admCookie);
+ assert.equal(saved.data.rules.vi.content,content);assert.equal(saved.data.rules.hmn.content,original.data.rules.hmn.content);
+ assert.ok(saved.data.rules.vi.updated_at);
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=new Function('esc',client.slice(client.indexOf('function rulesMarkup('),client.indexOf('async function memberRulesPage('))+'\nreturn rulesMarkup;')(v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])));
+ assert.match(render(content),/<details/);assert.match(render(content),/<strong>Text<\/strong>/);assert.doesNotMatch(render(content),/<script>/);
+ assert.equal((await call('/api/admin/member-rules','PUT',{language:'vi',content:original.data.rules.vi.content},admCookie)).status,200);
+ console.log('PASS: member rules default content, independently editable languages, admin-only writes, validation, escaped rendering.');
+}
