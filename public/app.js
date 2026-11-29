@@ -1446,8 +1446,10 @@ function sourceCreationLabel(source){
  if(method==='other')return 'API khác — cấp link riêng';
  return source?.create_format==='text'?'API trả link dạng chữ — cấp link riêng':source?.create_format==='json'?'API trả JSON — cấp link riêng':'Tự động cấp link riêng qua API';
 }
+const sourceMethods=[['developer','Developer API'],['quick','Quick Link'],['other','API khác']];
+function sourceForMethod(source,method){if(!source||method==='manual')return null;if(method==='api')return source;return source.profiles?.[method]||(source.create_method===method?source:null);}
 function sourceCreationChoices(source){
- return [['manual','Nhập link thủ công'],...(source?[['api',sourceCreationLabel(source)+(source.create_ready?'':' (chưa đủ cấu hình)')]]:[])];
+ return [['manual','Nhập link thủ công'],...(source?[['api','API hiện tại — '+sourceCreationLabel(source)],...sourceMethods.map(([method,label])=>[method,label+' — cấp link riêng'+(sourceForMethod(source,method)?.create_ready?'':' (chưa cấu hình)')])]:[])];
 }
 function sourceVerificationChoices(source,creation,current='manual'){
  const choices=[['manual','Admin đối soát']];
@@ -1471,9 +1473,11 @@ function taskForm(task={},sources=[]){
  const category=state.adminTaskFilter==='app'?'app':'link';
  const link=category==='link';
  const sourceId=sources.some(s=>s.id===task.link_source_id)?task.link_source_id:'';
- const source=sources.find(s=>s.id===sourceId),creation=sourceId&&task.link_source_creation==='api'?'api':'manual';
+ const provider=sources.find(s=>s.id===sourceId),creation=sourceId&&task.link_source_creation==='api'?(task.link_source_method||'api'):'manual';
+ const source=sourceForMethod(provider,creation),apiCreation=creation==='manual'?'manual':'api';
  const verification=sourceId&&['api_view','api_auto'].includes(task.link_source_verification)?task.link_source_verification:'manual';
- const capabilities=sources.map(({id,create_method,create_format,create_ready,view_ready,view_url,view_path,auto_reward_ready})=>({id,create_method,create_format,create_ready,view_ready,view_url:Boolean(view_url),view_path:Boolean(view_path),auto_reward_ready}));
+ const cap=({id,create_method,create_format,create_ready,view_ready,view_url,view_path,auto_reward_ready})=>({id,create_method,create_format,create_ready,view_ready,view_url:Boolean(view_url),view_path:Boolean(view_path),auto_reward_ready});
+ const capabilities=sources.map(s=>({...cap(s),profiles:Object.fromEntries(Object.entries(s.profiles||{}).map(([method,p])=>[method,cap(p)]))}));
  return `<form class="card" data-form="admin-task" id="task-form" data-source-capabilities="${esc(JSON.stringify(capabilities))}"><h3>${task.id?'Sửa':'Tạo'} nhiệm vụ ${link?'Link rút gọn':'App'}</h3>
  <input type="hidden" name="id" value="${esc(task.id||'')}">
  <input type="hidden" name="category" value="${category}">
@@ -1485,12 +1489,12 @@ function taskForm(task={},sources=[]){
  ${select('link_source_id','Nhà cung cấp',[['','Link thủ công (không cần nguồn)'],...sources.map(s=>[s.id,s.name])],sourceId)}
  <button type="button" class="btn alt sm" data-action="add-link-source">＋ Thêm nguồn rút gọn</button>
  <div id="task-source-api-options" ${sourceId?'':'hidden'}>
- ${select('link_source_creation','Cách tạo link',sourceCreationChoices(source),creation)}
- ${select('link_source_verification','Cách xác minh',sourceVerificationChoices(source,creation,verification),verification)}
- <p class="note" data-source-verification-hint>${esc(sourceVerificationHint(source,creation))}</p></div>
+ ${select('link_source_creation','Cách tạo link',sourceCreationChoices(provider),creation)}
+ ${select('link_source_verification','Cách xác minh',sourceVerificationChoices(source,apiCreation,verification),verification)}
+ <p class="note" data-source-verification-hint>${esc(apiCreation==='api'&&!source?'Chưa cấu hình hình thức này. Mở Quản lý nguồn rút gọn để bổ sung, hoặc lưu nhiệm vụ nháp.':sourceVerificationHint(source,apiCreation))}</p></div>
  <input type="hidden" name="bbmkts_creation" value="manual"><input type="hidden" name="bbmkts_verification" value="manual">
 
- <div data-manual-link-field ${creation==='api'?'hidden':''}>${field('url','URL link rút gọn (nếu nhập thủ công)',task.url||'', 'type="url" placeholder="https://..."')}</div>
+ <div data-manual-link-field ${creation!=='manual'?'hidden':''}>${field('url','URL link rút gọn (nếu nhập thủ công)',task.url||'', 'type="url" placeholder="https://..."')}</div>
  ${field('link_24h_limit','Số lượt / tài khoản / ngày',task.link_24h_limit||1,'type="number" min="1" max="20" required')}
  ${select('repeat_policy','Lặp lại',[['once','Mỗi người một lần'],['daily','Mỗi ngày một lần']],task.repeat_policy||'daily')}
  <details><summary>Hướng dẫn link thủ công</summary><p>Tạo nhiệm vụ nháp, sao chép trang đích ở danh sách, rút gọn rồi dán URL và bật nhiệm vụ. Admin kiểm tra bằng chứng và đối soát nguồn thu trước khi duyệt.</p></details>
@@ -1504,6 +1508,27 @@ function taskForm(task={},sources=[]){
  ${field('reward','Thưởng (Lúa)',task.reward||100,'type="number" min="1" max="10000000" required')}
  ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
+}
+function sourceProfileForm(source,method,label){
+ const p=source.profiles?.[method],base=source.create_method===method?source:null,config=p||{};
+ const code='profile-'+source.id+'-'+method;
+ const unique=(html,key)=>html.replace('for="'+esc(key)+'"','for="'+esc(code)+'-'+esc(key)+'"').replace('id="'+esc(key)+'"','id="'+esc(code)+'-'+esc(key)+'"');
+ const f=(key,...args)=>unique(field(key,...args),key),s=(key,...args)=>unique(select(key,...args),key);
+ const auth=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key'],['bearer','Authorization: Bearer']];
+ const secret='LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_'+method.toUpperCase();
+ return `<details class="source-part"><summary>${esc(label)} · ${p?.create_ready?'Đã cấu hình':p?'Chưa đủ cấu hình':base?.create_ready?'Dùng API hiện tại':'Chưa cấu hình'}</summary><div class="source-part-body">
+ <form data-form="link-source-save" data-source-name="${esc(source.name)}"><input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(source.name)}"><input type="hidden" name="profile_method" value="${esc(method)}">
+ <p class="note">Cấu hình riêng, không ghi đè API hiện tại hoặc các hình thức khác.</p>
+ ${f('host','Tên miền API',config.host||source.host,'required')}${f('short_host','Tên miền link rút gọn',config.short_host||source.short_host,'required')}
+ ${f('create_url','API GET tạo link',config.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ']],config.create_format||(method==='quick'?'text':'json'))}
+ ${s('create_auth','Xác thực API',auth,config.create_auth||'query')}${f('create_header','Tên header',config.create_header||'','placeholder="X-API-Key"')}
+ <div data-source-json-fields ${(config.create_format||(method==='quick'?'text':'json'))==='text'?'hidden':''}>${f('short_path','Trường JSON chứa link',config.short_path||'')}${f('alias_path','Trường JSON chứa alias (tùy chọn)',config.alias_path||'')}</div>
+ <p class="note">Secret Cloudflare: <code>${esc(secret)}</code>. Không dán key thật vào URL.</p>
+ <details><summary>API kiểm tra lượt (tùy chọn)</summary>${f('view_url','API GET kiểm tra lượt',config.view_url||'')}${f('view_path','Trường JSON chứa lượt',config.view_path||'')}${s('view_auth','Xác thực API',auth,config.view_auth||'query')}${f('view_header','Tên header',config.view_header||'')}<p class="note">Header/Bearer: Secret <code>${esc(secret+'_VIEW')}</code>. Không có thì để trống, Admin đối soát.</p></details>
+ <button class="btn sm" type="submit">Lưu ${esc(label)}</button></form>
+ ${p?.create_ready?`<form data-form="link-source-test" data-source-name="${esc(source.name)}"><input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="profile_method" value="${esc(method)}">${s('kind','Kiểm tra',[['create','Tạo link thử'],...(p.view_ready?[['view','Kiểm tra view']]:[])],'create')}${f('alias','Alias khi kiểm tra view','','')}<button class="btn alt sm" type="submit">Kiểm tra ${esc(label)}</button><pre data-source-result role="status"></pre></form>`:''}
+ </div></details>`;
 }
 function sourceSettingsForm(source={}){
  const name=source.name||'Nguồn mới',label=esc(name),code=source.id?'saved-'+source.id:'draft';
@@ -1541,7 +1566,8 @@ function sourceSettingsForm(source={}){
  <details class="source-help"><summary>Hướng dẫn Secret và trường dữ liệu</summary><p class="note">Header/Bearer dùng Secret riêng <code>${esc(viewSecret)}</code>. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Với {token} trong URL, dùng Secret tạo link. data.chart.*.views cộng các dòng của kỳ thống kê API trả về; không mặc định là lượt được tính tiền.</p></details>
  </div></details>
  <button class="btn sm source-save" type="submit">Lưu cấu hình ${label}</button></form>
- ${source.id?`<details class="source-part"><summary>${label} · Giới hạn nguồn (tùy chọn)</summary><div class="source-part-body">
+ ${source.id?`<details class="source-part"><summary>${label} · Thêm / sửa các hình thức tạo link</summary><div class="source-part-body">${sourceMethods.map(([method,title])=>sourceProfileForm(source,method,title)).join('')}</div></details>
+ <details class="source-part"><summary>${label} · Giới hạn nguồn (tùy chọn)</summary><div class="source-part-body">
  <form data-form="link-source-quota" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
  <p class="note">0 = dùng giới hạn từng nhiệm vụ và quy tắc chung. Đặt lại 00:00 giờ Việt Nam.</p>
  <div class="source-quota-grid">
@@ -1571,7 +1597,7 @@ async function adminTasks(){
   const max=Math.max(1,Math.min(20,Number(t.link_24h_limit)||1));
   const quota=t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
   const provider=t.category==='link'&&t.link_source_id?(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id):'';
-  const mode=t.category==='link'?(t.link_source_creation==='api'?sourceCreationLabel(sources.find(s=>s.id===t.link_source_id)):'Link thủ công'):'App';
+  const mode=t.category==='link'?(t.link_source_creation==='api'?(sourceMethods.find(([method])=>method===t.link_source_method)?.[1]||sourceCreationLabel(sources.find(s=>s.id===t.link_source_id))):'Link thủ công'):'App';
   return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
    <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
    <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
@@ -2265,12 +2291,12 @@ app.addEventListener('change',e=>{
  }
  if(e.target.matches('#task-form [name="link_source_id"],#task-form [name="link_source_creation"]')){
   const form=e.target.closest('form'),source=JSON.parse(form.dataset.sourceCapabilities||'[]').find(s=>s.id===form.elements.link_source_id.value);
-  const creation=form.elements.link_source_creation.value,verification=form.elements.link_source_verification;
+  const method=form.elements.link_source_creation.value,creation=method==='manual'?'manual':'api',selected=sourceForMethod(source,method),verification=form.elements.link_source_verification;
   const manualField=form.querySelector('[data-manual-link-field]');if(manualField)manualField.hidden=creation==='api';
-  const choices=sourceVerificationChoices(source,creation),previous=verification.value;
+  const choices=sourceVerificationChoices(selected,creation),previous=verification.value;
   verification.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
   verification.value=choices.some(([v])=>v===previous)?previous:'manual';
-  form.querySelector('[data-source-verification-hint]').textContent=sourceVerificationHint(source,creation);
+  form.querySelector('[data-source-verification-hint]').textContent=creation==='api'&&!selected?'Chưa cấu hình hình thức này. Mở Quản lý nguồn rút gọn để bổ sung, hoặc lưu nhiệm vụ nháp.':sourceVerificationHint(selected,creation);
  }
  if(e.target.matches('input[data-shop-image-input]')){
   previewShopPhoto(e.target).catch(err=>toast(err.message,true));
@@ -2683,6 +2709,7 @@ app.addEventListener('submit',async e=>{
   }
   if(kind==='admin-task'){
     if(b.category==='link'&&!b.link_source_id){b.link_source_creation='manual';b.link_source_verification='manual';}
+    if(b.category==='link'){const method=b.link_source_creation;b.link_source_method=sourceMethods.some(([v])=>v===method)?method:'';if(b.link_source_method)b.link_source_creation='api';}
 
     if(b.category==='link'&&b.review_mode!=='manual')
       throw new Error('Link tự quay về phải chọn Admin kiểm tra bằng chứng; không tự cộng Lúa chỉ bằng phép tính.');

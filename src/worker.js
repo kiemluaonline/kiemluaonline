@@ -5,7 +5,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -1724,8 +1724,8 @@ async function handler(req, env) {
     let sourceAudit='',views=null,verifiedSource=null;
     if(sourceLink){
       if(['api_view','api_auto'].includes(sourceLink.verification))try{
-        const source=await getSource(env,sourceLink.id);
-        if(source&&JSON.stringify(source)===sourceLink.config){views=await checkSourceView(source,sourceLink.alias,sourceToken(env,source,'view'));verifiedSource=source;}
+        const source=await getSource(env,sourceLink.id,sourceLink.profile||'');
+        if(source&&sourceConfigKey(source)===(sourceLink.source_key||SOURCE_PREFIX+sourceLink.id)&&JSON.stringify(source)===sourceLink.config){views=await checkSourceView(source,sourceLink.alias,sourceToken(env,source,'view'));verifiedSource=source;}
       }catch{}
       sourceAudit='; Nguồn: '+sourceLink.id+'; Alias: '+sourceLink.alias+'; View API: '+(views===null?'Chưa xác nhận':views)+' (chờ đối soát doanh thu)';
     }
@@ -1756,14 +1756,14 @@ async function handler(req, env) {
     }
     await recordTaskDevice(env, req, me.id, attempt.id, 'submit');
     if(confirmationIP!==returnIP)await event(env,req,'link_confirmation_network_changed',me.id,'attempt:'+attempt.id).catch(()=>{});
-    if(!recoveredLate&&sourceLink?.verification==='api_auto'&&sourceConfig.verification==='api_auto'&&autoRewardEligible({views,baseline:sourceLink.baseline,fastReturn:Boolean(fastReturn),confirmed:autoRewardEnabled(env,verifiedSource),unchanged:sourceConfig.id===sourceLink.id})){
+    if(!recoveredLate&&sourceLink?.verification==='api_auto'&&sourceConfig.verification==='api_auto'&&autoRewardEligible({views,baseline:sourceLink.baseline,fastReturn:Boolean(fastReturn),confirmed:autoRewardEnabled(env,verifiedSource),unchanged:sourceConfig.id===sourceLink.id&&(sourceConfig.method||'')===(sourceLink.method||'')})){
       // Re-check current settings, task and user inside the atomic write; no client-supplied view.
       const approved=await env.DB.batch([
         env.DB.prepare(`UPDATE task_completions SET status='approved',reviewed_at=CURRENT_TIMESTAMP,evidence=evidence||' [API_AUTO_V1] Đã xét tự động theo nguồn được xác nhận.' WHERE id=? AND status='pending'
           AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active')
           AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND is_active=1 AND category='link')
           AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)
-          AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)`).bind(completionId,me.id,task.id,TASK_SOURCE_PREFIX+task.id,JSON.stringify(sourceConfig),SOURCE_PREFIX+sourceLink.id,sourceLink.config),
+          AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)`).bind(completionId,me.id,task.id,TASK_SOURCE_PREFIX+task.id,JSON.stringify(sourceConfig),sourceLink.source_key||SOURCE_PREFIX+sourceLink.id,sourceLink.config),
         env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
           SELECT ?,user_id,reward,'Tự động xác minh nguồn link','task',id FROM task_completions WHERE id=? AND status='approved' AND instr(evidence,'[API_AUTO_V1]')>0
           ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),completionId)
@@ -1803,7 +1803,7 @@ async function handler(req, env) {
     if(task.category==='link'&&await linkReturnUsage(env,me.id,task.id)>=await linkTaskPerAccountLimit(env,task))
       fail(429,'Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).');
     const sourceConfig=task.category==='link'?await getTaskSource(env,task.id):{creation:'manual'};
-    const source=sourceConfig.creation==='api'?await getSource(env,sourceConfig.id):null;
+    const source=sourceConfig.creation==='api'?await getSource(env,sourceConfig.id,sourceConfig.method):null;
     if(sourceConfig.creation==='api'&&(!sourceReady(env,source)||task.review_mode!=='manual'))fail(409,'Nguồn API chưa sẵn sàng.');
     if(task.category==='app'){
       const ongoing=await env.DB.prepare('SELECT id,captcha_a,captcha_b,available_at,expires_at FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1')
@@ -1896,7 +1896,7 @@ async function handler(req, env) {
         if(await env.DB.prepare('SELECT key FROM settings WHERE key=?').bind(aliasKey).first())throw new SourceDiagnosticError('Nhà cung cấp trả lại Alias đã cấp. Không thể sử dụng chung link.');
         await env.DB.batch([
           env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(aliasKey,attempt),
-          env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(ATTEMPT_SOURCE_PREFIX+attempt,JSON.stringify({id:source.id,...link,config:JSON.stringify(source),verification:sourceConfig.verification,baseline,returnSession}))
+          env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(ATTEMPT_SOURCE_PREFIX+attempt,JSON.stringify({id:source.id,...link,config:JSON.stringify(source),verification:sourceConfig.verification,baseline,returnSession,...(sourceConfig.method?{method:sourceConfig.method}:{}),...(source.profile_method?{profile:source.profile_method,source_key:sourceConfigKey(source)}:{})}))
         ]);
         assignedUrl=link.shortUrl;
       }catch(error){
@@ -2121,10 +2121,18 @@ async function handler(req, env) {
       const quotas=new Map(policies.results.map(row=>[row.key,normalizeSourceQuota(JSON.parse(row.value))]));
       const methods=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_method:%'").all();
       const methodMap=new Map(methods.results.map(row=>[row.key,row.value]));
-      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
+      const profileRows=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_profile:%'").all();
+      const profileMap=new Map(profileRows.results.map(row=>[row.key,row.value]));
+      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),profiles:Object.fromEntries(SOURCE_PROFILES.flatMap(method=>{const stored=profileMap.get(SOURCE_PROFILE_PREFIX+source.id+':'+method);return stored?[[method,presentSource(env,profileSource(normalizeSource(JSON.parse(stored)),method),method)]]:[];})),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
     }
     if(m==='POST'&&p==='/api/admin/link-sources'){
       const body=await readBody(req);
+      if(body.profile_method){
+        let source;try{source=profileSource(normalizeSource(body),body.profile_method);}catch(error){fail(400,error.message);}
+        if(!await getSource(env,source.id))fail(400,'Lưu thông tin nguồn trước khi thêm cấu hình API.');
+        await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(sourceConfigKey(source),JSON.stringify(source)).run();
+        return json({ok:true,source:presentSource(env,source,body.profile_method)});
+      }
       let source,method;try{source=normalizeSource(body);const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+source.id).first();method=normalizeCreationMethod(Object.hasOwn(body,'create_method')?body.create_method:old?.value||(source.id==='azlink'?'quick':'auto'));}catch(error){fail(400,error.message);}
       await env.DB.batch([
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_PREFIX+source.id,JSON.stringify(source)),
@@ -2149,10 +2157,11 @@ async function handler(req, env) {
         AND json_valid(s.value) AND json_extract(s.value,'$.id')=?
       )`).bind(SOURCE_PREFIX+source.id,source.id).run();
       if(!result.meta?.changes)fail(409,'Nguồn đang được dùng hoặc có lịch sử. Hãy bỏ liên kết nhiệm vụ trước; dữ liệu phiên cũ được bảo vệ.');
+      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?)").bind(SOURCE_METHOD_PREFIX+source.id,...SOURCE_PROFILES.map(method=>SOURCE_PROFILE_PREFIX+source.id+':'+method)).run();
       return json({ok:true});
     }
     if(m==='POST'&&p==='/api/admin/link-sources/check'){
-      const body=await readBody(req),source=await getSource(env,String(body.id||''));
+      const body=await readBody(req),source=await getSource(env,String(body.id||''),body.profile_method||'');
       if(!source)fail(404,'Không tìm thấy nguồn.');
       try{
         if(body.kind==='create'){
@@ -2191,7 +2200,7 @@ async function handler(req, env) {
         const appCode=str(settings.results.find(r=>r.key==='app_referral_code:'+t.id)?.value,80);
         const usage=dailyActivity.get(t.id);
         const source=JSON.parse(settings.results.find(r=>r.key===TASK_SOURCE_PREFIX+t.id)?.value||'{}');
-        return {...t,app_confirmation_mode:settings.results.find(r=>r.key===APP_CONFIRM_PREFIX+t.id)?.value||'photo',link_source_id:source.id||'',link_source_creation:source.creation||'manual',link_source_verification:source.verification||'manual',
+        return {...t,app_confirmation_mode:settings.results.find(r=>r.key===APP_CONFIRM_PREFIX+t.id)?.value||'photo',link_source_id:source.id||'',link_source_creation:source.creation||'manual',link_source_method:source.method||'',link_source_verification:source.verification||'manual',
           bbmkts_creation:settings.results.find(r=>r.key==='bbmkts_task_creation:'+t.id)?.value||'manual',
           bbmkts_verification:settings.results.find(r=>r.key==='bbmkts_task_verification:'+t.id)?.value||'manual',category:t.category==='other'&&appCode?'app':t.category,
           link_24h_limit:t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1,app_referral_code:appCode,app_logo:settings.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||'',
@@ -2254,7 +2263,7 @@ async function handler(req, env) {
       }
       if(!Object.hasOwn(body,'app_confirmation_mode')){const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(APP_CONFIRM_PREFIX+taskEdit[1]).first();body.app_confirmation_mode=old?.value||'photo';}
       const previousSource=await getTaskSource(env,taskEdit[1]);
-      for(const key of ['id','creation','verification'])if(!Object.hasOwn(body,'link_source_'+key))body['link_source_'+key]=previousSource[key];
+      for(const key of ['id','creation','verification','method'])if(!Object.hasOwn(body,'link_source_'+key))body['link_source_'+key]=previousSource[key];
       const t = validateTaskBody(body);
       let source;try{source=await validateTaskSource(env,body,t.category);}catch(error){fail(400,error.message);}
       const exists=await env.DB.prepare("SELECT id FROM tasks WHERE id=? AND NOT EXISTS (SELECT 1 FROM settings WHERE key='task_deleted:'||tasks.id)").bind(taskEdit[1]).first();
@@ -2749,7 +2758,7 @@ async function retryPendingLinkViews(env){
   JOIN users u ON u.id=c.user_id AND u.status='active'
   JOIN settings snap ON snap.key='link_source_attempt:'||a.id
   JOIN settings ts ON ts.key='link_source_task:'||c.task_id
-  JOIN settings src ON src.key='link_source_config:'||json_extract(snap.value,'$.id')
+  JOIN settings src ON src.key=COALESCE(json_extract(snap.value,'$.source_key'),'link_source_config:'||json_extract(snap.value,'$.id'))
   JOIN settings alias ON alias.key='link_source_alias:'||json_extract(snap.value,'$.id')||':'||json_extract(snap.value,'$.alias') AND alias.value=a.id
   LEFT JOIN settings retry ON retry.key='link_view_retry:'||c.id
   WHERE c.status='pending' AND c.created_at>=datetime('now','-72 hours')
@@ -2757,6 +2766,7 @@ async function retryPendingLinkViews(env){
     AND (instr(c.evidence,'; View API: 0 (chờ đối soát doanh thu)')>0 OR instr(c.evidence,'; View API: Chưa xác nhận (chờ đối soát doanh thu)')>0)
     AND json_extract(snap.value,'$.verification')='api_auto' AND json_extract(snap.value,'$.baseline')=0
     AND json_extract(ts.value,'$.verification')='api_auto' AND json_extract(ts.value,'$.id')=json_extract(snap.value,'$.id')
+    AND COALESCE(json_extract(ts.value,'$.method'),'')=COALESCE(json_extract(snap.value,'$.method'),'')
     AND src.value=json_extract(snap.value,'$.config')
     AND COALESCE(json_extract(retry.value,'$.stopped'),0)=0
     AND COALESCE(json_extract(retry.value,'$.last'),0)<=?
@@ -2764,7 +2774,7 @@ async function retryPendingLinkViews(env){
   ORDER BY COALESCE(json_extract(retry.value,'$.last'),0),c.created_at,c.id LIMIT 5`).bind(now()-14*60*1000).all();
  for(const row of rows.results){
   try{
-   const snap=JSON.parse(row.snapshot),source=await getSource(env,snap.id);
+   const snap=JSON.parse(row.snapshot),source=await getSource(env,snap.id,snap.profile||'');
    // Reserve this check; concurrent cron executions cannot claim the same old state.
    const key='link_view_retry:'+row.id, stamp=JSON.stringify({last:now(),views:null,stopped:false});
    const lease=row.retry_state===null||row.retry_state===undefined
@@ -2772,7 +2782,7 @@ async function retryPendingLinkViews(env){
     :await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(stamp,key,row.retry_state).run();
    if(!lease.meta?.changes)continue;
    // Rotate unavailable sources too, so one disabled provider cannot starve the queue.
-   if(!autoRewardEnabled(env,source)||JSON.stringify(source)!==snap.config)continue;
+   if(!autoRewardEnabled(env,source)||sourceConfigKey(source)!==(snap.source_key||SOURCE_PREFIX+snap.id)||JSON.stringify(source)!==snap.config)continue;
    let views=null;
    try{views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{}
    await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(JSON.stringify({last:now(),views,stopped:views!==null&&views>1}),key,stamp).run();
@@ -2789,7 +2799,7 @@ async function retryPendingLinkViews(env){
       AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)
       AND EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND consumed_by=? AND user_id=? AND task_id=?)
       AND NOT EXISTS(SELECT 1 FROM risk_events WHERE user_id=? AND event_type='link_return_too_fast' AND detail=?)`)
-      .bind(row.id,row.evidence,row.user_id,row.task_id,TASK_SOURCE_PREFIX+row.task_id,row.task_config,SOURCE_PREFIX+snap.id,snap.config,ATTEMPT_SOURCE_PREFIX+row.attempt_id,row.snapshot,'link_source_alias:'+snap.id+':'+snap.alias,row.attempt_id,row.attempt_id,row.id,row.user_id,row.task_id,row.user_id,'attempt:'+row.attempt_id),
+      .bind(row.id,row.evidence,row.user_id,row.task_id,TASK_SOURCE_PREFIX+row.task_id,row.task_config,snap.source_key||SOURCE_PREFIX+snap.id,snap.config,ATTEMPT_SOURCE_PREFIX+row.attempt_id,row.snapshot,'link_source_alias:'+snap.id+':'+snap.alias,row.attempt_id,row.attempt_id,row.id,row.user_id,row.task_id,row.user_id,'attempt:'+row.attempt_id),
     env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
       SELECT ?,user_id,reward,'Tự động xác minh nguồn link','task',id FROM task_completions WHERE id=? AND status='approved' AND instr(evidence,'[API_AUTO_V1]')>0
       ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),row.id)
