@@ -901,11 +901,11 @@ const TASK_CLAIM_UPDATE=`UPDATE task_attempts SET consumed_by=?
    AND status IN ('pending','approved') AND date(created_at,'+7 hours')=?)<?)
  AND (?=0 OR
    (SELECT COUNT(*) FROM task_completions c JOIN tasks t ON t.id=c.task_id
-    WHERE c.ip LIKE ? AND t.category='link' AND c.status IN ('pending','approved')
+    WHERE (${linkNetworkSQL('c.ip')})=? AND t.category='link' AND c.status IN ('pending','approved')
       AND date(c.created_at,'+7 hours')=date('now','+7 hours'))<?)
  AND (?=0 OR NOT EXISTS
    (SELECT 1 FROM task_completions c JOIN tasks t ON t.id=c.task_id
-    WHERE c.ip LIKE ? AND c.user_id<>? AND c.task_id=task_attempts.task_id AND t.category='link'
+    WHERE (${linkNetworkSQL('c.ip')})=? AND c.user_id<>? AND c.task_id=task_attempts.task_id AND t.category='link'
      AND c.status IN ('pending','approved')
      AND date(c.created_at,'+7 hours')=date('now','+7 hours')))
  AND (?=0 OR
@@ -924,16 +924,25 @@ const TASK_CLAIM_UPDATE=`UPDATE task_attempts SET consumed_by=?
 /* IP Cloudflare, không dùng IPv4 người dùng tự dán. Đặt lại lúc 00:00 giờ Việt Nam mỗi ngày.
  Pending giữ chỗ cho tới khi được duyệt/từ chối, rejected không giữ quota. */
 
-// IPv4: so chính xác. IPv6: nhóm theo /64 trong trường hợp bốn nhóm prefix được
-// viết đầy đủ; giúp nhận ra nhiều điện thoại cùng mạng dù IPv6 phần host khác nhau.
-// Một vài dạng IPv6 rút gọn khác nhau sẽ không khớp; KHÔNG dùng để khóa tài khoản.
+// Canonical network keys for both current and historical edge IPs.
+// Preserve raw addresses for audit; normalize in the atomic quota SQL as well.
 function linkNetworkPattern(ip){
  const value=String(ip||'').toLowerCase();
- if(!value.includes(':'))return value;
- const parts=value.split(':');
- if(parts.length>=5&&parts.slice(0,4).every(p=>/^[0-9a-f]{1,4}$/.test(p)))
-  return parts.slice(0,4).join(':')+':%';
- return value;
+ return ipv6Network(value)||value;
+}
+function linkNetworkSQL(col){
+ return `CASE WHEN instr(${col},':')=0 THEN lower(${col}) ELSE COALESCE((
+ WITH ip_input(v,p) AS (SELECT lower(${col}),instr(${col},'::')),
+ ip_halves(l,r,p) AS (SELECT CASE WHEN p=0 THEN v ELSE substr(v,1,p-1) END,CASE WHEN p=0 THEN '' ELSE substr(v,p+2) END,p FROM ip_input),
+ ip_arrays(l,r,p) AS (SELECT CASE WHEN l='' THEN '[]' ELSE '['||replace(json_quote(l),':','","')||']' END,CASE WHEN r='' THEN '[]' ELSE '['||replace(json_quote(r),':','","')||']' END,p FROM ip_halves),
+ ip_sizes(l,r,p,n,m) AS (SELECT l,r,p,json_array_length(l),json_array_length(r) FROM ip_arrays),
+ ip_groups(i) AS (VALUES(0),(1),(2),(3))
+ SELECT (SELECT group_concat(COALESCE(NULLIF(ltrim(g,'0'),''),'0'),':') FROM (
+ SELECT CASE WHEN i<n THEN json_extract(l,'$['||i||']') WHEN i<8-m THEN '0' ELSE json_extract(r,'$['||(i-(8-m))||']') END AS g FROM ip_groups ORDER BY i
+ ))||'::/64' FROM ip_sizes WHERE ((p=0 AND n=8) OR (p>0 AND n+m<8))
+ AND NOT EXISTS(SELECT 1 FROM json_each(l) WHERE length(value) NOT BETWEEN 1 AND 4 OR value GLOB '*[^0-9a-f]*')
+ AND NOT EXISTS(SELECT 1 FROM json_each(r) WHERE length(value) NOT BETWEEN 1 AND 4 OR value GLOB '*[^0-9a-f]*')
+ ),lower(${col})) END`;
 }
 const LINK_IP_OWNERS=`SELECT c.user_id,c.task_id,c.ip FROM task_completions c JOIN tasks t ON t.id=c.task_id
  WHERE t.category='link' AND c.status IN ('pending','approved') AND date(c.created_at,'+7 hours')=date('now','+7 hours')
@@ -944,7 +953,7 @@ async function linkIPUsage(env,ip,userId,taskId=null){
  if(!ip||ip==='unknown'||ip==='local')return {total:0,other:0};
  const row=await env.DB.prepare(
   "SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN c.user_id<>? THEN 1 ELSE 0 END),0) other "+
-  "FROM ("+LINK_IP_OWNERS+") c WHERE lower(c.ip) LIKE ? AND (? IS NULL OR c.task_id=?)"
+  `FROM (${LINK_IP_OWNERS}) c WHERE (${linkNetworkSQL("c.ip")})=? AND (? IS NULL OR c.task_id=?)`
  ).bind(userId,linkNetworkPattern(ip),taskId,taskId).first();
  return {total:Number(row?.total||0),other:Number(row?.other||0)};
 }
@@ -954,7 +963,7 @@ async function linkIPUsage(env,ip,userId,taskId=null){
 const LINK_START_CONFLICT=`SELECT CASE
  WHEN ?=1 AND EXISTS(
   SELECT 1 FROM task_attempts a JOIN tasks t ON t.id=a.task_id
-  WHERE t.category='link' AND a.user_id<>? AND a.task_id=? AND lower(a.ip) LIKE ?
+  WHERE t.category='link' AND a.user_id<>? AND a.task_id=? AND (${linkNetworkSQL('a.ip')})=?
     AND a.available_at<0 AND date(datetime(-a.available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours')
  ) THEN 'link_reserved_ip'
  WHEN ?=1 AND EXISTS(
@@ -964,7 +973,7 @@ const LINK_START_CONFLICT=`SELECT CASE
  ) THEN 'link_reserved_browser'
  WHEN ?=1 AND EXISTS(
   SELECT 1 FROM task_completions c JOIN tasks t ON t.id=c.task_id
-  WHERE t.category='link' AND c.user_id<>? AND c.task_id=? AND lower(c.ip) LIKE ?
+  WHERE t.category='link' AND c.user_id<>? AND c.task_id=? AND (${linkNetworkSQL('c.ip')})=?
     AND c.status IN ('pending','approved') AND date(c.created_at,'+7 hours')=date('now','+7 hours')
  ) THEN 'link_owner'
  WHEN ?=1 AND EXISTS(
@@ -1014,7 +1023,7 @@ const SOURCE_QUOTA_CONFLICT=`SELECT CASE
  COALESCE(json_extract(value,'$.browser'),0) AS browser
  FROM settings WHERE key=?) lim
  CROSS JOIN (SELECT COALESCE(SUM(a.user_id=?),0) AS account,
- COALESCE(SUM(lower(a.ip) LIKE ?),0) AS ip,
+ COALESCE(SUM((${linkNetworkSQL('a.ip')})=?),0) AS ip,
  COALESCE(SUM(a.device_code=?),0) AS browser
  FROM task_attempts a JOIN tasks t ON t.id=a.task_id
  LEFT JOIN settings marker ON marker.key='link_source_issued:'||a.id
@@ -1479,7 +1488,7 @@ async function handler(req, env) {
     const denied=null;
     const ipOwners=settings.quota_link_ip_exclusive!=='0'&&ip!=='unknown'&&ip!=='local'
       ?await env.DB.prepare(`SELECT DISTINCT c.task_id FROM (${LINK_IP_OWNERS}) c JOIN tasks t ON t.id=c.task_id
-        WHERE t.is_active=1 AND lower(c.ip) LIKE ? AND c.user_id<>?`).bind(linkNetworkPattern(ip),me.id).all()
+        WHERE t.is_active=1 AND (${linkNetworkSQL('c.ip')})=? AND c.user_id<>?`).bind(linkNetworkPattern(ip),me.id).all()
       :{results:[]};
     const ipBlockedTasks=new Set(ipOwners.results.map(r=>r.task_id));
     // Record at most one passive warning per task/day on this network.
@@ -2658,7 +2667,7 @@ async function handler(req, env) {
           GROUP BY device_code HAVING COUNT(DISTINCT user_id)>=2 ORDER BY n DESC LIMIT 40`).all()
       ]);
       // Historical IP warnings did not record request stage. Never infer an action from those rows.
-      // Match IPv6 /64 exactly as the existing Link rule does (four explicit hex groups).
+      // Match the same canonical IPv6 /64 key as the Link quota.
       // Only link submissions existing at the warning time qualify as evidence.
       const linkAlerts=await env.DB.prepare(`WITH RECURSIVE raw AS (
         SELECT r.*,u.email,u.name,substr(r.detail,1,instr(r.detail,':')-1) AS reason,
@@ -2670,26 +2679,19 @@ async function handler(req, env) {
         WHERE r.event_type IN ('link_ip_quota_denied','link_browser_quota_denied')
           AND date(r.created_at,'+7 hours')=date('now','+7 hours')
         ORDER BY r.created_at DESC LIMIT 100
-      ), parts(id,rest,prefix,n) AS (
-        SELECT id,lower(ip),'',0 FROM raw
-        UNION ALL
-        SELECT id,substr(rest,instr(rest,':')+1),prefix||substr(rest,1,instr(rest,':')),n+1
-        FROM parts WHERE n<4 AND instr(rest,':') BETWEEN 2 AND 5
-          AND substr(rest,1,instr(rest,':')-1) NOT GLOB '*[^0-9a-f]*'
       ), alerts AS (
-        SELECT raw.*,COALESCE((SELECT prefix||'%' FROM parts WHERE parts.id=raw.id AND n=4),lower(raw.ip)) AS network_pattern
-        FROM raw
+        SELECT raw.*,(${linkNetworkSQL('raw.ip')}) AS network_pattern FROM raw
       ), evidence AS (
         SELECT a.*,t.title AS task_title,
           (SELECT c.id FROM task_completions c JOIN tasks lt ON lt.id=c.task_id
            WHERE lt.category='link' AND c.user_id<>a.user_id AND c.status IN ('pending','approved','rejected')
             AND date(c.created_at,'+7 hours')=date(a.created_at,'+7 hours') AND c.created_at<=a.created_at
-            AND ((a.reason='link_owner' AND lower(c.ip) LIKE a.network_pattern AND c.task_id=a.alert_task_id)
+            AND ((a.reason='link_owner' AND (${linkNetworkSQL('c.ip')})=a.network_pattern AND c.task_id=a.alert_task_id)
               OR (a.reason='link_browser_owner' AND c.device_code=a.device_code))
            ORDER BY CASE WHEN c.status IN ('pending','approved') THEN 0 ELSE 1 END,c.created_at,c.id LIMIT 1) AS related_completion_id,
           (SELECT x.id FROM task_attempts x JOIN tasks xt ON xt.id=x.task_id
            WHERE xt.category='link' AND x.user_id<>a.user_id AND x.created_at<=a.created_at
-            AND ((a.reason IN ('link_owner','link_reserved_ip') AND lower(x.ip) LIKE a.network_pattern AND x.task_id=a.alert_task_id
+            AND ((a.reason IN ('link_owner','link_reserved_ip') AND (${linkNetworkSQL('x.ip')})=a.network_pattern AND x.task_id=a.alert_task_id
               AND x.available_at<0 AND date(datetime(-x.available_at/1000,'unixepoch'),'+7 hours')=date(a.created_at,'+7 hours')
               AND -x.available_at<=(CAST(strftime('%s',a.created_at) AS INTEGER)+1)*1000)
               OR (a.reason='link_reserved_browser' AND x.device_code=a.device_code AND x.expires_at>CAST(strftime('%s',a.created_at) AS INTEGER)*1000
