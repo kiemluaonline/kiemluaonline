@@ -156,7 +156,8 @@ console.log('PASS: public crawlable landing page, auth navigation hooks, legal l
 const oldRiceLogoHtml=/class="brand-mark"[^>]*>🌾|class="welcome-logo-icon"[^>]*>🌾|class="hero-icon"[^>]*>🌾/;
 assert.ok(!oldRiceLogoHtml.test(publicHomepage),'Public homepage must not use the old emoji as logo.');
 assert.ok(!oldRiceLogoHtml.test(frontendForWelcome),'Member dashboard and auth screens must not use old emoji as brand logo.');
-assert.match(frontendForWelcome,/class="hero-icon brand-hero-logo"><img src="\/logo\.svg"/);
+assert.match(frontendForWelcome,/class="auth-brand-new-logo"><img src="\/logo\.svg"/);
+assert.match(frontendForWelcome,/class="side-brand"><span class="brand-mark brand-mark-image"><img src="\/logo\.svg"/);
 assert.match(publicHomepage,/class="welcome-art-label"><img src="\/logo\.svg"/);
 for(const legalDoc of ['privacy.html','terms.html']){
  const html=readFileSync(new URL('../public/'+legalDoc,import.meta.url),'utf8');
@@ -1665,7 +1666,7 @@ assert.equal((await call('/api/tasks/'+quotaReturnTask.data.id+'/start','POST',{
  assert.equal(repeated.status,200);assert.equal(repeated.data.recovered,true);
  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=?').get(taskId).n,1);
 }
-assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/Sao chép trang đích/);
+assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/Sao chép (?:trang )?đích/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/async function processLinkReturn/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/renderLinkReturnModal/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/link-return-captcha/);
@@ -1738,12 +1739,13 @@ console.log('PASS: redesigned task cards use real API quota counts, status, bloc
 const latestAdminClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const adminTaskCode=latestAdminClient.slice(latestAdminClient.indexOf('async function adminTasks(){'),
  latestAdminClient.indexOf('async function adminUsers(){'));
-assert.match(adminTaskCode,/Hạn mức \/ hôm nay/);
+assert.match(adminTaskCode,/class="admin-task-metrics"/);
+assert.match(adminTaskCode,/class="admin-task-today"/);
 assert.match(adminTaskCode,/t\.link_24h_limit/,'Admin display per-task quota from backend');
 assert.match(adminTaskCode,/t\.pending_today/,'Admin display pending count from backend');
 assert.match(adminTaskCode,/t\.submitted_today/,'Admin display submitted count from backend');
-assert.match(adminTaskCode,/Sao chép trang đích/,'Keep shortlink destination URL copy button');
-assert.match(adminTaskCode,/Admin kiểm tra bằng chứng/,'Show manual shortlink review guidance');
+assert.match(adminTaskCode,/Sao chép (?:trang )?đích/,'Keep shortlink destination URL copy button');
+assert.match(adminTaskCode,/Admin đối soát/,'Show manual shortlink review guidance');
 assert.match(latestAdminClient,/admin-link-task-hint/,'Admin link setup notes present');
 assert.match(latestAdminClient,/if\(b\.category==='link'&&b\.review_mode!=='manual'\)/,
  'Admin form must not allow automatic credit mode for returned link');
@@ -2049,7 +2051,7 @@ assert.match(memberQuotaUi,/Lượt mới mở lúc 00:00/);
 assert.match(memberSafeWorker,/Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay/);
 assert.doesNotMatch(memberSafeWorker,/fail\(429,'Bạn đã dùng hết lượt quay về/);
 assert.doesNotMatch(memberSafeWorker,/fail\(409,'Chưa ghi nhận lượt quay về/);
-assert.match(memberSafeClient,/Sao chép trang đích/,'Admin must keep destination copy utility');
+assert.match(memberSafeClient,/Sao chép (?:trang )?đích/,'Admin must keep destination copy utility');
 const memberSafeHmoob=readFileSync(new URL('../public/i18n-extra.js',import.meta.url),'utf8');
 assert.match(memberSafeHmoob,/"Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay\./);
 assert.match(memberSafeHmoob,/"Đã nhận yêu cầu xác minh\. Nhiệm vụ đang chờ Admin đối soát\."/);
