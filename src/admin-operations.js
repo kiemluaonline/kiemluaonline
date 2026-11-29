@@ -60,8 +60,20 @@ export async function operationsStatus(env,settings){
    if(source.view_url&&(source.view_auth||source.view_url.includes('{token}')))check(p.view_secret_name,source.name+' · Check View');
   }catch{health.push({name:parts[1],label:'Cấu hình nguồn không đọc được',status:'missing'});}
  }
+ const probes=await Promise.all([
+ ['Tài khoản và đăng nhập','SELECT id,email,role,status FROM users LIMIT 1'],
+ ['Phiên đăng nhập','SELECT token_hash,user_id,expires_at FROM sessions LIMIT 1'],
+ ['Nhiệm vụ','SELECT id,category,is_active FROM tasks LIMIT 1'],
+ ['Duyệt nhiệm vụ','SELECT id,user_id,status FROM task_completions LIMIT 1'],
+ ['Ví Lúa','SELECT id,user_id,amount,reference_type,reference_id FROM wallet_entries LIMIT 1'],
+ ['Rút tiền','SELECT id,user_id,amount,status FROM withdrawals LIMIT 1'],
+ ['Mua sắm','SELECT status FROM shop_orders LIMIT 1'],
+ ['Đổi thẻ cào','SELECT status FROM card_redemptions LIMIT 1'],
+ ['Chống gian lận','SELECT event_type,ip,device_code FROM risk_events LIMIT 1'],
+ ['Cài đặt','SELECT key FROM settings LIMIT 1']
+ ].map(async ([label,sql])=>{const start=Date.now();try{await env.DB.prepare(sql).first();return {label,status:'ok',ms:Date.now()-start};}catch{return {label,status:'error',ms:Date.now()-start};}}));
  const last=heartbeat?JSON.parse(heartbeat.value):null;
- return {timing:{db_ms,queries_ms,total_ms:Date.now()-started},health,checked_at:new Date().toISOString(),last_run:last,auto_today:{count:Number(activity.n),lua:Number(activity.lua)},tasks:rows,queues:{reviews:queues[0].n,withdrawals:queues[1].n,shop:queues[2]?.n??null,cards:queues[3]?.n??null},
+ return {probes,timing:{db_ms,queries_ms,total_ms:Date.now()-started},health,checked_at:new Date().toISOString(),last_run:last,auto_today:{count:Number(activity.n),lua:Number(activity.lua)},tasks:rows,queues:{reviews:queues[0].n,withdrawals:queues[1].n,shop:queues[2]?.n??null,cards:queues[3]?.n??null},
  security:{risk_holds:Number(riskHolds?.n||0),throttle_events:Number(securityEvents.results.find(x=>x.event_type==='link_request_limited')?.n||0),challenge_verified:Number(securityEvents.results.find(x=>x.event_type==='af4_challenge_verified')?.n||0),turnstile_enabled:env.AF4_TURNSTILE_ENABLED==='1',turnstile_configured:Boolean(String(env.AF4_TURNSTILE_SITE_KEY||'').trim()&&String(env.AF4_TURNSTILE_SECRET_KEY||'').trim())},
  configuration:{google:Boolean(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),device_salt:Boolean(env.DEVICE_SALT),proxy_enabled:settings.link_proxy_enabled==='1',proxy_key:Boolean(String(env.IPAPI_API_KEY||'').trim())}};
 }
