@@ -1809,7 +1809,7 @@ async function adminSecurity(){
   (p.name+' '+p.email).toLowerCase().includes(state.fraudSearch.trim().toLowerCase())
  );
  const groups=(title,summary,content)=>`<details class="card section fraud-group"><summary><span><strong>${title}</strong><small>${summary}</small></span><span aria-hidden="true" class="fraud-chevron">⌄</span></summary><div class="fraud-group-body">${content}</div></details>`;
- const eventLabels={captcha_wrong:'Sai phép tính',login_failed:'Đăng nhập thất bại',device_seen:'Ghi nhận trình duyệt',browser_ipv4_report:'Báo cáo IPv4',task_quota_denied:'Chặn giới hạn nhiệm vụ App',link_ip_quota_denied:'Chặn Link theo IP',link_browser_quota_denied:'Chặn Link theo trình duyệt',link_browser_missing:'Chưa nhận diện trình duyệt',link_return_too_fast:'Quay về Link quá nhanh',link_return_network_changed:'Thay đổi mạng khi quay về Link',link_confirmation_network_changed:'Đổi mạng khi xác minh Link (đã giữ lượt cũ)',link_restart_network_changed:'Bắt đầu lại Link trên mạng mới (chưa xác minh)',link_source_create_failed:'Lỗi cấp link từ nguồn',link_preflight_observation:'Dấu hiệu tham khảo trước cấp Link',link_source_quota_denied:'Chặn theo hạn mức riêng nguồn Link',link_proxy_blocked:'Chặn VPN / Proxy / Tor trước cấp Link',link_proxy_unavailable:'Tạm dừng cấp Link do chưa kiểm tra được IP',signup_completed:'Đăng ký thành công',signup_device_limit:'Chặn đăng ký theo trình duyệt',signup_rate_limited:'Giới hạn tốc độ đăng ký',too_many_task_starts:'Bắt đầu nhiệm vụ quá nhiều',fraud_payout_override:'Admin xác minh rủi ro thanh toán',link_fast_return_approved:'Admin đối chiếu lượt quay về nhanh',task_device_start:'Bắt đầu nhiệm vụ',task_device_submit:'Gửi nhiệm vụ',admin_settings:'Admin lưu cài đặt',admin_user_status:'Admin đổi trạng thái tài khoản',admin_withdrawal_action:'Admin xử lý rút tiền'};
+ const eventLabels={captcha_wrong:'Sai phép tính',login_failed:'Đăng nhập thất bại',device_seen:'Ghi nhận trình duyệt',browser_ipv4_report:'Báo cáo IPv4',task_quota_denied:'Chặn giới hạn nhiệm vụ App',link_ip_quota_denied:'Chặn Link theo IP',link_browser_quota_denied:'Chặn Link theo trình duyệt',link_browser_missing:'Chưa nhận diện trình duyệt',link_return_too_fast:'Quay về Link quá nhanh',link_return_network_changed:'Thay đổi mạng khi quay về Link',link_confirmation_network_changed:'Đổi mạng khi xác minh Link (đã giữ lượt cũ)',link_restart_network_changed:'Bắt đầu lại Link trên mạng mới (chưa xác minh)',link_restart_unreturned:'Bắt đầu lại Link (chưa xác minh)',link_source_create_failed:'Lỗi cấp link từ nguồn',link_preflight_observation:'Dấu hiệu tham khảo trước cấp Link',link_source_quota_denied:'Chặn theo hạn mức riêng nguồn Link',link_proxy_blocked:'Chặn VPN / Proxy / Tor trước cấp Link',link_proxy_unavailable:'Tạm dừng cấp Link do chưa kiểm tra được IP',signup_completed:'Đăng ký thành công',signup_device_limit:'Chặn đăng ký theo trình duyệt',signup_rate_limited:'Giới hạn tốc độ đăng ký',too_many_task_starts:'Bắt đầu nhiệm vụ quá nhiều',fraud_payout_override:'Admin xác minh rủi ro thanh toán',link_fast_return_approved:'Admin đối chiếu lượt quay về nhanh',task_device_start:'Bắt đầu nhiệm vụ',task_device_submit:'Gửi nhiệm vụ',admin_settings:'Admin lưu cài đặt',admin_user_status:'Admin đổi trạng thái tài khoản',admin_withdrawal_action:'Admin xử lý rút tiền'};
  return `${heading('Chống gian lận','Theo dõi rủi ro, kiểm tra bằng chứng và bảo vệ thành viên.')}
  <section class="card section" id="fraud-priority-review"><h3>⚠️ Ưu tiên đối soát trước khi khóa</h3>
  <p class="note">Chỉ báo nhóm có cùng mã trình duyệt và cùng tài khoản nhận tiền trong dữ liệu đối chiếu. Chung IP hoặc bị chặn Link đơn lẻ không tạo thông báo ưu tiên. Đây chưa phải kết luận gian lận.</p>
@@ -2010,7 +2010,7 @@ function renderTaskStartProgress(taskId){
  root.querySelector('.task-start-modal')?.focus({preventScroll:true});
 }
 
-async function startTask(taskId){
+async function startTask(taskId,restartUnreturned=false){
  // Ignore duplicate taps while the same start request is being processed.
  if(state.taskStartInFlight)return;
  state.taskStartInFlight=true;
@@ -2025,7 +2025,7 @@ async function startTask(taskId){
     linkSignals=[signals.automation,signals.emulator,signals.virtualGraphics].map(v=>v===true?'1':v===false?'0':'?').join('');
    }catch{}
   }
-  const data=await api(`/api/tasks/${encodeURIComponent(taskId)}/start`,'POST',{},linkSignals);
+  const data=await api(`/api/tasks/${encodeURIComponent(taskId)}/start`,'POST',restartUnreturned?{restart_unreturned:true}:{},linkSignals);
   if(!data?.attempt_id)throw new Error('Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.');
   const autoOpenLink=data.category==='link'&&data.review_mode==='manual';
   const url=autoOpenLink?String(data.task_url||''):'';
@@ -2379,7 +2379,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    if(!taskId)throw new Error('Phiên xác nhận đã đóng. Hãy chọn lại nhiệm vụ.');
    el.disabled=true;
    try{
-    await startTask(taskId);
+    await startTask(taskId,true);
     state.pendingTaskRules=null;
    }finally{if(el.isConnected)el.disabled=false;}
    return;
