@@ -2727,3 +2727,22 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const html=await render();assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);
  console.log('PASS: Admin operations dashboard exposes real run heartbeat, source configuration status and safe queues.');
 }
+
+{
+ const all=await call('/api/admin/reviews?category=link&status=approved','GET',undefined,admCookie);
+ assert.equal(all.status,200);
+ assert.ok(Array.isArray(all.data.task_options));
+ const item=all.data.task_options[0];
+ if(item){
+  const scoped=await call('/api/admin/reviews?category=link&status=approved&task_id='+encodeURIComponent(item.id),'GET',undefined,admCookie);
+  assert.equal(scoped.status,200);assert.ok(scoped.data.reviews.every(row=>row.task_id===item.id));assert.equal(scoped.data.processed_evidence_count,0);
+ }
+ const none=await call('/api/admin/reviews?category=link&status=approved&task_id=nonexistent','GET',undefined,admCookie);
+ assert.equal(none.data.total,0);assert.equal(none.data.reviews.length,0);
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const taskPage=src.slice(src.indexOf('async function adminTasks(){'),src.indexOf('async function adminUsers(){'));
+ assert.doesNotMatch(taskPage,/id="link-source-manager"/);
+ assert.match(src,/case 'admin-sources':return adminSources\(\)/);
+ assert.match(src,/navigate\('admin-sources'\);reopenSource/);
+ console.log('PASS: dedicated source management, task-scoped server review filtering and safe bulk deletion visibility.');
+}

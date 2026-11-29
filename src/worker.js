@@ -2368,9 +2368,16 @@ async function handler(req, env) {
       const visibleWhere=retryOnly?"c.evidence='ADMIN_REVIEW_CLEARED_V1' AND c.period_key NOT LIKE 'app_retry_rejected:%'":"c.evidence<>'ADMIN_REVIEW_CLEARED_V1'";
       const categoryWhere=reviewCategory==='archive'?`(${effectiveCategory}) NOT IN ('link','app')`:`(${effectiveCategory})=?`;
       const categoryArgs=reviewCategory==='archive'?[]:[reviewCategory];
+      const taskId=u.searchParams.get('task_id')||'';
+      if(taskId&&(!scoped||taskId.length>100))fail(400,'Bộ lọc nhiệm vụ không hợp lệ.');
+      const taskWhere=taskId?' AND c.task_id=?':'';
+      const scopeArgs=taskId?[...categoryArgs,taskId]:categoryArgs;
       const statusCounts={pending:0,approved:0,rejected:0};
+      let taskOptions=[];
       if(scoped){
-        const grouped=await env.DB.prepare(`SELECT c.status,COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id WHERE ${categoryWhere} AND ${visibleWhere} GROUP BY c.status`).bind(...categoryArgs).all();
+        const options=await env.DB.prepare(`SELECT t.id,t.title,COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id WHERE ${categoryWhere} AND ${visibleWhere} GROUP BY t.id,t.title ORDER BY t.title,t.id`).bind(...categoryArgs).all();
+        taskOptions=options.results;
+        const grouped=await env.DB.prepare(`SELECT c.status,COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id WHERE ${categoryWhere} AND ${visibleWhere}${taskWhere} GROUP BY c.status`).bind(...scopeArgs).all();
         for(const row of grouped.results)if(Object.hasOwn(statusCounts,row.status))statusCounts[row.status]=Number(row.n)||0;
       }
       const safePage=scoped?Math.min(page,Math.max(1,Math.ceil(statusCounts[reviewStatus]/pageSize))):1;
@@ -2390,9 +2397,9 @@ async function handler(req, env) {
         a.device_code AS started_device_code
         FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id
         LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id
-        WHERE ${visibleWhere}${scoped?` AND ${categoryWhere} AND c.status=?`:''}
+        WHERE ${visibleWhere}${scoped?` AND ${categoryWhere}${taskWhere} AND c.status=?`:''}
         ORDER BY CASE WHEN c.status='pending' THEN 0 ELSE 1 END, ${scoped&&reviewStatus!=='pending'?'COALESCE(c.reviewed_at,c.created_at)':'c.created_at'} DESC,c.id DESC LIMIT 150${scoped?' OFFSET ?':''}`);
-      const rows=await (scoped?rowsQuery.bind(...categoryArgs,reviewStatus,(safePage-1)*pageSize):rowsQuery).all();
+      const rows=await (scoped?rowsQuery.bind(...scopeArgs,reviewStatus,(safePage-1)*pageSize):rowsQuery).all();
       // Query only the attempts visible in this Admin page; older records without
       // User-Agent events remain 'Chưa ghi nhận' instead of being guessed.
       const attemptIds=[...new Set(rows.results.map(c=>c.attempt_id).filter(Boolean))];
@@ -2407,8 +2414,8 @@ async function handler(req, env) {
       }
       return json({
         reviews: attachTaskDeviceAudit(rows.results,deviceEvents).map(c=>({...c,evidence:c.has_photo?decodeURIComponent(c.evidence):c.evidence})),
-        processed_evidence_count: scoped&&!retryOnly&&reviewStatus!=='pending'?statusCounts[reviewStatus]:0,
-        ...(scoped?{status_counts:statusCounts,page:safePage,page_size:pageSize,total:statusCounts[reviewStatus]}:{})
+        processed_evidence_count: scoped&&!taskId&&!retryOnly&&reviewStatus!=='pending'?statusCounts[reviewStatus]:0,
+        ...(scoped?{status_counts:statusCounts,task_options:taskOptions,page:safePage,page_size:pageSize,total:statusCounts[reviewStatus]}:{})
       });
     }
     // Xóa thật ảnh/nội dung bằng chứng, chỉ giữ bản ghi tối thiểu phục vụ ví,
