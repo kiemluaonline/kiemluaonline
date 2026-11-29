@@ -71,12 +71,12 @@ export function shopCard(product,esc){
   const cardClass=['beauty','fashion','home','technology','other'].includes(product.category)?product.category:'other';
   return `<article class="shop-product-card">
    <div class="shop-product-art shop-art-${cardClass}${product.image_url?' shop-has-photo':''}">
-    ${product.image_url?`<img class="shop-product-photo" src="${esc(product.image_url)}" alt="Ảnh sản phẩm ${esc(product.title)}" loading="lazy" decoding="async">`:`<span class="shop-art-glow" aria-hidden="true"></span><span class="shop-art-icon" aria-hidden="true">${category[2]}</span><span class="shop-art-label">TRẠM CÓ LÚA · TIKTOK SHOP</span>`}
+    ${product.image_url?`<img class="shop-product-photo" src="${esc(product.image_url)}" alt="Ảnh sản phẩm ${esc(product.title)}" loading="lazy" decoding="async">`:`<span class="shop-art-glow" aria-hidden="true"></span><span class="shop-art-icon" aria-hidden="true">${category[2]}</span><span class="shop-art-label">TRẠM CÓ BẮP · TIKTOK SHOP</span>`}
    </div>
    <div class="shop-product-content"><span class="shop-product-category">${esc(category[1])}</span>
    <h3>${esc(product.title)}</h3><p>${esc(product.description||'Khám phá sản phẩm phù hợp trên TikTok Shop.')}</p>
-   <div class="shop-product-bottom"><span class="shop-product-caption">🌾 Đơn hợp lệ, đã giải quyết mới nhận Lúa</span>
-    <a class="shop-cta-shop" href="${esc(product.link)}" target="_blank" rel="noopener noreferrer sponsored"><span class="shop-cta-label">🛍️ Xem & mua ngay – Tích Lúa 🌾</span><span class="shop-cta-arrow" aria-hidden="true">↗</span></a>
+   <div class="shop-product-bottom"><span class="shop-product-caption">🌽 Đơn hợp lệ, đã giải quyết mới nhận Bắp</span>
+    <a class="shop-cta-shop" href="${esc(product.link)}" target="_blank" rel="noopener noreferrer sponsored"><span class="shop-cta-label">🛍️ Xem & mua ngay – Tích Bắp 🌽</span><span class="shop-cta-arrow" aria-hidden="true">↗</span></a>
    </div></div></article>`;
 }
 
@@ -103,25 +103,25 @@ export async function shopPage(ctx){
   // và vẫn hiện riêng nếu Admin chưa thiết lập link.
   const reportSection=`<section class="shop-order-entry shop-report-section" id="shop-report-order" aria-label="Báo đơn hàng sau khi mua">
     <div class="shop-report-heading"><div><strong>📦 Đã mua hàng? Báo đơn tại đây</strong>
-      <span>Mua xong, vào TikTok Shop → Đơn hàng → Chi tiết đơn hàng, sao chép ID. Quay lại đây bấm “Đã mua? Báo đơn”, dán ID rồi nhấn “Gửi xác minh đơn hàng”. Admin sẽ đối chiếu nguồn mua trước khi xét Lúa.</span></div>
+      <span>Mua xong, vào TikTok Shop → Đơn hàng → Chi tiết đơn hàng, sao chép ID. Quay lại đây bấm “Đã mua? Báo đơn”, dán ID rồi nhấn “Gửi xác minh đơn hàng”. Admin sẽ đối chiếu nguồn mua trước khi xét Bắp.</span></div>
       <button type="button" class="btn alt sm shop-report-history" data-go="shop-orders">Lịch sử đơn hàng</button>
     </div>
     <button type="button" class="btn shop-report-open" data-action="shop-report-order">📦 Đã mua? Báo đơn</button>
    </section>`;
   return `<div class="shop-page">
    <section class="shop-hero">
-    <div class="shop-hero-copy"><div class="shop-kicker"><span class="shop-kicker-dot"></span> MUA SẮM THÔNG MINH • TÍCH LÚA</div>
-    <h2>Mua món bạn thích.<br><em>Nhận thêm Lúa.</em></h2>
+    <div class="shop-hero-copy"><div class="shop-kicker"><span class="shop-kicker-dot"></span> MUA SẮM THÔNG MINH • TÍCH BẮP</div>
+    <h2>Mua món bạn thích.<br><em>Nhận thêm Bắp.</em></h2>
     <p>Khám phá sản phẩm TikTok Shop hoặc yêu cầu món hàng riêng. Phần thưởng chỉ được xác định sau khi đơn hàng được xác minh và giải quyết.</p>
-    <div class="shop-hero-actions"><a href="#shop-catalog" class="shop-primary-link">Khám phá sản phẩm <span>↗</span></a><a href="#shop-request" class="shop-text-link">Tìm món theo yêu cầu ↓</a><button type="button" class="shop-text-button" data-go="shop-orders">📦 Xem đơn hàng & Lúa</button></div>
+    <div class="shop-hero-actions"><a href="#shop-catalog" class="shop-primary-link">Khám phá sản phẩm <span>↗</span></a><a href="#shop-request" class="shop-text-link">Tìm món theo yêu cầu ↓</a><button type="button" class="shop-text-button" data-go="shop-orders">📦 Xem đơn hàng & Bắp</button></div>
     </div>
-    <div class="shop-hero-visual" aria-hidden="true"><div class="shop-deco-orbit shop-orbit-one"></div><div class="shop-deco-orbit shop-orbit-two"></div><div class="shop-main-bag">🛍️</div><div class="shop-floating shop-floating-one">🌾 Tích Lúa</div><div class="shop-floating shop-floating-two">✨ Món bạn thích</div></div>
+    <div class="shop-hero-visual" aria-hidden="true"><div class="shop-deco-orbit shop-orbit-one"></div><div class="shop-deco-orbit shop-orbit-two"></div><div class="shop-main-bag">🛍️</div><div class="shop-floating shop-floating-one">🌽 Tích Bắp</div><div class="shop-floating shop-floating-two">✨ Món bạn thích</div></div>
    </section>
    <section class="shop-buy-guide" aria-labelledby="shop-buy-guide-title">
     <div class="shop-buy-guide-head">
       <span class="shop-buy-guide-label">HƯỚNG DẪN CHO KHÁCH HÀNG</span>
-      <h2 id="shop-buy-guide-title">Có 2 cách mua hàng để được xét Lúa</h2>
-      <p>Chọn một trong hai cách bên dưới và mua qua đúng đường dẫn do Trạm Có Lúa cung cấp.</p>
+      <h2 id="shop-buy-guide-title">Có 2 cách mua hàng để được xét Bắp</h2>
+      <p>Chọn một trong hai cách bên dưới và mua qua đúng đường dẫn do Trạm Có Bắp cung cấp.</p>
     </div>
     <div class="shop-buy-guide-grid">
       <article class="shop-buy-way">
@@ -134,32 +134,32 @@ export async function shopPage(ctx){
       </article>
       <article class="shop-buy-way">
         <span class="shop-buy-way-number" aria-hidden="true">02</span>
-        <div class="shop-buy-way-symbol" aria-hidden="true">🌾</div>
+        <div class="shop-buy-way-symbol" aria-hidden="true">🌽</div>
         <h3>Cách 2: Mua từ gian hàng trên website</h3>
-        <p>Vào “Gian hàng của Trạm” bên dưới, chọn món muốn mua rồi bấm “Xem &amp; mua ngay – Tích Lúa” để mở đúng link TikTok Shop và đặt hàng.</p>
+        <p>Vào “Gian hàng của Trạm” bên dưới, chọn món muốn mua rồi bấm “Xem &amp; mua ngay – Tích Bắp” để mở đúng link TikTok Shop và đặt hàng.</p>
         ${guideImage('catalog','Cách 2: Mua sản phẩm đã có trên gian hàng website')}
         <a href="#shop-catalog" class="shop-buy-way-link">Xem sản phẩm trên website ↓</a>
       </article>
     </div>
     <div class="shop-buy-guide-finish">
       <span class="shop-buy-guide-finish-icon" aria-hidden="true">📦</span>
-      <div><strong>Đặt hàng xong? Làm đủ 4 bước để báo đơn nhận Lúa!</strong>
+      <div><strong>Đặt hàng xong? Làm đủ 4 bước để báo đơn nhận Bắp!</strong>
         <ol class="shop-buy-after-steps">
           <li><b>Mở TikTok Shop</b> → vào <b>Đơn hàng</b> → chọn <b>đơn vừa đặt</b> và mở <b>Chi tiết đơn hàng</b>.</li>
           <li>Tìm <b>Số đơn hàng / ID đơn hàng</b>, bấm <b>Sao chép</b>. Đây là mã đơn hàng, không phải mã sản phẩm.</li>
-          <li><b>Quay lại Trạm Có Lúa</b> → vào <b>Mua sắm nhận Lúa</b> → bấm <b>“📦 Đã mua? Báo đơn”</b>.</li>
+          <li><b>Quay lại Trạm Có Bắp</b> → vào <b>Mua sắm nhận Bắp</b> → bấm <b>“📦 Đã mua? Báo đơn”</b>.</li>
           <li><b>Dán ID đơn hàng</b> vào ô <b>“Mã đơn hàng TikTok”</b>, rồi bấm <b>“Gửi xác minh đơn hàng”</b>.</li>
         </ol>
-        <p class="shop-buy-after-note">Sau khi gửi, xem trạng thái tại “Lịch sử đơn hàng”. Admin sẽ kiểm tra nguồn mua và chỉ xét Lúa cho đơn hợp lệ, đã giải quyết. Đặt hàng xong mà chưa gửi ID thì website chưa ghi nhận báo đơn.</p>
+        <p class="shop-buy-after-note">Sau khi gửi, xem trạng thái tại “Lịch sử đơn hàng”. Admin sẽ kiểm tra nguồn mua và chỉ xét Bắp cho đơn hợp lệ, đã giải quyết. Đặt hàng xong mà chưa gửi ID thì website chưa ghi nhận báo đơn.</p>
       </div>
       <a href="#shop-report-order" class="shop-buy-guide-report">Đến chỗ báo đơn ↓</a>
     </div>
    </section>
    ${showcaseURL?`<section class="shop-showcase-entry" id="shop-showcase" aria-label="Trang trưng bày TikTok Shop của Admin">
-    <div class="shop-showcase-icon" aria-hidden="true">🌾</div>
+    <div class="shop-showcase-icon" aria-hidden="true">🌽</div>
     <div class="shop-showcase-copy"><span class="shop-showcase-kicker">GIAN HÀNG CHÍNH THỨC CỦA ADMIN</span>
       <h3>Khám phá trang trưng bày TikTok Shop</h3>
-      <p>Nhấn để xem các sản phẩm Admin đã trưng bày. Chọn mua qua đúng liên kết, sau đó gửi mã đơn để được kiểm tra điều kiện nhận Lúa.</p>
+      <p>Nhấn để xem các sản phẩm Admin đã trưng bày. Chọn mua qua đúng liên kết, sau đó gửi mã đơn để được kiểm tra điều kiện nhận Bắp.</p>
     </div>
     <a class="shop-showcase-link" href="${esc(showcaseURL)}" target="_blank" rel="noopener noreferrer sponsored">🛍️ Vào trang trưng bày <span aria-hidden="true">↗</span></a>
     ${reportSection}
@@ -167,9 +167,9 @@ export async function shopPage(ctx){
    <div class="shop-trust-strip"><span>✓ Tự chọn sản phẩm</span><span>✓ Không cần tải ảnh lên web</span><span>✓ Thưởng sau xác minh</span></div>
    <aside class="shop-origin-policy" aria-label="Quy định mua đúng trang trưng bày" role="note">
      <span class="shop-origin-policy-icon" aria-hidden="true">⚠️</span>
-     <div><strong>Quy định quan trọng để nhận Lúa</strong>
-       <p>Chỉ đơn hàng mua qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm do Trạm Có Lúa giới thiệu mới được xét thưởng Lúa.</p>
-       <p>Nếu tự tìm mua ở bên ngoài, dù là cùng sản phẩm và có gửi ID đơn hàng, bạn vẫn không được tính Lúa. Admin sẽ kiểm tra nguồn đơn trước khi duyệt.</p>
+     <div><strong>Quy định quan trọng để nhận Bắp</strong>
+       <p>Chỉ đơn hàng mua qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm do Trạm Có Bắp giới thiệu mới được xét thưởng Bắp.</p>
+       <p>Nếu tự tìm mua ở bên ngoài, dù là cùng sản phẩm và có gửi ID đơn hàng, bạn vẫn không được tính Bắp. Admin sẽ kiểm tra nguồn đơn trước khi duyệt.</p>
      </div>
    </aside>
    ${fresh.length?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Sản phẩm bạn yêu cầu đã có!</strong><p>Đã tìm thấy ${fresh.length} yêu cầu mới. Xem đường link mua trong mục Theo dõi yêu cầu bên dưới.</p></div><a href="#shop-my-requests">Xem ngay ↓</a></div>`:''}
@@ -200,7 +200,7 @@ export async function shopPage(ctx){
     <p>${esc(r.note)}</p><small>Gửi qua ${r.channel==='zalo'?'Zalo':'Telegram'}</small>
     ${r.status==='ready'&&r.product_link?`<div class="shop-request-ready"><strong>${esc(r.product_title||'Sản phẩm đã tìm thấy')}</strong><a href="${esc(r.product_link)}" target="_blank" rel="noopener noreferrer sponsored">Xem & mua ngay ↗</a><a class="shop-report-text-link" href="#shop-report-order">Đã mua? Báo đơn →</a></div>`:''}</div></article>`).join('')}</div>`:`<div class="shop-empty shop-empty-compact"><span>📦</span><strong>Bạn chưa gửi yêu cầu nào</strong><p>Gửi ảnh hoặc link qua Zalo, Telegram để bắt đầu nhé.</p></div>`}
    </section>
-   <section class="shop-guide"><h3>Hành trình nhận Lúa</h3><div><span><b>01</b>Chọn và mua hàng</span><span><b>02</b>Chờ xác minh đơn</span><span><b>03</b>Tạm duyệt – Chờ giải quyết</span><span><b>04</b>Đủ điều kiện mới cộng Lúa</span></div><p>Chỉ mua qua trang trưng bày hoặc liên kết sản phẩm do Admin giới thiệu mới đủ điều kiện xét Lúa. Mua ngoài rồi gửi ID không được tính. Đơn mua cần được Admin xác minh; nhấp liên kết hoặc đặt hàng chưa tự động phát sinh thưởng.</p></section>
+   <section class="shop-guide"><h3>Hành trình nhận Bắp</h3><div><span><b>01</b>Chọn và mua hàng</span><span><b>02</b>Chờ xác minh đơn</span><span><b>03</b>Tạm duyệt – Chờ giải quyết</span><span><b>04</b>Đủ điều kiện mới cộng Bắp</span></div><p>Chỉ mua qua trang trưng bày hoặc liên kết sản phẩm do Admin giới thiệu mới đủ điều kiện xét Bắp. Mua ngoài rồi gửi ID không được tính. Đơn mua cần được Admin xác minh; nhấp liên kết hoặc đặt hàng chưa tự động phát sinh thưởng.</p></section>
    </div>`;
 }
 
@@ -211,7 +211,7 @@ export async function adminShopPage(ctx){
   const categories=shopCategories().filter(x=>x[0]!=='all');
   const pending=d.requests.filter(r=>r.status==='pending');
   const opts=d.products.filter(p=>p.is_active).map(p=>`<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
-  return `${heading('Quản lý mua sắm','Đăng sản phẩm TikTok Shop, nhận yêu cầu và gửi thông báo ngay trên Trạm Có Lúa.')}
+  return `${heading('Quản lý mua sắm','Đăng sản phẩm TikTok Shop, nhận yêu cầu và gửi thông báo ngay trên Trạm Có Bắp.')}
    <div class="shop-admin-head"><span>🛍️ TikTok Shop</span><strong>${d.products.filter(p=>p.is_active).length} sản phẩm đang hiển thị</strong><strong>${pending.length} yêu cầu đang chờ</strong></div>
    <div class="shop-admin-layout">
     <form class="card" data-form="shop-product" id="shop-product-form"><h3>${edit.id?'✏️ Chỉnh sửa sản phẩm':'✨ Thêm sản phẩm mới'}</h3><p class="note">Chỉ dán link sản phẩm hợp lệ. Không nhập thông tin nội bộ vào mô tả cho khách.</p>
@@ -241,7 +241,7 @@ export async function adminShopPage(ctx){
    </div>
    <form class="card shop-showcase-admin" data-form="shop-showcase">
      <h3>🛍️ Trang trưng bày TikTok Shop của Admin</h3>
-     <p class="note">Dán link trang trưng bày mà bạn đã sao chép từ TikTok Shop. Khách sẽ thấy nút vào gian hàng ngay đầu mục “Mua sắm nhận Lúa”.</p>
+     <p class="note">Dán link trang trưng bày mà bạn đã sao chép từ TikTok Shop. Khách sẽ thấy nút vào gian hàng ngay đầu mục “Mua sắm nhận Bắp”.</p>
      ${field('shop-showcase-url','Link trang trưng bày TikTok Shop',d.showcase_url||'','type="url" maxlength="900" placeholder="https://www.tiktok.com/... hoặc https://vt.tiktok.com/..."')}
      <div class="shop-showcase-admin-actions">
        <button class="btn" type="submit">💾 Lưu link trang trưng bày</button>
@@ -269,7 +269,7 @@ export async function adminShopPage(ctx){
         ${d.guide_images?.[type]?`<button class="btn alt" type="button" data-action="shop-guide-image-remove" data-guide-type="${type}">Xóa ảnh</button>`:''}
        </div>
      </form>`).join('')}</div>
-     <p class="note">Ảnh được tự nén dưới 160 KB trước khi lưu vào D1, không làm ảnh hưởng sản phẩm, Lúa hoặc đơn hàng.</p>
+     <p class="note">Ảnh được tự nén dưới 160 KB trước khi lưu vào D1, không làm ảnh hưởng sản phẩm, Bắp hoặc đơn hàng.</p>
    </section>
    <section class="shop-admin-section"><div class="shop-section-top"><div><h2>Danh sách sản phẩm</h2><p>Bật/tắt hoặc sửa sản phẩm mà không ảnh hưởng nhiệm vụ cũ.</p></div></div>
    ${d.products.length?`<div class="shop-admin-list">${d.products.map(p=>`<div class="shop-admin-product"><div class="shop-admin-product-icon">${p.image_url?`<img src="${esc(p.image_url)}" alt="" loading="lazy">`:(categories.find(x=>x[0]===p.category)||categories.at(-1))[2]}</div><div><strong>${esc(p.title)}</strong><p>${p.is_active?'Đang hiển thị':'Đang ẩn'} · ${esc((categories.find(c=>c[0]===p.category)||[])[1]||p.category)}</p></div><button type="button" class="btn alt sm" data-action="shop-edit-product" data-id="${esc(p.id)}">Sửa</button></div>`).join('')}</div>`:'<p class="shop-admin-empty">Chưa có sản phẩm. Thêm sản phẩm đầu tiên ở biểu mẫu phía trên.</p>'}
@@ -300,7 +300,7 @@ ${!opts?'<p class="shop-quick-hint">Bạn chưa thêm sản phẩm nào. Có th�
  <p class="note">Website tự cập nhật trạng thái cho đúng khách. Không cần nhắn Zalo/Telegram; khách sẽ thấy khi đăng nhập hoặc tải lại trang.</p>
 </form></div>`:`<p class="note">${r.status==='ready'?`Đã liên kết: ${esc(r.product_title||'Sản phẩm')}`:'Đã đánh dấu không tìm thấy'}</p>`}
     </article>`).join('')}</div>`:'<p class="shop-admin-empty">Chưa có yêu cầu sản phẩm nào.</p>'}
-   </section><p class="note section">Lưu ý: Yêu cầu tìm sản phẩm và duyệt đơn hàng được quản lý riêng. Phần thưởng Lúa chỉ được ghi nhận sau khi đơn hợp lệ và đã giải quyết.</p>`;
+   </section><p class="note section">Lưu ý: Yêu cầu tìm sản phẩm và duyệt đơn hàng được quản lý riêng. Phần thưởng Bắp chỉ được ghi nhận sau khi đơn hợp lệ và đã giải quyết.</p>`;
 }
 
 export async function handleShopAction(action,el,ctx){
