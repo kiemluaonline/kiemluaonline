@@ -33,3 +33,10 @@
 - Tách Admin theo nhóm nghiệp vụ, phân trang và tìm kiếm server-side cho danh sách lớn, theo dõi trạng thái các nguồn, hàng đợi và số liệu đối soát.
 - Báo cáo doanh thu đối tác chỉ từ dữ liệu được xác nhận, đối chiếu chi thưởng, phí, thanh toán và lợi nhuận.
 - Sao lưu định kỳ và diễn tập khôi phục trên môi trường riêng; phân quyền quản trị chi tiết nếu có nhiều nhân viên.
+
+## Anti-Fraud 4.0 — xác minh bổ sung tùy chọn
+- Mặc định không gọi Turnstile. Giữ nguyên các giới hạn tài khoản/phiên, xác minh nguồn và chờ duyệt rủi ro.
+- Tạo widget Turnstile trên Cloudflare với hostname của website. Thêm biến AF4_TURNSTILE_SITE_KEY (site key công khai) và Secret AF4_TURNSTILE_SECRET_KEY (không đưa vào Git). Chỉ sau khi thử ở staging, đặt AF4_TURNSTILE_ENABLED=1.
+- Chỉ yêu cầu xác minh bổ sung khi có nhiều dấu hiệu rủi ro và chuẩn bị cấp Link mới. Không chặn mở lại phiên CAPTCHA đã quay về; không tính lượt vì chưa xác minh xong. Xác minh Turnstile không phải chứng cứ doanh thu và không tự cộng Lúa.
+- Kiểm tra hostname, action, ngữ cảnh tài khoản/nhiệm vụ/trình duyệt, token dùng một lần và timeout ở máy chủ. Nếu lỗi hoặc thiếu khóa khi đã bật, không cấp Link mới cho phiên cần xác minh. Đặt AF4_TURNSTILE_ENABLED=0 để tắt riêng lớp này nếu cần.
+- Kiểm thử với widget staging và tài khoản test trên Safari/Android; kiểm tra cả hủy, thất bại, hết hạn và nguồn API không bị gọi trước xác minh.

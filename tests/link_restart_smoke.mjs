@@ -228,3 +228,27 @@ try{
  const submitted=await call(p+'/return','POST',{attempt_id:start.data.attempt_id,answer:same.data.a+same.data.b},m.cookie,ip,device);assert.equal(submitted.status,200,JSON.stringify(submitted));assert.equal(submitted.data.status,'pending');
  console.log('PASS: AF4 account request throttle blocks answer spam, preserves pending session and allows recovery.');
  }
+
+ // Optional Turnstile must verify server-side context and never issue a Link before success.
+ {
+ const cfg={title:'AF4 challenge fixture',category:'link',url:'',reward:10,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'manual'};
+ const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201,JSON.stringify(made));
+ const ip='203.0.113.246',device='face4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'Challenge fixture',email:'af4-challenge@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);assert.equal(m.status,201);
+ const uid=sqlite.prepare("SELECT id FROM users WHERE email='af4-challenge@example.com'").get().id;
+ const insert=sqlite.prepare('INSERT INTO task_attempts(id,user_id,task_id,captcha_a,captcha_b,available_at,expires_at,ip,device_code) VALUES(?,?,?,?,?,?,?,?,?)');
+ for(let n=0;n<3;n++)insert.run('af4-challenge-attempt-'+n,uid,made.data.id,1,1,0,0,ip,'AABBCCDD0000000'+n);
+ for(let n=0;n<5;n++)sqlite.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code) VALUES(?,?,'captcha_wrong','fixture',?,?)").run('af4-challenge-event-'+n,uid,ip,'AABBCCDD00000000');
+ const p='/api/tasks/'+made.data.id+'/start';
+ env.AF4_TURNSTILE_ENABLED='1';env.AF4_TURNSTILE_SITE_KEY='fixture-public-key';env.AF4_TURNSTILE_SECRET_KEY='fixture-private-key';
+ let creates=0,validates=0,ctx='',verdict='bad';
+ try{
+  globalThis.fetch=async(raw,opts)=>{const url=new URL(raw);if(url.hostname==='challenges.cloudflare.com'){validates++;const body=JSON.parse(opts.body);assert.equal(body.secret,'fixture-private-key');return new Response(JSON.stringify({success:true,hostname:'localhost',action:'link_start',cdata:verdict==='bad'?'wrong':ctx}));}creates++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/challengeFixture'}),{headers:{'Content-Type':'application/json'}});};
+  const first=await call(p,'POST',{},m.cookie,ip,device);assert.equal(first.status,403,JSON.stringify(first));assert.equal(first.data.challenge_required,true);assert.equal(first.data.challenge_site_key,'fixture-public-key');assert.doesNotMatch(JSON.stringify(first.data),/fixture-private-key/);ctx=first.data.challenge_context;
+  assert.equal(creates,0);assert.equal(validates,0);
+  assert.equal((await call(p,'POST',{turnstile_token:'bad-token'},m.cookie,ip,device)).status,403);assert.equal(creates,0);
+  verdict='good';const ok=await call(p,'POST',{turnstile_token:'valid-token'},m.cookie,ip,device);assert.equal(ok.status,200,JSON.stringify(ok));assert.equal(creates,1);assert.equal(validates,2);
+  const replay=await call(p,'POST',{restart_unreturned:true,turnstile_token:'valid-token'},m.cookie,ip,device);assert.equal(replay.status,403);assert.equal(creates,1);assert.equal(validates,2);
+ }finally{globalThis.fetch=savedFetch;delete env.AF4_TURNSTILE_ENABLED;delete env.AF4_TURNSTILE_SITE_KEY;delete env.AF4_TURNSTILE_SECRET_KEY;}
+ console.log('PASS: optional AF4 Turnstile checks context server-side, prevents token replay and never calls provider before verification.');
+ }
