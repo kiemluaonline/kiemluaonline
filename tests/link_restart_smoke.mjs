@@ -1,0 +1,104 @@
+// Test không dùng internet: mô phỏng D1 bằng SQLite gốc của Node 22.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker.js';
+
+const sqlite = new DatabaseSync(':memory:');
+sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url),'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0006_payout_accounts.sql', import.meta.url),'utf8'));
+class Statement {
+  constructor(q){ this.q=q;this.values=[]; }
+  bind(...args){ this.values=args;return this; }
+  async first(){ return sqlite.prepare(this.q).get(...this.values) || null; }
+  async all(){ return {results:sqlite.prepare(this.q).all(...this.values)}; }
+  async run(){ const result=sqlite.prepare(this.q).run(...this.values);return {meta:{changes:result.changes}}; }
+}
+const env={
+  SETUP_KEY:'test_setup_key_123456789123456789', DEVICE_SALT:'test_salt_12345678912345678901234',
+  DB:{ prepare:q=>new Statement(q), async batch(statements){
+    sqlite.exec('BEGIN');
+    try {const result=[]; for(const s of statements)result.push(await s.run());sqlite.exec('COMMIT');return result;}
+    catch(e){sqlite.exec('ROLLBACK');throw e;}
+  }}
+};
+const origin='http://localhost:8787';
+let payoutFixtureSerial=0;
+function adjustPayoutTestWallet(userId,delta){
+ if(!Number.isSafeInteger(delta)||delta===0)throw new Error('Invalid test credit/debit');
+ const key='tiered-payout-fixture-'+(++payoutFixtureSerial);
+ sqlite.prepare('INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)')
+   .run(key,userId,delta,'Test-only payout funding','test_fixture',key);
+}
+async function call(path,method='GET',body, cookie='',ip='192.0.2.15',device='11111111-2222-4333-8444-555555555555'){
+ const headers={'CF-Connecting-IP':ip,'User-Agent':'Test-Browser/1.0','X-TL-Device':device};
+ if(body!==undefined){headers['Content-Type']='application/json';headers['Origin']=origin;headers['X-Tram-Lua']='1';}
+ if(cookie)headers['Cookie']=cookie;
+ const r=await worker.fetch(new Request(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);
+ let data;try{data=await r.json();}catch{data={};}
+ return {status:r.status, data, cookie:r.headers.get('Set-Cookie')?.split(';')[0]||''};
+}
+
+const adm=await call('/api/setup','POST',{setup_key:env.SETUP_KEY,email:'admin@example.com',name:'Chủ trang',password:'A-secure-password-2026'});
+assert.equal(adm.status,201,JSON.stringify(adm));
+const source={id:'mock_source',name:'Nguồn mô phỏng',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?token={token}&url={destination}',short_path:'shortenedUrl',view_url:'https://example.com/view/{alias}',view_path:'views'};
+env.LINK_PROVIDER_TOKEN_MOCK_SOURCE='mock-only-secret';
+assert.equal((await call('/api/admin/link-sources','POST',source,adm.cookie)).status,200);
+assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},adm.cookie)).status,200);
+const task=await call('/api/admin/tasks','POST',{title:'Link riêng thử nghiệm',category:'link',url:'',reward:11,review_mode:'manual',repeat_policy:'daily',link_24h_limit:1,is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'api_view'},adm.cookie);
+assert.equal(task.status,201,JSON.stringify(task));
+const taskId=task.data.id,ip='203.0.113.211',device='c1234567-1234-4123-8123-123456789abc';
+const member=await call('/api/auth/register','POST',{name:'Thành viên thử nghiệm',email:'link-restart@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);
+assert.equal(member.status,201,JSON.stringify(member));
+const startPath='/api/tasks/'+taskId+'/start',returnPath='/api/tasks/'+taskId+'/return';
+const post=(path,body)=>call(path,'POST',body,member.cookie,ip,device);
+const listing=async()=>(await call('/api/tasks','GET',undefined,member.cookie,ip,device)).data.tasks.find(t=>t.id===taskId);
+let calls=0;const savedFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async()=>{calls++;throw Error('mock timeout');};
+ assert.equal((await post(startPath,{restart_unreturned:true})).status,502);
+ assert.equal((await listing()).link_24h_count,0);
+ assert.equal(calls,1);
+ globalThis.fetch=async(raw)=>{const u=new URL(raw);assert.equal(u.hostname,'example.com');calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/alias'+calls}),{headers:{'Content-Type':'application/json'}});};
+ const first=await post(startPath,{restart_unreturned:true});assert.equal(first.status,200,JSON.stringify(first));
+ const next=await post(startPath,{restart_unreturned:true});assert.equal(next.status,200,JSON.stringify(next));
+ assert.notEqual(next.data.attempt_id,first.data.attempt_id);assert.notEqual(next.data.task_url,first.data.task_url);
+ assert.equal(calls,3);assert.equal((await listing()).link_24h_count,0);
+ assert.equal((await post(returnPath,{link_session:first.data.attempt_id})).status,409);
+ const landed=await post(returnPath,{link_session:next.data.attempt_id});assert.equal(landed.status,200,JSON.stringify(landed));
+ assert.equal((await listing()).link_24h_count,1);
+ assert.equal((await post(returnPath,{link_session:next.data.attempt_id})).status,200);
+ assert.equal((await listing()).link_24h_count,1);
+ const resume=await post(startPath,{restart_unreturned:true});assert.equal(resume.status,200);assert.equal(resume.data.resume_confirmation,true);assert.equal(calls,3);
+ const abandoned=await post(returnPath,{link_session:next.data.attempt_id,abandon:true});assert.equal(abandoned.status,200,JSON.stringify(abandoned));
+ assert.equal((await listing()).link_24h_count,1);assert.equal((await listing()).link_blocked,'link_task_limit');
+ assert.equal((await post(startPath,{restart_unreturned:true})).status,429);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id=?').get(taskId).n,0);
+ assert.equal(calls,3);
+ console.log('PASS: API error releases quota, explicit same-network restart generates fresh alias, retired link cannot return, reload preserves count, abandon consumes one daily slot, no reward.');
+}finally{globalThis.fetch=savedFetch;}
+
+ // Azlink without a View API: unique link, CAPTCHA, pending manual review, no auto reward.
+ {
+ env.LINK_PROVIDER_TOKEN_AZLINK='fixture-azlink-secret';
+ const cfg={title:'Azlink manual fixture',category:'link',url:'',reward:250,review_mode:'manual',repeat_policy:'daily',link_24h_limit:2,is_active:true,link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual'};
+ for(const verification of ['api_view','api_auto']) assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_verification:verification},adm.cookie)).status,400);
+ const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201,JSON.stringify(made));
+ const ip2='203.0.113.218',device2='aabb4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'Azlink fixture',email:'azlink-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip2,device2);
+ assert.equal(m.status,201,JSON.stringify(m));
+ const b0=(await call('/api/me','GET',undefined,m.cookie,ip2,device2)).data.balance;
+ let creates=0;
+ try{
+  globalThis.fetch=async raw=>{const u=new URL(raw);assert.equal(u.hostname,'azlink.io');assert.equal(u.pathname,'/st');creates++;return new Response('https://azlink.io/fixture'+creates,{headers:{'Content-Type':'text/plain'}});};
+  const path='/api/tasks/'+made.data.id;
+  const start=await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip2,device2);
+  assert.equal(start.status,200,JSON.stringify(start));assert.equal(start.data.task_url,'https://azlink.io/fixture1');
+  const gate=await call(path+'/return','POST',{link_session:start.data.attempt_id},m.cookie,ip2,device2);assert.equal(gate.status,200,JSON.stringify(gate));
+  const submitted=await call(path+'/return','POST',{link_session:start.data.attempt_id,answer:gate.data.a+gate.data.b},m.cookie,ip2,device2);
+  assert.equal(submitted.status,200,JSON.stringify(submitted));assert.equal(submitted.data.status,'pending');
+  assert.equal(creates,1,'No view API fetch in manual mode');
+  assert.equal((await call('/api/me','GET',undefined,m.cookie,ip2,device2)).data.balance,b0);
+  console.log('PASS: Azlink creation-only source publishes, issues unique link, submits pending manual reconciliation, never auto-credits.');
+ }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
+ }

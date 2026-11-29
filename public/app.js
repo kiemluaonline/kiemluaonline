@@ -1512,7 +1512,7 @@ function sourceSettingsForm(source={}){
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
  </div></details>
  <details class="source-part"><summary>${label} · API tạo Link</summary><div class="source-part-body">
- ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Chờ xác nhận API kiểm tra lượt và sự chấp thuận của đối tác.</p>':''}
+ ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Không có API kiểm tra lượt thì chọn Admin đối soát.</p>':''}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
  ${s('create_format','Dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
@@ -1521,7 +1521,7 @@ function sourceSettingsForm(source={}){
  ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}
  <p class="note">Secret Cloudflare: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Không dán key thật vào ô API.</p>
  </div></details>
- <details class="source-part"><summary>${label} · API kiểm tra lượt</summary><div class="source-part-body">
+ <details class="source-part"><summary>${label} · API kiểm tra lượt (tùy chọn)</summary><div class="source-part-body">
  ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
  ${f('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
  ${s('view_auth','Xác thực API',authChoices,source.view_auth||'query')}
@@ -1529,15 +1529,15 @@ function sourceSettingsForm(source={}){
  <details class="source-help"><summary>Hướng dẫn Secret và trường dữ liệu</summary><p class="note">Header/Bearer dùng Secret riêng <code>${esc(viewSecret)}</code>. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Với {token} trong URL, dùng Secret tạo link. data.chart.*.views cộng các dòng của kỳ thống kê API trả về; không mặc định là lượt được tính tiền.</p></details>
  </div></details>
  <button class="btn sm source-save" type="submit">Lưu cấu hình ${label}</button></form>
- ${source.id?`<details class="source-part"><summary>${label} · Giới hạn lượt cấp</summary><div class="source-part-body">
+ ${source.id?`<details class="source-part"><summary>${label} · Giới hạn nguồn (tùy chọn)</summary><div class="source-part-body">
  <form data-form="link-source-quota" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
- <p class="note">0 = không giới hạn riêng. Đặt lại 00:00 giờ Việt Nam.</p>
+ <p class="note">0 = dùng giới hạn từng nhiệm vụ và quy tắc chung. Đặt lại 00:00 giờ Việt Nam.</p>
  <div class="source-quota-grid">
  ${f('account','Tài khoản / ngày',source.quota?.account??0,'type="number" min="0" max="1000" step="1" required')}
  ${f('ip','IP / nhóm IPv6 / ngày',source.quota?.ip??0,'type="number" min="0" max="1000" step="1" required')}
  ${f('browser','Mã trình duyệt / ngày',source.quota?.browser??0,'type="number" min="0" max="1000" step="1" required')}
  </div>
- <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Tính chung các nhiệm vụ của ${label}, kể cả cấp link lỗi hoặc chưa hoàn thành. IP dùng chung có thể hết lượt chung. Phiên cũ theo quy tắc cũ; phiên chưa lưu mã nguồn đối chiếu theo cấu hình nhiệm vụ hiện tại. Quy tắc chung vẫn áp dụng.</p></details>
+ <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Không cần nhập giống giới hạn nhiệm vụ. Đây là hạn mức bổ sung tính chung các nhiệm vụ của ${label}. Phiên đang cấp hoặc đã cấp còn hiệu lực giữ chỗ; phiên lỗi hoặc bị thay thế trước khi quay về không giữ chỗ. Phiên đã quay về vẫn tính lượt. IP dùng chung có thể hết lượt chung. Quy tắc chung vẫn áp dụng.</p></details>
  <button class="btn sm source-save" type="submit">Lưu giới hạn ${label}</button></form></div></details>
  <details class="source-part"><summary>${label} · Kiểm tra kết nối</summary><div class="source-part-body">
  <form data-form="link-source-test" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
@@ -1809,7 +1809,7 @@ async function adminSecurity(){
   (p.name+' '+p.email).toLowerCase().includes(state.fraudSearch.trim().toLowerCase())
  );
  const groups=(title,summary,content)=>`<details class="card section fraud-group"><summary><span><strong>${title}</strong><small>${summary}</small></span><span aria-hidden="true" class="fraud-chevron">⌄</span></summary><div class="fraud-group-body">${content}</div></details>`;
- const eventLabels={captcha_wrong:'Sai phép tính',login_failed:'Đăng nhập thất bại',device_seen:'Ghi nhận trình duyệt',browser_ipv4_report:'Báo cáo IPv4',task_quota_denied:'Chặn giới hạn nhiệm vụ App',link_ip_quota_denied:'Chặn Link theo IP',link_browser_quota_denied:'Chặn Link theo trình duyệt',link_browser_missing:'Chưa nhận diện trình duyệt',link_return_too_fast:'Quay về Link quá nhanh',link_return_network_changed:'Thay đổi mạng khi quay về Link',link_confirmation_network_changed:'Đổi mạng khi xác minh Link (đã giữ lượt cũ)',link_restart_network_changed:'Bắt đầu lại Link trên mạng mới (chưa xác minh)',link_source_create_failed:'Lỗi cấp link từ nguồn',link_preflight_observation:'Dấu hiệu tham khảo trước cấp Link',link_source_quota_denied:'Chặn theo hạn mức riêng nguồn Link',link_proxy_blocked:'Chặn VPN / Proxy / Tor trước cấp Link',link_proxy_unavailable:'Tạm dừng cấp Link do chưa kiểm tra được IP',signup_completed:'Đăng ký thành công',signup_device_limit:'Chặn đăng ký theo trình duyệt',signup_rate_limited:'Giới hạn tốc độ đăng ký',too_many_task_starts:'Bắt đầu nhiệm vụ quá nhiều',fraud_payout_override:'Admin xác minh rủi ro thanh toán',link_fast_return_approved:'Admin đối chiếu lượt quay về nhanh',task_device_start:'Bắt đầu nhiệm vụ',task_device_submit:'Gửi nhiệm vụ',admin_settings:'Admin lưu cài đặt',admin_user_status:'Admin đổi trạng thái tài khoản',admin_withdrawal_action:'Admin xử lý rút tiền'};
+ const eventLabels={captcha_wrong:'Sai phép tính',login_failed:'Đăng nhập thất bại',device_seen:'Ghi nhận trình duyệt',browser_ipv4_report:'Báo cáo IPv4',task_quota_denied:'Chặn giới hạn nhiệm vụ App',link_ip_quota_denied:'Chặn Link theo IP',link_browser_quota_denied:'Chặn Link theo trình duyệt',link_browser_missing:'Chưa nhận diện trình duyệt',link_return_too_fast:'Quay về Link quá nhanh',link_return_network_changed:'Thay đổi mạng khi quay về Link',link_confirmation_network_changed:'Đổi mạng khi xác minh Link (đã giữ lượt cũ)',link_restart_network_changed:'Bắt đầu lại Link trên mạng mới (chưa xác minh)',link_restart_unreturned:'Bắt đầu lại Link (chưa xác minh)',link_source_create_failed:'Lỗi cấp link từ nguồn',link_preflight_observation:'Dấu hiệu tham khảo trước cấp Link',link_source_quota_denied:'Chặn theo hạn mức riêng nguồn Link',link_proxy_blocked:'Chặn VPN / Proxy / Tor trước cấp Link',link_proxy_unavailable:'Tạm dừng cấp Link do chưa kiểm tra được IP',signup_completed:'Đăng ký thành công',signup_device_limit:'Chặn đăng ký theo trình duyệt',signup_rate_limited:'Giới hạn tốc độ đăng ký',too_many_task_starts:'Bắt đầu nhiệm vụ quá nhiều',fraud_payout_override:'Admin xác minh rủi ro thanh toán',link_fast_return_approved:'Admin đối chiếu lượt quay về nhanh',task_device_start:'Bắt đầu nhiệm vụ',task_device_submit:'Gửi nhiệm vụ',admin_settings:'Admin lưu cài đặt',admin_user_status:'Admin đổi trạng thái tài khoản',admin_withdrawal_action:'Admin xử lý rút tiền'};
  return `${heading('Chống gian lận','Theo dõi rủi ro, kiểm tra bằng chứng và bảo vệ thành viên.')}
  <section class="card section" id="fraud-priority-review"><h3>⚠️ Ưu tiên đối soát trước khi khóa</h3>
  <p class="note">Chỉ báo nhóm có cùng mã trình duyệt và cùng tài khoản nhận tiền trong dữ liệu đối chiếu. Chung IP hoặc bị chặn Link đơn lẻ không tạo thông báo ưu tiên. Đây chưa phải kết luận gian lận.</p>
@@ -2010,7 +2010,7 @@ function renderTaskStartProgress(taskId){
  root.querySelector('.task-start-modal')?.focus({preventScroll:true});
 }
 
-async function startTask(taskId){
+async function startTask(taskId,restartUnreturned=false){
  // Ignore duplicate taps while the same start request is being processed.
  if(state.taskStartInFlight)return;
  state.taskStartInFlight=true;
@@ -2025,7 +2025,7 @@ async function startTask(taskId){
     linkSignals=[signals.automation,signals.emulator,signals.virtualGraphics].map(v=>v===true?'1':v===false?'0':'?').join('');
    }catch{}
   }
-  const data=await api(`/api/tasks/${encodeURIComponent(taskId)}/start`,'POST',{},linkSignals);
+  const data=await api(`/api/tasks/${encodeURIComponent(taskId)}/start`,'POST',restartUnreturned?{restart_unreturned:true}:{},linkSignals);
   if(!data?.attempt_id)throw new Error('Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.');
   const autoOpenLink=data.category==='link'&&data.review_mode==='manual';
   const url=autoOpenLink?String(data.task_url||''):'';
@@ -2379,7 +2379,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    if(!taskId)throw new Error('Phiên xác nhận đã đóng. Hãy chọn lại nhiệm vụ.');
    el.disabled=true;
    try{
-    await startTask(taskId);
+    await startTask(taskId,true);
     state.pendingTaskRules=null;
    }finally{if(el.isConnected)el.disabled=false;}
    return;

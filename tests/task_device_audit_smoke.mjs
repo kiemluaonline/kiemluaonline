@@ -21,7 +21,7 @@ const input=[
     ip:'203.0.113.10', created_at:'2026-11-17 01:02:00' }
 ];
 const events=[
-  { event_type:'task_device_submit',detail:id+'|iPhone · Safari' },
+  { event_type:'task_device_submit',detail:id+'|iPhone · Safari',ip:'203.0.113.11' },
   { event_type:'task_device_start',detail:id+'|iPhone · Chrome' },
   { event_type:'task_device_start',detail:'invalid data' }
 ];
@@ -29,7 +29,8 @@ const output=attachTaskDeviceAudit(input,events);
 assert.equal(output[0].started_device,'iPhone · Chrome');
 assert.equal(output[0].submitted_device,'iPhone · Safari');
 assert.equal(output[0].started_ip,'203.0.113.9');
-assert.equal(output[0].submitted_ip,'203.0.113.9');
+assert.equal(output[0].submitted_ip,'203.0.113.11');
+assert.equal(output[0].ip,'203.0.113.9','Original quota IP is unchanged');
 assert.equal(output[0].submitted_at,'2026-11-18 01:02:00');
 assert.equal(output[1].started_device,UNKNOWN_DEVICE);
 assert.equal(output[1].submitted_device,UNKNOWN_DEVICE);

@@ -176,7 +176,7 @@ export function sourceToken(env,source,kind='create'){const key=kind==='view'?vi
 export function viewReady(env,source){return Boolean(source?.view_url&&source.view_path&&(!(source.view_auth||source.view_url.includes('{token}'))||sourceToken(env,source,'view')));}
 export function sourceReady(env,source){
   const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
-  return ready&&(source.id!=='azlink'||viewReady(env,source));
+  return ready;
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
 export function autoRewardEnabled(env,source){
@@ -197,7 +197,6 @@ export async function validateTaskSource(env,body,category){
   if(!config.id)return config;
   const source=await getSource(env,config.id);
   if(!source)throw Error('Không tìm thấy nguồn rút gọn');
-  if(source.id==='azlink'&&body.is_active&&(config.creation!=='api'||!sourceReady(env,source)))throw Error('Azlink chưa đủ cấu hình API tạo link và kiểm tra lượt. Chỉ lưu Tắt / nháp.');
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
     if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view');

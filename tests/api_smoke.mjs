@@ -156,7 +156,8 @@ console.log('PASS: public crawlable landing page, auth navigation hooks, legal l
 const oldRiceLogoHtml=/class="brand-mark"[^>]*>🌾|class="welcome-logo-icon"[^>]*>🌾|class="hero-icon"[^>]*>🌾/;
 assert.ok(!oldRiceLogoHtml.test(publicHomepage),'Public homepage must not use the old emoji as logo.');
 assert.ok(!oldRiceLogoHtml.test(frontendForWelcome),'Member dashboard and auth screens must not use old emoji as brand logo.');
-assert.match(frontendForWelcome,/class="hero-icon brand-hero-logo"><img src="\/logo\.svg"/);
+assert.match(frontendForWelcome,/class="auth-brand-new-logo"><img src="\/logo\.svg"/);
+assert.match(frontendForWelcome,/class="side-brand"><span class="brand-mark brand-mark-image"><img src="\/logo\.svg"/);
 assert.match(publicHomepage,/class="welcome-art-label"><img src="\/logo\.svg"/);
 for(const legalDoc of ['privacy.html','terms.html']){
  const html=readFileSync(new URL('../public/'+legalDoc,import.meta.url),'utf8');
@@ -677,7 +678,8 @@ assert.equal((await call('/api/admin/settings','PUT',{
   quota_link_device_exclusive:'0',quota_link_tasks_device_24h:'0'
 },admCookie)).status,200);
 const otherIP='203.0.113.10';
-const browserID='11111111-2222-4333-8444-555555555555';
+// A fresh browser isolates this quota fixture from earlier member claims.
+const browserID='b9911111-2222-4333-8444-555555555555';
 const user2=await call('/api/auth/register','POST',{name:'Người dùng hai',email:'quota2@example.com',password:'test-password-2026',accept_terms:'yes'},'',otherIP,browserID);
 assert.equal(user2.status,201,JSON.stringify(user2));
 async function claimFor(cookieFor, taskFor, ipFor=otherIP, deviceFor=browserID){
@@ -757,6 +759,8 @@ const exceeded2=await call('/api/tasks/'+linkC.data.id+'/start','POST',{},user2.
 assert.equal(exceeded2.status,200,JSON.stringify(exceeded2)); // No global cap after two links.
 // Đúng ngày Việt Nam: sau khi các lượt trên IP đều đã cũ, tài khoản thứ hai có thể thực hiện.
 sqlite.prepare("UPDATE task_completions SET created_at=datetime('now','-25 hours') WHERE ip=?").run(linkIp);
+// Simulate the old day for unconsumed reservations as well, not just completions.
+sqlite.prepare("UPDATE task_attempts SET created_at=datetime('now','-25 hours'),expires_at=? WHERE id=?").run(Date.now()-3600000,exceeded2.data.attempt_id);
 assert.equal((await claimFor(user3.cookie,linkC.data.id,linkIp,user3Device)).status,200);
 // Hai điện thoại cùng một dải IPv6 /64 (host khác nhau) vẫn bị giới hạn cùng IP mạng.
 const v6Task1=await call('/api/admin/tasks','POST',{
@@ -1475,9 +1479,10 @@ const memberBefore=(await call('/api/me','GET',undefined,returnMember.cookie,ret
 const startedReturn=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{},
  returnMember.cookie,returnIP,returnDevice);
 assert.equal(startedReturn.status,200,JSON.stringify(startedReturn));
-const startedReturnAgain=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{},
+const startedReturnAgain=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{restart_unreturned:true},
  returnMember.cookie,returnIP,returnDevice);
 assert.equal(startedReturnAgain.status,200,'Bắt đầu lại tạo một phiên Link mới');
+assert.notEqual(startedReturnAgain.data.attempt_id,startedReturn.data.attempt_id);
 const returnMemberId=sqlite.prepare("SELECT id FROM users WHERE email='link-return-test@example.com'").get().id;
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND expires_at>?')
  .get(returnMemberId,returnTask.data.id,Date.now()).n,1,
@@ -1486,8 +1491,10 @@ assert.equal((await call(returnPath,'POST',{},returnMember.cookie,returnIP,
  '55555555-3333-4333-8444-555555555555')).status,409,'Sai mã trình duyệt không được ghi nhận');
 const challenge=await call(returnPath,'POST',{},returnMember.cookie,returnIP,returnDevice);
 assert.equal(challenge.status,200,JSON.stringify(challenge));
-assert.equal((await call(returnPath,'POST',{},returnMember.cookie,'198.51.100.253',returnDevice)).status,409,
- 'Đổi IP sau khi đã ghi nhận quay về không được đổi phiên xác minh');
+const sameReturnOnNewIP=await call(returnPath,'POST',{},returnMember.cookie,'198.51.100.253',returnDevice);
+assert.equal(sameReturnOnNewIP.status,200,'Đổi mạng không làm mất phiên xác minh đã ghi nhận');
+assert.equal(sameReturnOnNewIP.data.attempt_id,challenge.data.attempt_id);
+assert.equal(sqlite.prepare('SELECT ip FROM task_attempts WHERE id=?').get(challenge.data.attempt_id).ip,returnIP,'Giữ IP gốc cho hạn mức');
 assert.equal(challenge.data.challenge,true,'Khi quay về phải hiện phép tính, chưa ghi lượt');
 assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM risk_events WHERE user_id=? AND event_type='link_return_too_fast'")
  .get(returnMemberId).n,1,'Quay về ngay sau khi bắt đầu phải ghi cảnh báo rủi ro');
@@ -1665,7 +1672,7 @@ assert.equal((await call('/api/tasks/'+quotaReturnTask.data.id+'/start','POST',{
  assert.equal(repeated.status,200);assert.equal(repeated.data.recovered,true);
  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=?').get(taskId).n,1);
 }
-assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/Sao chép trang đích/);
+assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/Sao chép (?:trang )?đích/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/async function processLinkReturn/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/renderLinkReturnModal/);
 assert.match(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),/link-return-captcha/);
@@ -1700,7 +1707,7 @@ assert.doesNotMatch(rulesOverlay,/\/api\/tasks\//,
 assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(t\?\.category==='app'\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
  'Chỉ nhiệm vụ App mở trực tiếp; nhiệm vụ Link và các loại khác vẫn phải mở thông báo trước');
 assert.match(rulesSource,/if\(act==='confirm-task-rules'\)/);
-assert.match(rulesSource,/await startTask\(taskId\)/,
+assert.match(rulesSource,/await startTask\(taskId,true\)/,
  'Chỉ bắt đầu phiên nhiệm vụ khi thành viên xác nhận');
 assert.match(rulesSource,/if\(act==='cancel-task-rules'\)/);
 assert.match(rulesSource,/const autoOpenLink=data.category==='link'&&data.review_mode==='manual'/,
@@ -1738,12 +1745,13 @@ console.log('PASS: redesigned task cards use real API quota counts, status, bloc
 const latestAdminClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const adminTaskCode=latestAdminClient.slice(latestAdminClient.indexOf('async function adminTasks(){'),
  latestAdminClient.indexOf('async function adminUsers(){'));
-assert.match(adminTaskCode,/Hạn mức \/ hôm nay/);
+assert.match(adminTaskCode,/class="admin-task-metrics"/);
+assert.match(adminTaskCode,/class="admin-task-today"/);
 assert.match(adminTaskCode,/t\.link_24h_limit/,'Admin display per-task quota from backend');
 assert.match(adminTaskCode,/t\.pending_today/,'Admin display pending count from backend');
 assert.match(adminTaskCode,/t\.submitted_today/,'Admin display submitted count from backend');
-assert.match(adminTaskCode,/Sao chép trang đích/,'Keep shortlink destination URL copy button');
-assert.match(adminTaskCode,/Admin kiểm tra bằng chứng/,'Show manual shortlink review guidance');
+assert.match(adminTaskCode,/Sao chép (?:trang )?đích/,'Keep shortlink destination URL copy button');
+assert.match(adminTaskCode,/Admin đối soát/,'Show manual shortlink review guidance');
 assert.match(latestAdminClient,/admin-link-task-hint/,'Admin link setup notes present');
 assert.match(latestAdminClient,/if\(b\.category==='link'&&b\.review_mode!=='manual'\)/,
  'Admin form must not allow automatic credit mode for returned link');
@@ -1814,7 +1822,7 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
   assert.equal(tag(req,check).result,expected);
  }
  const before=await call('/api/admin/risk-events','GET',undefined,admCookie);
- assert.equal((await call('/api/admin/preflight-test','POST',{},cookie)).status,403);
+ assert.equal((await call('/api/admin/preflight-test','POST',{},newLogin.cookie)).status,403);
  const probe=await call('/api/admin/preflight-test','POST',{},admCookie);
  assert.equal(probe.status,200);assert.equal(probe.data.test_only,true);
  const after=await call('/api/admin/risk-events','GET',undefined,admCookie);
@@ -1831,13 +1839,13 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
  for(const invalid of ['https://t.me.evil.test/+fixture_12345','https://t.me@evil.test/+fixture_12345','javascript:alert(1)','https://t.me/+fixture_12345?x=1'])assert.equal(telegramGroupUrl(invalid),'');
  assert.equal(telegramCommunity({telegram_group_enabled:'0',telegram_group_url:invite}),'');
  assert.equal(telegramCommunity({telegram_group_enabled:'1',telegram_group_url:invite}),invite);
- assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},cookie)).status,403);
+ assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},newLogin.cookie)).status,403);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:''},admCookie)).status,400);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'1',telegram_group_url:invite},admCookie)).status,200);
- assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.telegram_group_url,invite);
+ assert.equal((await call('/api/member-overview','GET',undefined,newLogin.cookie)).data.telegram_group_url,invite);
  assert.equal((await call('/api/meta','GET')).data.telegram_group_url,undefined);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'0'},admCookie)).status,200);
- assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.telegram_group_url,'');
+ assert.equal((await call('/api/member-overview','GET',undefined,newLogin.cookie)).data.telegram_group_url,'');
  assert.equal((await call('/api/admin/settings','GET',undefined,admCookie)).data.settings.telegram_group_url,invite);
  assert.equal((await call('/api/admin/settings','PUT',{telegram_group_enabled:'0',telegram_group_url:''},admCookie)).status,200);
 }
@@ -1856,7 +1864,7 @@ const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.
  assert.equal(build(users,events,[]).length,0);
  assert.equal(build(users,[],withdrawals).length,0);
  assert.equal(build(users.map(u=>({...u,status:'suspended'})),events,withdrawals).length,0);
- assert.equal((await call('/api/admin/fraud-priority','GET',undefined,cookie)).status,403);
+ assert.equal((await call('/api/admin/fraud-priority','GET',undefined,newLogin.cookie)).status,403);
  const priority=await call('/api/admin/fraud-priority','GET',undefined,admCookie);
  assert.equal(priority.status,200);
  assert.equal(priority.data.audit_only,true);
@@ -2049,7 +2057,7 @@ assert.match(memberQuotaUi,/Lượt mới mở lúc 00:00/);
 assert.match(memberSafeWorker,/Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay/);
 assert.doesNotMatch(memberSafeWorker,/fail\(429,'Bạn đã dùng hết lượt quay về/);
 assert.doesNotMatch(memberSafeWorker,/fail\(409,'Chưa ghi nhận lượt quay về/);
-assert.match(memberSafeClient,/Sao chép trang đích/,'Admin must keep destination copy utility');
+assert.match(memberSafeClient,/Sao chép (?:trang )?đích/,'Admin must keep destination copy utility');
 const memberSafeHmoob=readFileSync(new URL('../public/i18n-extra.js',import.meta.url),'utf8');
 assert.match(memberSafeHmoob,/"Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay\./);
 assert.match(memberSafeHmoob,/"Đã nhận yêu cầu xác minh\. Nhiệm vụ đang chờ Admin đối soát\."/);
@@ -2088,7 +2096,8 @@ console.log('PASS: public paid ticker cycles old -> new, polls automatically eve
 // Giao diện compact dùng chung: được nạp SAU các stylesheet cũ để thay đổi
 // khoảng trắng mà không sửa dữ liệu, điều kiện xét thưởng hay API.
 const compactStyle=readFileSync(new URL('../public/compact.css',import.meta.url),'utf8');
-const compactLink='/compact.css?v=20261118-admin-device-audit-v1';
+const compactLink=publicHomepage.match(/\/compact\.css\?v=[^"\s]+/)?.[0];
+assert.ok(compactLink,'Versioned compact CSS link must be present');
 assert.ok(publicHomepage.includes(compactLink),'Compact CSS must be loaded on the public app shell');
 assert.ok(publicHomepage.indexOf(compactLink)>publicHomepage.indexOf('/payout-accounts.css?'),
  'Compact stylesheet must load last to override member/Admin page styles');
@@ -2237,6 +2246,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   throw Error('Unexpected provider URL');
  };
  try{
+  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},admCookie)).status,200);
   const start=await call('/api/tasks/'+taskId+'/start','POST',{},member.cookie,ip,device);
   assert.equal(start.status,200,JSON.stringify(start));assert.equal(start.data.task_url,'https://example.com/go/mock1');
   const newIP='203.0.113.210';
@@ -2273,6 +2283,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   assert.match(record.evidence,/Alias: mock2; View API: 1/);assert.match(record.evidence,/LINK_RETURN_RECOVERED_V1/);
   assert.equal(record.status,'pending');assert.equal(record.ip,newIP);
   assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,balance);
+  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:2,ip:2,browser:2},admCookie)).status,200);
   const failedTask=await call('/api/admin/tasks','POST',{title:'Mock timeout guard',category:'link',url:'',reward:3,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'api_view'},admCookie);
   assert.equal(failedTask.status,201,JSON.stringify(failedTask));
   let calls=0;
@@ -2280,9 +2291,32 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   const failedPath='/api/tasks/'+failedTask.data.id+'/start';
   const firstFailure=await call(failedPath,'POST',{},member.cookie,ip,device);
   assert.equal(firstFailure.status,502,JSON.stringify(firstFailure));
-  const secondFailure=await call(failedPath,'POST',{},member.cookie,ip,device);
-  assert.equal(secondFailure.status,409,JSON.stringify(secondFailure));
-  assert.equal(calls,1,'Uncertain upstream error must never trigger another create automatically');
+  assert.equal(calls,1,'No automatic provider retry');
+  const failedAttempt=sqlite.prepare('SELECT id,expires_at FROM task_attempts WHERE task_id=?').get(failedTask.data.id);
+  assert.equal(failedAttempt.expires_at,0,'Failed issuance releases reservation');
+  assert.equal((await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:failedAttempt.id},member.cookie,ip,device)).status,409,'Failed session cannot return');
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/mock-retry'}),{headers:{'Content-Type':'application/json'}});};
+  const retried=await call(failedPath,'POST',{},member.cookie,ip,device);
+  assert.equal(retried.status,200,JSON.stringify(retried));
+  assert.notEqual(retried.data.attempt_id,failedAttempt.id);
+  assert.equal(calls,2,'Only explicit retry creates a fresh alias');
+  assert.equal((await call(failedPath,'POST',{},member.cookie,ip,device)).data.attempt_id,retried.data.attempt_id);
+  assert.equal(calls,2,'Transport retry without explicit restart reuses alias');
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/mock-restart'}),{headers:{'Content-Type':'application/json'}});};
+  const restarted=await call(failedPath,'POST',{restart_unreturned:true},member.cookie,ip,device);
+  assert.equal(restarted.status,200,JSON.stringify(restarted));
+  assert.notEqual(restarted.data.attempt_id,retried.data.attempt_id);
+  assert.equal(restarted.data.task_url,'https://example.com/go/mock-restart');
+  assert.equal(calls,3,'Explicit same-network restart creates new alias');
+  assert.equal((await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:retried.data.attempt_id},member.cookie,ip,device)).status,409);
+  const stillUnused=(await call('/api/tasks','GET',undefined,member.cookie,ip,device)).data.tasks.find(x=>x.id===failedTask.data.id);
+  assert.equal(stillUnused.link_24h_count,0,'Restart before landing consumes no task quota');
+  const landed=await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:restarted.data.attempt_id},member.cookie,ip,device);
+  assert.equal(landed.status,200,JSON.stringify(landed));
+  const afterLanding=await call(failedPath,'POST',{restart_unreturned:true},member.cookie,ip,device);
+  assert.equal(afterLanding.status,200);assert.equal(afterLanding.data.resume_confirmation,true);
+  assert.equal(afterLanding.data.attempt_id,restarted.data.attempt_id);assert.equal(calls,3,'Never restart a returned confirmation');
+  assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,balance);
  }finally{globalThis.fetch=originalFetch;delete env.LINK_PROVIDER_TOKEN_MOCK_SOURCE;}
  console.log('PASS: real member start path with mock provider, one alias reused, direct submit blocked, API view audit, wallet untouched.');
 }

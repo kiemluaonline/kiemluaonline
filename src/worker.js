@@ -994,7 +994,8 @@ function normalizeSourceQuota(body){
  }
  return out;
 }
-// All current-day reservations count, including failed or expired requests.
+// Count reserved/issued sessions, but not cancelled, unreturned attempts.
+// Exclude a session being atomically replaced; returned/consumed sessions still count.
 // The source marker is written atomically with a new attempt. Legacy attempts
 // fall back to their API snapshot, then current task assignment.
 const SOURCE_QUOTA_CONFLICT=`SELECT CASE
@@ -1014,9 +1015,11 @@ const SOURCE_QUOTA_CONFLICT=`SELECT CASE
  LEFT JOIN settings snap ON snap.key='link_source_attempt:'||a.id
  LEFT JOIN settings mapping ON mapping.key='link_source_task:'||a.task_id
  WHERE t.category='link' AND date(a.created_at,'+7 hours')=date('now','+7 hours')
+ AND (a.expires_at<>0 OR a.available_at<0 OR a.consumed_by IS NOT NULL)
+ AND a.id<>?
  AND COALESCE(marker.value,json_extract(snap.value,'$.id'),json_extract(mapping.value,'$.id'),'')=?) used`;
-function sourceQuotaArgs(sourceId,userId,ip,code){
- return [SOURCE_QUOTA_PREFIX+sourceId,userId,linkNetworkPattern(ip),code,sourceId];
+function sourceQuotaArgs(sourceId,userId,ip,code,replaceId=''){
+ return [SOURCE_QUOTA_PREFIX+sourceId,userId,linkNetworkPattern(ip),code,replaceId,sourceId];
 }
 async function denySourceQuota(env,req,userId,taskId,args){
  const row=await env.DB.prepare(SOURCE_QUOTA_CONFLICT).bind(...args).first();
@@ -1826,22 +1829,20 @@ async function handler(req, env) {
     }
     if(task.category==='link'&&settings.link_proxy_enabled!=='1')await recordLinkObservation(env,req,me.id,task.id,null);
     let replaceAttempt=null;
+    const restartUnreturned=task.category==='link'&&(await readBody(req)).restart_unreturned===true;
     if(task.category==='link'){
       const ongoing=await env.DB.prepare('SELECT * FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND available_at>=0 AND expires_at>? ORDER BY created_at DESC,id DESC LIMIT 1').bind(me.id,task.id,now()).first();
       if(ongoing){
         if(ongoing.device_code!==await deviceCode(req,env))
           fail(409,'Bạn còn phiên Link đã mở. Hãy sử dụng trình duyệt ban đầu hoặc liên hệ Admin.');
-        if(ongoing.ip!==clientIP(req)){
-          // Replace an unreturned attempt only if the new reservation succeeds atomically.
+        const existing=source?await getAttemptSource(env,ongoing.id):null;
+        if(source&&!existing?.shortUrl)fail(409,'Phiên đang được cấp Link hoặc chưa có phản hồi từ đối tác. Vui lòng thử lại sau.');
+        if(source&&(existing.id!==source.id||existing.config!==JSON.stringify(source)))fail(409,'Cấu hình nguồn đã thay đổi. Hãy giữ Link cũ và liên hệ Admin.');
+        if(restartUnreturned||ongoing.ip!==clientIP(req)){
+          // Explicit member restart before CAPTCHA, or network change: atomically retire old session.
           replaceAttempt=ongoing;
         }else{
-        let url=task.url;
-        if(source){
-          const existing=await getAttemptSource(env,ongoing.id);
-          if(!existing?.shortUrl)fail(409,'Phiên đang được cấp Link hoặc chưa có phản hồi từ đối tác. Không tạo thêm Link; hãy liên hệ Admin nếu cần.');
-          if(existing.id!==source.id||existing.config!==JSON.stringify(source))fail(409,'Cấu hình nguồn đã thay đổi. Hãy giữ Link cũ và liên hệ Admin.');
-          url=existing.shortUrl;
-        }
+        const url=existing?.shortUrl||task.url;
         await denyLinkStartConflict(env,req,me.id,task.id,linkStartConflictArgs(settings,me.id,task.id,clientIP(req),ongoing.device_code,now()));
         return json({attempt_id:ongoing.id,a:ongoing.captcha_a,b:ongoing.captcha_b,available_at:ongoing.available_at,expires_in_seconds:Math.max(1,Math.ceil((ongoing.expires_at-now())/1000)),review_mode:task.review_mode,category:'link',task_url:url,resumed:true});
         }
@@ -1856,21 +1857,21 @@ async function handler(req, env) {
     const baseArgs=[attempt,me.id,task.id,a,b,available,startedNow+attemptSeconds*1000,startIP,startCode];
     if(task.category==='link'){
       const conflictArgs=linkStartConflictArgs(settings,me.id,task.id,startIP,startCode,startedNow);
-      const sourceId=sourceConfig.id||'', sourceArgs=sourceQuotaArgs(sourceId,me.id,startIP,startCode);
+      const sourceId=sourceConfig.id||'', sourceArgs=sourceQuotaArgs(sourceId,me.id,startIP,startCode,replaceAttempt?.id||'');
       if(sourceId)await denySourceQuota(env,req,me.id,task.id,sourceArgs);
       // Early rejection is for clarity; the INSERT below is the actual atomic gate.
       await denyLinkStartConflict(env,req,me.id,task.id,conflictArgs);
       const reserve=env.DB.prepare(`INSERT INTO task_attempts(id,user_id,task_id,captcha_a,captcha_b,available_at,expires_at,ip,device_code)
         SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
          SELECT 1 FROM task_attempts WHERE user_id=? AND task_id=? AND id<>? AND consumed_by IS NULL AND ((available_at<0 AND expires_at<>0) OR expires_at>?)
-        ) AND (?='' OR EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND user_id=? AND task_id=? AND device_code=? AND ip<>? AND consumed_by IS NULL AND available_at>=0 AND expires_at>?)) AND (${LINK_START_CONFLICT}) IS NULL
+        ) AND (?='' OR EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND user_id=? AND task_id=? AND device_code=? AND (ip<>? OR ?=1) AND consumed_by IS NULL AND available_at>=0 AND expires_at>?)) AND (${LINK_START_CONFLICT}) IS NULL
           AND COALESCE((SELECT json_extract(value,'$.id') FROM settings WHERE key=?),'')=?
           AND (${SOURCE_QUOTA_CONFLICT}) IS NULL`)
-        .bind(...baseArgs,me.id,task.id,replaceAttempt?.id||'',startedNow,replaceAttempt?.id||'',replaceAttempt?.id||'',me.id,task.id,startCode,startIP,startedNow,...conflictArgs,TASK_SOURCE_PREFIX+task.id,sourceId,...sourceArgs);
+        .bind(...baseArgs,me.id,task.id,replaceAttempt?.id||'',startedNow,replaceAttempt?.id||'',replaceAttempt?.id||'',me.id,task.id,startCode,startIP,restartUnreturned?1:0,startedNow,...conflictArgs,TASK_SOURCE_PREFIX+task.id,sourceId,...sourceArgs);
       // D1 batch is transactional: a rejected replacement never cancels the existing attempt.
       const writes=await env.DB.batch([reserve,env.DB.prepare('INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM task_attempts WHERE id=?)').bind(SOURCE_ISSUED_PREFIX+attempt,sourceId,attempt),
         ...(replaceAttempt?[env.DB.prepare('UPDATE task_attempts SET expires_at=0 WHERE id=? AND user_id=? AND task_id=? AND consumed_by IS NULL AND available_at>=0 AND EXISTS(SELECT 1 FROM task_attempts WHERE id=?)').bind(replaceAttempt.id,me.id,task.id,attempt)]:[])]);
-      if(writes[0].meta?.changes&&replaceAttempt)await event(env,req,'link_restart_network_changed',me.id,'attempt:'+replaceAttempt.id+'|new:'+attempt).catch(()=>{});
+      if(writes[0].meta?.changes&&replaceAttempt)await event(env,req,replaceAttempt.ip===startIP?'link_restart_unreturned':'link_restart_network_changed',me.id,'attempt:'+replaceAttempt.id+'|new:'+attempt).catch(()=>{});
       if(!writes[0].meta?.changes){
         await denyLinkStartConflict(env,req,me.id,task.id,conflictArgs);
         if(sourceId)await denySourceQuota(env,req,me.id,task.id,sourceArgs);
@@ -1899,11 +1900,16 @@ async function handler(req, env) {
         ]);
         assignedUrl=link.shortUrl;
       }catch(error){
-        // An error/timeout does not prove that the provider failed to create
-        // the link. Keep the reservation until its original expiry; no auto retry.
+        // No URL was returned to the member. Retire only an unreturned session
+        // without a persisted provider snapshot. Keep the audit row and rate limit;
+        // never auto-retry or reuse a possibly-created upstream alias.
         const reason=error instanceof SourceDiagnosticError?error.message:'Không lưu được phiên hoặc Alias đã tồn tại.';
+        await env.DB.prepare(`UPDATE task_attempts SET expires_at=0
+          WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at>=0
+          AND NOT EXISTS(SELECT 1 FROM settings WHERE key=?)`)
+          .bind(attempt,me.id,ATTEMPT_SOURCE_PREFIX+attempt).run();
         await event(env,req,'link_source_create_failed',me.id,'Nguồn '+source.id+': '+reason).catch(()=>{});
-        fail(502,'Không thể cấp link riêng: '+reason);
+        fail(502,'Chưa cấp được link riêng. Bạn có thể thử lại. '+reason);
       }
     }
     await recordTaskDevice(env, req, me.id, attempt, 'start');
@@ -2359,7 +2365,7 @@ async function handler(req, env) {
       const deviceEvents=[];
       for(let offset=0;offset<attemptIds.length;offset+=75){
         const group=attemptIds.slice(offset,offset+75);
-        const result=await env.DB.prepare(`SELECT event_type,detail FROM risk_events
+        const result=await env.DB.prepare(`SELECT event_type,detail,ip FROM risk_events
           WHERE event_type IN ('task_device_start','task_device_submit')
           AND substr(detail,1,36) IN (${group.map(()=>'?').join(',')})
           ORDER BY created_at DESC LIMIT ${group.length*3+10}`).bind(...group).all();

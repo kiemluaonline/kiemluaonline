@@ -57,7 +57,10 @@ export function attachTaskDeviceAudit(reviews, events) {
     if (!byAttempt.has(attemptId)) byAttempt.set(attemptId, {});
     const entry = byAttempt.get(attemptId);
     // Events are ordered newest first. Keep only the most recent one per stage.
-    if (!entry[field]) entry[field] = detail.slice(37, 150) || UNKNOWN_DEVICE;
+    if (!entry[field]) {
+      entry[field] = detail.slice(37, 150) || UNKNOWN_DEVICE;
+      if (field === 'submitted_device' && item.ip) entry.submitted_ip = String(item.ip);
+    }
   }
   return reviews.map(c => {
     const audit = byAttempt.get(String(c.attempt_id || '')) || {};
@@ -65,7 +68,7 @@ export function attachTaskDeviceAudit(reviews, events) {
       ...c, started_device: audit.started_device || UNKNOWN_DEVICE,
       submitted_device: audit.submitted_device || UNKNOWN_DEVICE,
       submitted_at: c.created_at || null,
-      submitted_ip: c.ip || '',
+      submitted_ip: audit.submitted_ip || c.ip || '',
       started_at: c.started_at || null,
       started_ip: c.started_ip || ''
     };
