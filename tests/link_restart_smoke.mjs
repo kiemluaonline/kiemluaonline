@@ -102,3 +102,51 @@ try{
   console.log('PASS: Azlink creation-only source publishes, issues unique link, submits pending manual reconciliation, never auto-credits.');
  }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
  }
+
+ // Both methods belong to one provider; independent endpoints and secrets, old task untouched.
+ {
+ const cfg={title:'Dual method fixture',category:'link',url:'',reward:12,review_mode:'manual',repeat_policy:'daily',link_24h_limit:1,is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'manual'};
+ const baseBefore=sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_config:mock_source').value;
+ assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_method:'developer'},adm.cookie)).status,400);
+ assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_method:'developer',is_active:false},adm.cookie)).status,201);
+ const p={...source,create_url:'https://example.com/dev?key={token}&url={destination}',view_url:'',view_path:'',profile_method:'developer'};
+ const q={...p,create_url:'https://example.com/quick?key={token}&url={destination}',create_format:'text',short_path:'',profile_method:'quick'};
+ env.LINK_PROVIDER_TOKEN_MOCK_SOURCE_DEVELOPER='dev-fixture-secret';
+ env.LINK_PROVIDER_TOKEN_MOCK_SOURCE_QUICK='quick-fixture-secret';
+ for(const x of [p,q])assert.equal((await call('/api/admin/link-sources','POST',x,adm.cookie)).status,200);
+ assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_config:mock_source').value,baseBefore);
+ const listed=(await call('/api/admin/link-sources','GET',undefined,adm.cookie)).data.sources.find(x=>x.id==='mock_source');
+ assert.equal(listed.profiles.developer.create_ready,true);assert.equal(listed.profiles.quick.create_ready,true);
+ assert.ok(!JSON.stringify(listed).includes('fixture-secret'));
+ const dev=await call('/api/admin/tasks','POST',{...cfg,link_source_method:'developer'},adm.cookie);
+ const quick=await call('/api/admin/tasks','POST',{...cfg,link_source_method:'quick'},adm.cookie);
+ assert.equal(dev.status,201,JSON.stringify(dev));assert.equal(quick.status,201,JSON.stringify(quick));
+ const all=(await call('/api/admin/tasks','GET',undefined,adm.cookie)).data.tasks;
+ assert.equal(all.find(x=>x.id===dev.data.id).link_source_method,'developer');
+ assert.equal(all.find(x=>x.id===quick.data.id).link_source_method,'quick');
+ const ip3='203.0.113.220',device3='dcba4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'Dual fixture',email:'dual-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip3,device3);
+ assert.equal(m.status,201,JSON.stringify(m));
+ const b0=(await call('/api/me','GET',undefined,m.cookie,ip3,device3)).data.balance;
+ let calls=0;
+ try{
+  globalThis.fetch=async raw=>{const u=new URL(raw);calls++;if(u.pathname==='/dev'){assert.equal(u.searchParams.get('key'),'dev-fixture-secret');return new Response(JSON.stringify({shortenedUrl:'https://example.com/dev-alias'}),{headers:{'Content-Type':'application/json'}});}assert.equal(u.pathname,'/quick');assert.equal(u.searchParams.get('key'),'quick-fixture-secret');return new Response('https://example.com/quick-alias',{headers:{'Content-Type':'text/plain'}});};
+  for(const [task,method] of [[dev,'developer'],[quick,'quick']]){
+   const path='/api/tasks/'+task.data.id;
+   const start=await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip3,device3);
+   if(method==='quick'){
+    assert.equal(start.status,429,'Both API methods share the same configured provider quota');
+    assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:2,ip:2,browser:2},adm.cookie)).status,200);
+   }
+   const issued=method==='quick'?await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip3,device3):start;
+   assert.equal(issued.status,200,JSON.stringify(issued));
+   const snapshot=JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_attempt:'+issued.data.attempt_id).value);
+   assert.equal(snapshot.profile,method);assert.equal(snapshot.id,'mock_source');
+   const gate=await call(path+'/return','POST',{link_session:issued.data.attempt_id},m.cookie,ip3,device3);assert.equal(gate.status,200,JSON.stringify(gate));
+   const result=await call(path+'/return','POST',{link_session:issued.data.attempt_id,answer:gate.data.a+gate.data.b},m.cookie,ip3,device3);
+   assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.data.status,'pending');
+  }
+  assert.equal(calls,2);assert.equal((await call('/api/me','GET',undefined,m.cookie,ip3,device3)).data.balance,b0);
+  console.log('PASS: same provider supports both configured methods, correct keys, shared source quota and manual reconciliation.');
+ }finally{globalThis.fetch=savedFetch;}
+ }
