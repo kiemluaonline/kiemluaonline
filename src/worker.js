@@ -5,7 +5,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -2119,13 +2119,18 @@ async function handler(req, env) {
       if(!sources.has('azlink'))sources.set('azlink',await getSource(env,'azlink'));
       const policies=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_quota:%'").all();
       const quotas=new Map(policies.results.map(row=>[row.key,normalizeSourceQuota(JSON.parse(row.value))]));
-      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
+      const methods=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_method:%'").all();
+      const methodMap=new Map(methods.results.map(row=>[row.key,row.value]));
+      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
     }
     if(m==='POST'&&p==='/api/admin/link-sources'){
       const body=await readBody(req);
-      let source;try{source=normalizeSource(body);}catch(error){fail(400,error.message);}
-      await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_PREFIX+source.id,JSON.stringify(source)).run();
-      return json({ok:true,source:presentSource(env,source)});
+      let source,method;try{source=normalizeSource(body);const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+source.id).first();method=normalizeCreationMethod(Object.hasOwn(body,'create_method')?body.create_method:old?.value||(source.id==='azlink'?'quick':'auto'));}catch(error){fail(400,error.message);}
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_PREFIX+source.id,JSON.stringify(source)),
+        env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_METHOD_PREFIX+source.id,method)
+      ]);
+      return json({ok:true,source:presentSource(env,source,method)});
     }
     if(m==='POST'&&p==='/api/admin/link-sources/quota'){
       const body=await readBody(req),source=await getSource(env,String(body.id||''));

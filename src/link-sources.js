@@ -5,6 +5,12 @@ const pathPattern=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const readText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
 export const SOURCE_PREFIX='link_source_config:';
+export const SOURCE_METHOD_PREFIX='link_source_method:';
+export function normalizeCreationMethod(value){
+ const method=value||'auto';
+ if(!['auto','developer','quick','other'].includes(method))throw Error('Hình thức tạo link không hợp lệ.');
+ return method;
+}
 // Documented Quick Link text response; no live credentials or guessed stats endpoint.
 export const AZLINK_DRAFT={id:'azlink',name:'Azlink',host:'azlink.io',short_host:'azlink.io',create_url:'https://azlink.io/st?apikey={token}&url={destination}&format=text',short_path:'',alias_path:'',view_url:'',view_path:''};
 export const TASK_SOURCE_PREFIX='link_source_task:';
@@ -185,7 +191,7 @@ export function autoRewardEnabled(env,source){
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
 }
-export function presentSource(env,source){return {...source,create_format:isTextCreate(source)?'text':'json',secret_name:secretName(source.id),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
+export function presentSource(env,source,method='auto'){return {...source,create_method:method,create_format:isTextCreate(source)?'text':'json',secret_name:secretName(source.id),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
 export function taskSourceConfig(body,category){
   if(category!=='link')return {id:'',creation:'manual',verification:'manual'};
   const id=readText(body.link_source_id,32),creation=body.link_source_creation||'manual',verification=body.link_source_verification||'manual';
