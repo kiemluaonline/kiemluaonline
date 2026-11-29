@@ -2206,8 +2206,14 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
 
 {
  const source={id:'example_source',name:'Nguồn thử',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?token={token}&url={destination}',short_path:'shortenedUrl',view_url:'https://example.com/view/{alias}',view_path:'views'};
- assert.equal((await call('/api/admin/link-sources','POST',source,admCookie)).status,200);
+ assert.equal((await call('/api/admin/link-sources','POST',{...source,create_method:'quick'},admCookie)).status,200);
+ const beforeMethod=sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_config:'+source.id).value;
+ assert.equal((await call('/api/admin/link-sources','POST',{...source,create_method:'developer'},admCookie)).status,200);
+ assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_config:'+source.id).value,beforeMethod,'Method label must not invalidate historical API configuration');
+ assert.equal((await call('/api/admin/link-sources','POST',source,admCookie)).data.source.create_method,'developer','Old client must preserve custom method');
+ assert.equal((await call('/api/admin/link-sources','POST',{...source,create_method:'invalid'},admCookie)).status,400);
  const list=await call('/api/admin/link-sources','GET',undefined,admCookie);
+ assert.equal(list.data.sources.find(s=>s.id===source.id).create_method,'developer');
  assert.ok(list.data.sources.some(s=>s.id==='example_source'&&!s.create_ready));
  assert.ok(!list.data.sources.some(s=>s.id==='bbmkts'),'BBMKTS is not registered unless Admin explicitly saves it');
  assert.equal((await call('/api/admin/tasks','POST',{title:'Nguồn chưa đăng ký',category:'link',url:'https://example.com/manual',reward:1,review_mode:'manual',repeat_policy:'daily',is_active:false,link_source_id:'bbmkts',link_source_creation:'manual'},admCookie)).status,400);
@@ -2492,8 +2498,13 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 
 {
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=client.slice(client.indexOf('function sourceVerificationChoices('),client.indexOf('function taskForm('));
- const {sourceVerificationChoices:choices,sourceVerificationHint:hint}=new Function(code+'\nreturn {sourceVerificationChoices,sourceVerificationHint};')();
+ const code=client.slice(client.indexOf('function sourceCreationLabel('),client.indexOf('function taskForm('));
+ const {sourceCreationChoices:creationChoices,sourceVerificationChoices:choices,sourceVerificationHint:hint}=new Function(code+'\nreturn {sourceCreationChoices,sourceVerificationChoices,sourceVerificationHint};')();
+ assert.deepEqual(creationChoices(null).map(x=>x[0]),['manual']);
+ assert.match(creationChoices({create_method:'quick',create_ready:true})[1][1],/Quick Link/);
+ assert.match(creationChoices({create_method:'developer',create_ready:true})[1][1],/Developer API/);
+ assert.match(creationChoices({create_method:'other',create_ready:false})[1][1],/chưa đủ cấu hình/);
+ assert.match(client,/data-manual-link-field/);
  const manual={id:'trafficvn',create_ready:true};
  const views={...manual,view_url:true,view_path:true};
  assert.deepEqual(choices(manual,'api').map(x=>x[0]),['manual']);
