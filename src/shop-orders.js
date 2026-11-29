@@ -3,13 +3,13 @@ export const ORDER_CHECK_NOTE = 'Đã đối chiếu ID đơn hàng, sản phẩ
 export const UNASSIGNED_SHOP_PRODUCT_ID = 'shop-order-unassigned';
 export const ORDER_REJECTION_REASONS = Object.freeze({
   '0':'Không tìm thấy thông tin đơn hàng tương ứng với ID đã cung cấp.',
-  '1':'Đơn hàng đã bị hủy nên không đủ điều kiện nhận Lúa.',
-  '2':'Đơn hàng đã được hoàn trả hoặc hoàn tiền nên không đủ điều kiện nhận Lúa.',
+  '1':'Đơn hàng đã bị hủy nên không đủ điều kiện nhận Bắp.',
+  '2':'Đơn hàng đã được hoàn trả hoặc hoàn tiền nên không đủ điều kiện nhận Bắp.',
   '3':'Sau khi kiểm tra, đơn hàng chưa đáp ứng điều kiện nhận thưởng của chương trình.'
 });
 
 // Đơn TikTok Affiliate: khách tự báo mã đơn, Admin kiểm tra và quyết toán THỦ CÔNG.
-// Không suy luận người mua từ lượt click/link và không phát Lúa trước khi đối chiếu.
+// Không suy luận người mua từ lượt click/link và không phát Bắp trước khi đối chiếu.
 export async function shopOrdersAPI(req,env,H){
   const {auth,readBody,fail,json,id,str}=H;
   const p=new URL(req.url).pathname,m=req.method,db=env.DB;
@@ -60,14 +60,14 @@ export async function shopOrdersAPI(req,env,H){
     const oid=id();
     // Bảng shop_orders trước đây bắt buộc FK product_id. Dùng một bản ghi ẩn,
     // chưa đối chiếu thay vì tùy tiện gán đơn vào sản phẩm đang bán khác.
-    // Chỉ thêm một hàng ẩn khi có báo đơn không chọn sản phẩm; không đổi schema và không cấp Lúa.
+    // Chỉ thêm một hàng ẩn khi có báo đơn không chọn sản phẩm; không đổi schema và không cấp Bắp.
     const statements=[];
     if(!requestedProductId)statements.push(db.prepare(
       "INSERT INTO shop_products(id,title,description,link,category,is_active) VALUES(?,?,?,?,?,0) ON CONFLICT(id) DO NOTHING"
     ).bind(UNASSIGNED_SHOP_PRODUCT_ID,'Chưa xác định sản phẩm – Admin đối chiếu ID',
       'Chỉ để giữ mã đơn; Admin kiểm tra TikTok và nguồn mua trước khi duyệt.',
       'https://www.tiktok.com/','other'));
-    // Trường UNIQUE(order_reference) chống một mã đơn được nhiều tài khoản nhận Lúa.
+    // Trường UNIQUE(order_reference) chống một mã đơn được nhiều tài khoản nhận Bắp.
     statements.push(
       db.prepare(`INSERT INTO shop_orders(id,user_id,product_id,order_reference,status,customer_note,seen_at)
         VALUES(?,?,?,?,'pending',?,CURRENT_TIMESTAMP)`).bind(oid,me.id,productId,orderRef,note),
@@ -76,7 +76,7 @@ export async function shopOrdersAPI(req,env,H){
     );
     await db.batch(statements);
     return json({ok:true,id:oid,status:'pending',
-      message:'Đã ghi nhận báo đơn. Trạng thái: Chờ xác minh. Chưa có Lúa được cộng.'},201);
+      message:'Đã ghi nhận báo đơn. Trạng thái: Chờ xác minh. Chưa có Bắp được cộng.'},201);
   }
   if(!p.startsWith('/api/admin/shop/orders'))return null;
   const admin=await auth(req,env,'admin');
@@ -98,23 +98,23 @@ export async function shopOrdersAPI(req,env,H){
     const order=await db.prepare("SELECT id,user_id,status,order_reference FROM shop_orders WHERE id=?").bind(oid).first();
     if(!order)fail(404,'Không tìm thấy đơn hàng.');
     if(order.status==='resolved'||order.status==='rejected')
-      fail(409,'Đơn hàng này đã xử lý xong, không thể cộng Lúa hoặc xử lý lại.');
+      fail(409,'Đơn hàng này đã xử lý xong, không thể cộng Bắp hoặc xử lý lại.');
     if(status==='estimate'){
-      if(order.status!=='provisional')fail(409,'Chỉ được cập nhật Lúa dự kiến khi đơn đang Tạm duyệt – Chờ giải quyết.');
+      if(order.status!=='provisional')fail(409,'Chỉ được cập nhật Bắp dự kiến khi đơn đang Tạm duyệt – Chờ giải quyết.');
       if(!goodInteger(b.estimated_reward_lua,1,10000000))
-        fail(400,'Lúa dự kiến phải là số nguyên từ 1 đến 10 triệu.');
+        fail(400,'Bắp dự kiến phải là số nguyên từ 1 đến 10 triệu.');
       const estimatedReward=Number(b.estimated_reward_lua);
       const results=await db.batch([
         db.prepare(`UPDATE shop_orders SET estimated_reward_lua=?,
           updated_at=CURRENT_TIMESTAMP,seen_at=NULL
           WHERE id=? AND status='provisional'`).bind(estimatedReward,oid),
         db.prepare(`INSERT INTO shop_order_events(id,order_id,actor_id,status,detail)
-          SELECT ?,id,?,'provisional','Lúa dự kiến đã cập nhật: ' || estimated_reward_lua || ' Lúa; chưa cộng ví'
+          SELECT ?,id,?,'provisional','Bắp dự kiến đã cập nhật: ' || estimated_reward_lua || ' Bắp; chưa cộng ví'
           FROM shop_orders WHERE id=? AND status='provisional'`).bind(id(),admin.id,oid)
       ]);
       if(!results[0].meta?.changes)fail(409,'Đơn hàng đã được xử lý hoặc thay đổi trạng thái.');
       return json({ok:true,estimated_reward_lua:estimatedReward,
-        message:'Đã cập nhật Lúa dự kiến. Khách sẽ thấy số mới khi xem đơn; ví Lúa chưa thay đổi.'});
+        message:'Đã cập nhật Bắp dự kiến. Khách sẽ thấy số mới khi xem đơn; ví Bắp chưa thay đổi.'});
     }
     if(status==='provisional'){
       if(order.status!=='pending')fail(409,'Chỉ đơn Chờ xác minh mới được tạm duyệt.');
@@ -122,7 +122,7 @@ export async function shopOrdersAPI(req,env,H){
       const privateNote=ORDER_CHECK_NOTE;
       // Giá trị dự kiến do Admin tự xác nhận: KHÔNG cộng ví, không phải cam kết thưởng.
       if(!goodInteger(b.estimated_reward_lua,1,10000000))
-        fail(400,'Hãy nhập Lúa dự kiến hợp lệ (số nguyên từ 1 đến 10 triệu Lúa).');
+        fail(400,'Hãy nhập Bắp dự kiến hợp lệ (số nguyên từ 1 đến 10 triệu Bắp).');
       const estimatedReward=Number(b.estimated_reward_lua);
       const results=await db.batch([
         db.prepare(`UPDATE shop_orders SET status='provisional',admin_note=?,verification_note=?,
@@ -136,7 +136,7 @@ export async function shopOrdersAPI(req,env,H){
       ]);
       if(!results[0].meta?.changes)fail(409,'Đơn hàng đã được người khác xử lý. Hãy tải lại.');
       return json({ok:true,estimated_reward_lua:estimatedReward,
-        message:'Tạm duyệt – Chờ giải quyết. Đã hiển thị Lúa dự kiến cho khách, chưa cộng ví.'});
+        message:'Tạm duyệt – Chờ giải quyết. Đã hiển thị Bắp dự kiến cho khách, chưa cộng ví.'});
     }
     if(status==='rejected'){
       const code=String(b.reason_code??'');
@@ -154,7 +154,7 @@ export async function shopOrdersAPI(req,env,H){
           .bind(id(),admin.id,reason,oid,oid)
       ]);
       if(!results[0].meta?.changes)fail(409,'Đơn hàng đã được xử lý, vui lòng tải lại.');
-      return json({ok:true,message:'Đã từ chối đơn, không cộng Lúa.'});
+      return json({ok:true,message:'Đã từ chối đơn, không cộng Bắp.'});
     }
     if(order.status!=='provisional')fail(409,'Bạn cần xác minh và tạm duyệt đơn trước.');
     if(b.delivery_paid_confirmed!==true)
@@ -162,9 +162,9 @@ export async function shopOrdersAPI(req,env,H){
     const settlementRef=str(b.settled_reference,90);
     if(settlementRef.length<8)fail(400,'Nhập mã đơn/mã đối soát hoa hồng TikTok đã giải quyết (ít nhất 8 ký tự).');
     if(!goodInteger(b.reward_lua,1,10000000))
-      fail(400,'Số Lúa thưởng phải là số nguyên dương tối đa 10 triệu.');
-    // Admin quyết định số Lúa tặng khách. Không yêu cầu, lưu, hay tự quy đổi
-    // số hoa hồng TikTok; tỷ giá Lúa/VNĐ cho RÚT TIỀN được giữ nguyên ở phần khác.
+      fail(400,'Số Bắp thưởng phải là số nguyên dương tối đa 10 triệu.');
+    // Admin quyết định số Bắp tặng khách. Không yêu cầu, lưu, hay tự quy đổi
+    // số hoa hồng TikTok; tỷ giá Bắp/VNĐ cho RÚT TIỀN được giữ nguyên ở phần khác.
     const reward=Number(b.reward_lua);
     // Không có API TikTok xác minh tự động. Admin chỉ giải quyết sau khi
     // đã đối chiếu đơn hoàn tất và hoa hồng được TikTok quyết toán hợp lệ.
@@ -178,14 +178,14 @@ export async function shopOrdersAPI(req,env,H){
         FROM shop_orders WHERE id=? AND status='resolved'
         ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),oid),
       db.prepare(`INSERT INTO shop_order_events(id,order_id,actor_id,status,detail)
-        SELECT ?,id,?,'resolved','Đơn hàng đã giải quyết; thưởng Lúa đã ghi vào ví'
+        SELECT ?,id,?,'resolved','Đơn hàng đã giải quyết; thưởng Bắp đã ghi vào ví'
         FROM shop_orders WHERE id=? AND status='resolved'
         AND NOT EXISTS(SELECT 1 FROM shop_order_events WHERE order_id=? AND status='resolved')`)
         .bind(id(),admin.id,oid,oid)
     ]);
     if(!results[0].meta?.changes||!results[1].meta?.changes)
       fail(409,'Đơn hàng không thể ghi thưởng, vui lòng kiểm tra dữ liệu và tải lại.');
-    return json({ok:true,reward_lua:reward,message:'Đã giải quyết và ghi Lúa vào ví của khách một lần.'});
+    return json({ok:true,reward_lua:reward,message:'Đã giải quyết và ghi Bắp vào ví của khách một lần.'});
   }
   return null;
 }
