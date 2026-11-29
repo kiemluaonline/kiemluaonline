@@ -188,3 +188,26 @@ try{
  console.log('PASS: shared IP both can start; later starter wins first return; abandoned ownership persists; winner keeps remaining slots; another task independent.');
  }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
  }
+
+ // Canonical IPv6 /64: historical compressed and padded addresses remain equivalent.
+ {
+ const cfg={title:'IPv6 normalization fixture',category:'link',url:'https://example.com/fixture',reward:12,review_mode:'manual',repeat_policy:'daily',link_24h_limit:3,is_active:true,link_source_creation:'manual'};
+ const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201,JSON.stringify(made));
+ const ipA='2001:db8::1',ipB='2001:0DB8:0000:0:1234:0000:0:2',ipC='2001:db8:0:1::3';
+ const devA='affe4567-1234-4123-8123-123456789abc',devB='beef4567-1234-4123-8123-123456789abc',devC='cafe4567-1234-4123-8123-123456789abc';
+ const reg=(email,ip,device)=>call('/api/auth/register','POST',{name:'IPv6 fixture',email,password:'test-password-2026',accept_terms:'yes'},'',ip,device);
+ const A=await reg('ipv6-a@example.com',ipA,devA),B=await reg('ipv6-b@example.com',ipB,devB),C=await reg('ipv6-c@example.com',ipC,devC);
+ for(const r of [A,B,C])assert.equal(r.status,201,JSON.stringify(r));
+ const path='/api/tasks/'+made.data.id,post=(m,ip,dev,route,body)=>call(path+route,'POST',body,m.cookie,ip,dev);
+ const first=await post(A,ipA,devA,'/start',{}),second=await post(B,ipB,devB,'/start',{});
+ assert.equal(first.status,200,JSON.stringify(first));assert.equal(second.status,200,JSON.stringify(second));
+ const landed=await post(A,ipA,devA,'/return',{attempt_id:first.data.attempt_id});assert.equal(landed.status,200,JSON.stringify(landed));
+ assert.equal((await post(B,ipB,devB,'/return',{attempt_id:second.data.attempt_id})).status,429);
+ const list=(await call('/api/tasks','GET',undefined,B.cookie,ipB,devB)).data.tasks.find(x=>x.id===made.data.id);
+ assert.equal(list.link_blocked,'link_owner');
+ assert.equal((await post(A,ipA,devA,'/return',{attempt_id:first.data.attempt_id,abandon:true})).status,200);
+ assert.equal((await post(B,ipB,devB,'/start',{})).status,429);
+ assert.equal((await post(C,ipC,devC,'/start',{})).status,200);
+ assert.equal(sqlite.prepare('SELECT ip FROM task_attempts WHERE id=?').get(first.data.attempt_id).ip,ipA);
+ console.log('PASS: canonical IPv6 /64 matches compressed, padded and uppercase addresses; separate network remains available; raw audit preserved.');
+ }
