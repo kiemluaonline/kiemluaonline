@@ -16,5 +16,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm run check:google
+      - run: node tests/link_restart_smoke.mjs
       - run: npm run check
       - run: python3 tests/schema_check.py
