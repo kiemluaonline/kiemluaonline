@@ -102,3 +102,27 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  assert.equal(link.alias,'newalias');
  console.log('PASS: generic new Quick Link source works without View API or provider-specific code.');
 }
+
+
+ // Numeric-leading provider codes are valid across configuration, lookup and secrets.
+{
+ const numeric=normalizeSource({id:'2ktraffic',name:'2KTraffic',host:'2ktraffic.com',short_host:'2ktraffic.com',create_url:'https://2ktraffic.com/api/quicklink/api?api={token}&url={destination}',short_path:'shortenedUrl',alias_path:'slug'});
+ assert.equal(numeric.id,'2ktraffic');
+ assert.equal(secretName(numeric.id),'LINK_PROVIDER_TOKEN_2KTRAFFIC');
+ const env={LINK_PROVIDER_TOKEN_2KTRAFFIC:'fixture-secret',DB:{prepare:()=>({bind:key=>({first:async()=>key==='link_source_config:2ktraffic'?{value:JSON.stringify(numeric)}:null})})}};
+ assert.equal(sourceToken(env,numeric),'fixture-secret');
+ assert.equal(sourceReady(env,numeric),true);
+ assert.equal(viewReady(env,numeric),false);
+ const cfg={link_source_id:numeric.id,link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true};
+ assert.equal((await validateTaskSource(env,cfg,'link')).id,numeric.id);
+ assert.deepEqual(await createSourceLink(numeric,'https://nhiemvu.click/','fixture-secret',async(url)=>{
+  assert.equal(new URL(url).searchParams.get('api'),'fixture-secret');
+  assert.equal(new URL(url).searchParams.get('url'),'https://nhiemvu.click/');
+  return response({status:'success',shortenedUrl:'https://2ktraffic.com/vuot-link/abc1234',slug:'abc1234'});
+ }),{alias:'abc1234',shortUrl:'https://2ktraffic.com/vuot-link/abc1234'});
+ for(const id of ['2','_2traffic','2k-traffic','2k traffic','2k/traffic','__proto__']){
+  assert.throws(()=>normalizeSource({...numeric,id}));
+  assert.throws(()=>secretName(id));
+ }
+ console.log('PASS: digit-leading source code, secret, lookup, mock JSON link, manual review and invalid codes.');
+}
