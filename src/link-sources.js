@@ -6,6 +6,11 @@ const forbidden=new Set(['__proto__','prototype','constructor']);
 const readText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
 export const SOURCE_PREFIX='link_source_config:';
 export const SOURCE_METHOD_PREFIX='link_source_method:';
+export const SOURCE_PROFILE_PREFIX='link_source_profile:';
+export const SOURCE_PROFILES=['developer','quick','other'];
+export function profileSource(source,method){if(!SOURCE_PROFILES.includes(method))throw Error('Hình thức tạo link không hợp lệ.');return Object.defineProperty(source,'profile_method',{value:method});}
+export function sourceConfigKey(source){return source.profile_method?SOURCE_PROFILE_PREFIX+source.id+':'+source.profile_method:SOURCE_PREFIX+source.id;}
+function creationSecret(source){return secretName(source.id)+(source.profile_method?'_'+source.profile_method.toUpperCase():'');}
 export function normalizeCreationMethod(value){
  const method=value||'auto';
  if(!['auto','developer','quick','other'].includes(method))throw Error('Hình thức tạo link không hợp lệ.');
@@ -172,13 +177,18 @@ export async function settingValue(env,key){
   const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
   return row?JSON.parse(row.value):null;
 }
-export async function getSource(env,id){
-  if(!slugPattern.test(id))return null;
+export async function getSource(env,id,method=''){
+  if(!slugPattern.test(id)||method&&!SOURCE_PROFILES.includes(method))return null;
   const stored=await settingValue(env,SOURCE_PREFIX+id);
-  return stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;
+  const base=stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;
+  if(!base||!method)return base;
+  const profile=await settingValue(env,SOURCE_PROFILE_PREFIX+id+':'+method);
+  if(profile)return profileSource(normalizeSource(profile),method);
+  const label=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+id).first();
+  return (label?.value||(id==='azlink'?'quick':'auto'))===method?base:null;
 }
-export function viewSecretName(source){return secretName(source.id)+(source.view_auth?'_VIEW':'');}
-export function sourceToken(env,source,kind='create'){const key=kind==='view'?viewSecretName(source):secretName(source.id);return typeof env[key]==='string'?env[key].trim():'';}
+export function viewSecretName(source){return creationSecret(source)+(source.view_auth?'_VIEW':'');}
+export function sourceToken(env,source,kind='create'){const key=kind==='view'?viewSecretName(source):creationSecret(source);return typeof env[key]==='string'?env[key].trim():'';}
 export function viewReady(env,source){return Boolean(source?.view_url&&source.view_path&&(!(source.view_auth||source.view_url.includes('{token}'))||sourceToken(env,source,'view')));}
 export function sourceReady(env,source){
   const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
@@ -186,23 +196,26 @@ export function sourceReady(env,source){
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
 export function autoRewardEnabled(env,source){
-  return Boolean(source&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()]==='confirmed');
+  return Boolean(source&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()+(source.profile_method?'_'+source.profile_method.toUpperCase():'')]==='confirmed');
 }
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
 }
-export function presentSource(env,source,method='auto'){return {...source,create_method:method,create_format:isTextCreate(source)?'text':'json',secret_name:secretName(source.id),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
+export function presentSource(env,source,method='auto'){return {...source,create_method:method,create_format:isTextCreate(source)?'text':'json',secret_name:creationSecret(source),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
 export function taskSourceConfig(body,category){
   if(category!=='link')return {id:'',creation:'manual',verification:'manual'};
   const id=readText(body.link_source_id,32),creation=body.link_source_creation||'manual',verification=body.link_source_verification||'manual';
   if(id&&!slugPattern.test(id)||!['manual','api'].includes(creation)||!['manual','api_view','api_auto'].includes(verification)||(!id&&creation==='api')||(verification!=='manual'&&creation!=='api'))throw Error('Cấu hình nguồn rút gọn không hợp lệ');
-  return {id,creation,verification};
+  const method=body.link_source_method||'';
+  if(method&&!SOURCE_PROFILES.includes(method))throw Error('Hình thức tạo link không hợp lệ.');
+  return {id,creation,verification,...(creation==='api'&&method?{method}:{})};
 }
 export async function validateTaskSource(env,body,category){
   const config=taskSourceConfig(body,category);
   if(!config.id)return config;
-  const source=await getSource(env,config.id);
-  if(!source)throw Error('Không tìm thấy nguồn rút gọn');
+  const base=await getSource(env,config.id);
+  if(!base)throw Error('Không tìm thấy nguồn rút gọn');
+  const source=config.method?await getSource(env,config.id,config.method):base;
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
     if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view');
