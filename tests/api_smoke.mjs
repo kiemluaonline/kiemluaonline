@@ -2788,8 +2788,8 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'r1',name:'Test',email:'test@example.com',title:'Generic',category:'link',status:'pending',reward:10,evidence:'[LINK_RETURN_V1]; Nguồn: other_source; Alias: abc; View API: 0 (chờ đối soát doanh thu)'};
- const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async path=>path==='/api/admin/link-sources'?{sources:[{id:'other_source',name:'Other',view_ready:true,profiles:{quick:{view_ready:true}}},{id:'no_view',name:'No view',view_ready:false}]}:{reviews:[row],total:1},{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,String,String,()=>'',()=> '');
+ const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async path=>{assert.match(path,/^\/api\/admin\/reviews\?/);return {reviews:[row],total:1};},{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,String,String,()=>'',()=> '');
  const html=await render();
- assert.match(html,/Check View mọi nguồn/);assert.match(html,/value="other_source\|quick"/);assert.match(html,/value="no_view\|" disabled/);assert.match(html,/data-action="review-check-view" data-id="r1"/);assert.match(html,/data-form="review-source-lookup"/);
- console.log('PASS: universal review view lookup and direct per-record read-only check.');
+ assert.doesNotMatch(html,/Check View mọi nguồn|review-source-lookup/);assert.match(html,/data-action="review-check-view" data-id="r1"/);assert.match(html,/OTHER_SOURCE/);assert.match(html,/data-action="copy-check-view"/);assert.match(client,/data-form="link-source-test"/);
+ console.log('PASS: simplified review page keeps generic direct per-record check and source diagnostics.');
 }
