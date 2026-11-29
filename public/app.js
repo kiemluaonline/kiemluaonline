@@ -1529,15 +1529,15 @@ function sourceSettingsForm(source={}){
  <details class="source-help"><summary>Hướng dẫn Secret và trường dữ liệu</summary><p class="note">Header/Bearer dùng Secret riêng <code>${esc(viewSecret)}</code>. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Với {token} trong URL, dùng Secret tạo link. data.chart.*.views cộng các dòng của kỳ thống kê API trả về; không mặc định là lượt được tính tiền.</p></details>
  </div></details>
  <button class="btn sm source-save" type="submit">Lưu cấu hình ${label}</button></form>
- ${source.id?`<details class="source-part"><summary>${label} · Giới hạn lượt cấp</summary><div class="source-part-body">
+ ${source.id?`<details class="source-part"><summary>${label} · Giới hạn nguồn (tùy chọn)</summary><div class="source-part-body">
  <form data-form="link-source-quota" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
- <p class="note">0 = không giới hạn riêng. Đặt lại 00:00 giờ Việt Nam.</p>
+ <p class="note">0 = dùng giới hạn từng nhiệm vụ và quy tắc chung. Đặt lại 00:00 giờ Việt Nam.</p>
  <div class="source-quota-grid">
  ${f('account','Tài khoản / ngày',source.quota?.account??0,'type="number" min="0" max="1000" step="1" required')}
  ${f('ip','IP / nhóm IPv6 / ngày',source.quota?.ip??0,'type="number" min="0" max="1000" step="1" required')}
  ${f('browser','Mã trình duyệt / ngày',source.quota?.browser??0,'type="number" min="0" max="1000" step="1" required')}
  </div>
- <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Tính chung các nhiệm vụ của ${label}, kể cả cấp link lỗi hoặc chưa hoàn thành. IP dùng chung có thể hết lượt chung. Phiên cũ theo quy tắc cũ; phiên chưa lưu mã nguồn đối chiếu theo cấu hình nhiệm vụ hiện tại. Quy tắc chung vẫn áp dụng.</p></details>
+ <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Không cần nhập giống giới hạn nhiệm vụ. Đây là hạn mức bổ sung tính chung các nhiệm vụ của ${label}. Phiên đang cấp hoặc đã cấp còn hiệu lực giữ chỗ; phiên lỗi hoặc bị thay thế trước khi quay về không giữ chỗ. Phiên đã quay về vẫn tính lượt. IP dùng chung có thể hết lượt chung. Quy tắc chung vẫn áp dụng.</p></details>
  <button class="btn sm source-save" type="submit">Lưu giới hạn ${label}</button></form></div></details>
  <details class="source-part"><summary>${label} · Kiểm tra kết nối</summary><div class="source-part-body">
  <form data-form="link-source-test" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">

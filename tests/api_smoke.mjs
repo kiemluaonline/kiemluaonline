@@ -2237,6 +2237,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   throw Error('Unexpected provider URL');
  };
  try{
+  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},admCookie)).status,200);
   const start=await call('/api/tasks/'+taskId+'/start','POST',{},member.cookie,ip,device);
   assert.equal(start.status,200,JSON.stringify(start));assert.equal(start.data.task_url,'https://example.com/go/mock1');
   const newIP='203.0.113.210';
@@ -2273,6 +2274,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   assert.match(record.evidence,/Alias: mock2; View API: 1/);assert.match(record.evidence,/LINK_RETURN_RECOVERED_V1/);
   assert.equal(record.status,'pending');assert.equal(record.ip,newIP);
   assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,balance);
+  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:2,ip:2,browser:2},admCookie)).status,200);
   const failedTask=await call('/api/admin/tasks','POST',{title:'Mock timeout guard',category:'link',url:'',reward:3,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'api_view'},admCookie);
   assert.equal(failedTask.status,201,JSON.stringify(failedTask));
   let calls=0;
@@ -2280,9 +2282,18 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   const failedPath='/api/tasks/'+failedTask.data.id+'/start';
   const firstFailure=await call(failedPath,'POST',{},member.cookie,ip,device);
   assert.equal(firstFailure.status,502,JSON.stringify(firstFailure));
-  const secondFailure=await call(failedPath,'POST',{},member.cookie,ip,device);
-  assert.equal(secondFailure.status,409,JSON.stringify(secondFailure));
-  assert.equal(calls,1,'Uncertain upstream error must never trigger another create automatically');
+  assert.equal(calls,1,'No automatic provider retry');
+  const failedAttempt=sqlite.prepare('SELECT id,expires_at FROM task_attempts WHERE task_id=?').get(failedTask.data.id);
+  assert.equal(failedAttempt.expires_at,0,'Failed issuance releases reservation');
+  assert.equal((await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:failedAttempt.id},member.cookie,ip,device)).status,409,'Failed session cannot return');
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/mock-retry'}),{headers:{'Content-Type':'application/json'}});};
+  const retried=await call(failedPath,'POST',{},member.cookie,ip,device);
+  assert.equal(retried.status,200,JSON.stringify(retried));
+  assert.notEqual(retried.data.attempt_id,failedAttempt.id);
+  assert.equal(calls,2,'Only explicit retry creates a fresh alias');
+  assert.equal((await call(failedPath,'POST',{},member.cookie,ip,device)).data.attempt_id,retried.data.attempt_id);
+  assert.equal(calls,2,'Active same-network session reuses alias');
+  assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,balance);
  }finally{globalThis.fetch=originalFetch;delete env.LINK_PROVIDER_TOKEN_MOCK_SOURCE;}
  console.log('PASS: real member start path with mock provider, one alias reused, direct submit blocked, API view audit, wallet untouched.');
 }
