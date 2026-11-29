@@ -77,3 +77,28 @@ try{
  assert.equal(calls,3);
  console.log('PASS: API error releases quota, explicit same-network restart generates fresh alias, retired link cannot return, reload preserves count, abandon consumes one daily slot, no reward.');
 }finally{globalThis.fetch=savedFetch;}
+
+ // Azlink without a View API: unique link, CAPTCHA, pending manual review, no auto reward.
+ {
+ env.LINK_PROVIDER_TOKEN_AZLINK='fixture-azlink-secret';
+ const cfg={title:'Azlink manual fixture',category:'link',url:'',reward:250,review_mode:'manual',repeat_policy:'daily',link_24h_limit:2,is_active:true,link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual'};
+ for(const verification of ['api_view','api_auto']) assert.equal((await call('/api/admin/tasks','POST',{...cfg,link_source_verification:verification},adm.cookie)).status,400);
+ const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201,JSON.stringify(made));
+ const ip2='203.0.113.218',device2='aabb4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'Azlink fixture',email:'azlink-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip2,device2);
+ assert.equal(m.status,201,JSON.stringify(m));
+ const b0=(await call('/api/me','GET',undefined,m.cookie,ip2,device2)).data.balance;
+ let creates=0;
+ try{
+  globalThis.fetch=async raw=>{const u=new URL(raw);assert.equal(u.hostname,'azlink.io');assert.equal(u.pathname,'/st');creates++;return new Response('https://azlink.io/fixture'+creates,{headers:{'Content-Type':'text/plain'}});};
+  const path='/api/tasks/'+made.data.id;
+  const start=await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip2,device2);
+  assert.equal(start.status,200,JSON.stringify(start));assert.equal(start.data.task_url,'https://azlink.io/fixture1');
+  const gate=await call(path+'/return','POST',{link_session:start.data.attempt_id},m.cookie,ip2,device2);assert.equal(gate.status,200,JSON.stringify(gate));
+  const submitted=await call(path+'/return','POST',{link_session:start.data.attempt_id,answer:gate.data.a+gate.data.b},m.cookie,ip2,device2);
+  assert.equal(submitted.status,200,JSON.stringify(submitted));assert.equal(submitted.data.status,'pending');
+  assert.equal(creates,1,'No view API fetch in manual mode');
+  assert.equal((await call('/api/me','GET',undefined,m.cookie,ip2,device2)).data.balance,b0);
+  console.log('PASS: Azlink creation-only source publishes, issues unique link, submits pending manual reconciliation, never auto-credits.');
+ }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
+ }

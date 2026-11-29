@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {normalizeSource,createSourceLink,checkSourceView,taskSourceConfig,secretName,valueAt,SourceDiagnosticError,sourceToken,autoRewardEnabled,autoRewardEligible} from '../src/link-sources.js';
+import {normalizeSource,createSourceLink,checkSourceView,taskSourceConfig,secretName,valueAt,SourceDiagnosticError,sourceToken,sourceReady,viewReady,validateTaskSource,autoRewardEnabled,autoRewardEligible} from '../src/link-sources.js';
 const source=normalizeSource({id:'trafficvn',name:'TrafficVN',host:'trafficvn.com',short_host:'trafficvn.com',create_url:'https://trafficvn.com/apidevelop?api={token}&url={destination}',short_path:'shortenedUrl',view_url:'https://trafficvn.com/api/views/{alias}',view_path:'data.views'});
 assert.equal(secretName(source.id),'LINK_PROVIDER_TOKEN_TRAFFICVN');
 const response=x=>new Response(JSON.stringify(x),{headers:{'Content-Type':'application/json'}});
@@ -49,6 +49,14 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
 
 {
  const az=normalizeSource({id:'azlink',name:'Azlink',host:'azlink.io',short_host:'azlink.io',create_url:'https://azlink.io/st?apikey={token}&url={destination}&format=text'});
+ const env={LINK_PROVIDER_TOKEN_AZLINK:'fixture-secret',DB:{prepare:()=>({bind:()=>({first:async()=>null})})}};
+ assert.equal(sourceReady(env,az),true,'Azlink creation is independent of view API');
+ assert.equal(viewReady(env,az),false);
+ assert.equal(sourceReady({},az),false,'Creation still requires the key');
+ const cfg={link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true};
+ assert.equal((await validateTaskSource(env,cfg,'link')).verification,'manual');
+ for(const verification of ['api_view','api_auto'])await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:verification},'link'),/API kiểm tra view/);
+ await assert.rejects(validateTaskSource({...env,LINK_PROVIDER_TOKEN_AZLINK:''},cfg,'link'),/API tạo link/);
  const destination='https://nhiemvu.click/verify-link?a=1&b=2';
  assert.deepEqual(await createSourceLink(az,destination,'fixture-secret',async(url,options)=>{
   assert.equal(new URL(url).searchParams.get('url'),destination);

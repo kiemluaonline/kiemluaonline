@@ -1512,7 +1512,7 @@ function sourceSettingsForm(source={}){
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
  </div></details>
  <details class="source-part"><summary>${label} · API tạo Link</summary><div class="source-part-body">
- ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Chờ xác nhận API kiểm tra lượt và sự chấp thuận của đối tác.</p>':''}
+ ${source.id==='azlink'?'<p class="note">Quick Link dạng text. Không có API kiểm tra lượt thì chọn Admin đối soát.</p>':''}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
  ${s('create_format','Dữ liệu trả về',[['json','JSON'],['text','Link dạng chữ (text)']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
@@ -1521,7 +1521,7 @@ function sourceSettingsForm(source={}){
  ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}
  <p class="note">Secret Cloudflare: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Không dán key thật vào ô API.</p>
  </div></details>
- <details class="source-part"><summary>${label} · API kiểm tra lượt</summary><div class="source-part-body">
+ <details class="source-part"><summary>${label} · API kiểm tra lượt (tùy chọn)</summary><div class="source-part-body">
  ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
  ${f('view_path','Trường JSON chứa lượt hợp lệ',source.view_path||'','placeholder="views, data.views hoặc data.chart.*.views"')}
  ${s('view_auth','Xác thực API',authChoices,source.view_auth||'query')}
