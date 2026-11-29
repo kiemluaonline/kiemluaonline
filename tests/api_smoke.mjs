@@ -678,7 +678,8 @@ assert.equal((await call('/api/admin/settings','PUT',{
   quota_link_device_exclusive:'0',quota_link_tasks_device_24h:'0'
 },admCookie)).status,200);
 const otherIP='203.0.113.10';
-const browserID='11111111-2222-4333-8444-555555555555';
+// A fresh browser isolates this quota fixture from earlier member claims.
+const browserID='b9911111-2222-4333-8444-555555555555';
 const user2=await call('/api/auth/register','POST',{name:'Người dùng hai',email:'quota2@example.com',password:'test-password-2026',accept_terms:'yes'},'',otherIP,browserID);
 assert.equal(user2.status,201,JSON.stringify(user2));
 async function claimFor(cookieFor, taskFor, ipFor=otherIP, deviceFor=browserID){
