@@ -931,25 +931,27 @@ function linkNetworkPattern(ip){
   return parts.slice(0,4).join(':')+':%';
  return value;
 }
+const LINK_IP_OWNERS=`SELECT c.user_id,c.task_id,c.ip FROM task_completions c JOIN tasks t ON t.id=c.task_id
+ WHERE t.category='link' AND c.status IN ('pending','approved') AND date(c.created_at,'+7 hours')=date('now','+7 hours')
+ UNION ALL SELECT a.user_id,a.task_id,a.ip FROM task_attempts a JOIN tasks t ON t.id=a.task_id
+ WHERE t.category='link' AND a.available_at<0 AND date(datetime(-a.available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours')
+ AND NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.id=a.consumed_by AND c.status IN ('pending','approved') AND date(c.created_at,'+7 hours')=date('now','+7 hours'))`;
 async function linkIPUsage(env,ip,userId,taskId=null){
  if(!ip||ip==='unknown'||ip==='local')return {total:0,other:0};
  const row=await env.DB.prepare(
   "SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN c.user_id<>? THEN 1 ELSE 0 END),0) other "+
-  "FROM task_completions c JOIN tasks t ON t.id=c.task_id "+
-  "WHERE t.category='link' AND c.ip LIKE ? AND c.status IN ('pending','approved') "+
-  "AND date(c.created_at,'+7 hours')=date('now','+7 hours') AND (? IS NULL OR c.task_id=?)"
+  "FROM ("+LINK_IP_OWNERS+") c WHERE lower(c.ip) LIKE ? AND (? IS NULL OR c.task_id=?)"
  ).bind(userId,linkNetworkPattern(ip),taskId,taskId).first();
  return {total:Number(row?.total||0),other:Number(row?.other||0)};
 }
 
-// The guard runs in the same D1 write as the attempt reservation, BEFORE any provider API call.
-// Only other accounts are considered. Keep the current per-task IP / all-Link browser scopes.
-// Active reservations are not proof of a completed or paid visit.
+// Shared IP ownership begins only at the first server-recorded return, not at link issuance.
+// The same guard is checked atomically on start and arrival; browser exclusivity remains separate.
 const LINK_START_CONFLICT=`SELECT CASE
  WHEN ?=1 AND EXISTS(
   SELECT 1 FROM task_attempts a JOIN tasks t ON t.id=a.task_id
   WHERE t.category='link' AND a.user_id<>? AND a.task_id=? AND lower(a.ip) LIKE ?
-    AND a.consumed_by IS NULL AND ((a.expires_at>? AND date(a.created_at,'+7 hours')=date('now','+7 hours')) OR (a.available_at<0 AND date(datetime(-a.available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours')))
+    AND a.available_at<0 AND date(datetime(-a.available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours')
  ) THEN 'link_reserved_ip'
  WHEN ?=1 AND EXISTS(
   SELECT 1 FROM task_attempts a JOIN tasks t ON t.id=a.task_id
@@ -970,14 +972,14 @@ const LINK_START_CONFLICT=`SELECT CASE
 function linkStartConflictArgs(settings,userId,taskId,ip,code,at){
  const ipOn=settings.quota_link_ip_exclusive!=='0'?1:0,deviceOn=settings.quota_link_device_exclusive!=='0'?1:0;
  const network=linkNetworkPattern(ip);
- return [ipOn,userId,taskId,network,at,deviceOn,userId,code,at,ipOn,userId,taskId,network,deviceOn,userId,code];
+ return [ipOn,userId,taskId,network,deviceOn,userId,code,at,ipOn,userId,taskId,network,deviceOn,userId,code];
 }
-async function denyLinkStartConflict(env,req,userId,taskId,args){
+async function denyLinkStartConflict(env,req,userId,taskId,args,stage='start'){
  const row=await env.DB.prepare(LINK_START_CONFLICT+' AS reason').bind(...args).first();
  const reason=row?.reason;
  if(!reason)return;
  const browser=reason==='link_reserved_browser'||reason==='link_browser_owner';
- await event(env,req,browser?'link_browser_quota_denied':'link_ip_quota_denied',userId,reason+':'+taskId+'|start');
+ await event(env,req,browser?'link_browser_quota_denied':'link_ip_quota_denied',userId,reason+':'+taskId+'|'+stage);
  fail(429,browser?'Mã trình duyệt này đang được tài khoản khác sử dụng cho nhiệm vụ Link. Chưa cấp Link.':'Mạng này đã có tài khoản khác giữ lượt nhiệm vụ này. Chưa cấp Link.',{quota_scope:reason});
 }
 
@@ -1468,9 +1470,8 @@ async function handler(req, env) {
       settings.quota_link_device_exclusive!=='0'&&browserUsed.other>0?'link_browser_owner':null;
     const denied=null;
     const ipOwners=settings.quota_link_ip_exclusive!=='0'&&ip!=='unknown'&&ip!=='local'
-      ?await env.DB.prepare(`SELECT DISTINCT c.task_id FROM task_completions c JOIN tasks t ON t.id=c.task_id
-        WHERE t.category='link' AND t.is_active=1 AND c.ip LIKE ? AND c.user_id<>?
-          AND c.status IN ('pending','approved') AND date(c.created_at,'+7 hours')=date('now','+7 hours')`).bind(linkNetworkPattern(ip),me.id).all()
+      ?await env.DB.prepare(`SELECT DISTINCT c.task_id FROM (${LINK_IP_OWNERS}) c JOIN tasks t ON t.id=c.task_id
+        WHERE t.is_active=1 AND lower(c.ip) LIKE ? AND c.user_id<>?`).bind(linkNetworkPattern(ip),me.id).all()
       :{results:[]};
     const ipBlockedTasks=new Set(ipOwners.results.map(r=>r.task_id));
     // Record at most one passive warning per task/day on this network.
@@ -1673,6 +1674,7 @@ async function handler(req, env) {
       if(!mark.meta?.changes){
         const same=await env.DB.prepare('SELECT * FROM task_attempts WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0 AND device_code=?').bind(attempt.id,me.id,attempt.device_code).first();
         if(!same){
+          await denyLinkStartConflict(env,req,me.id,task.id,arrivalConflict,'return');
           const receipt=await savedReturn();
           if(receipt)return json(receipt);
           fail(409,'Bạn còn phiên xác minh khác hoặc phiên đã thay đổi. Hãy giữ Link và liên hệ Admin nếu chưa thấy kết quả.');
@@ -2644,10 +2646,11 @@ async function handler(req, env) {
            ORDER BY CASE WHEN c.status IN ('pending','approved') THEN 0 ELSE 1 END,c.created_at,c.id LIMIT 1) AS related_completion_id,
           (SELECT x.id FROM task_attempts x JOIN tasks xt ON xt.id=x.task_id
            WHERE xt.category='link' AND x.user_id<>a.user_id AND x.created_at<=a.created_at
-            AND x.expires_at>CAST(strftime('%s',a.created_at) AS INTEGER)*1000
-            AND date(x.created_at,'+7 hours')=date(a.created_at,'+7 hours')
-            AND ((a.reason='link_reserved_ip' AND lower(x.ip) LIKE a.network_pattern AND x.task_id=a.alert_task_id)
-              OR (a.reason='link_reserved_browser' AND x.device_code=a.device_code))
+            AND ((a.reason IN ('link_owner','link_reserved_ip') AND lower(x.ip) LIKE a.network_pattern AND x.task_id=a.alert_task_id
+              AND x.available_at<0 AND date(datetime(-x.available_at/1000,'unixepoch'),'+7 hours')=date(a.created_at,'+7 hours')
+              AND -x.available_at<=(CAST(strftime('%s',a.created_at) AS INTEGER)+1)*1000)
+              OR (a.reason='link_reserved_browser' AND x.device_code=a.device_code AND x.expires_at>CAST(strftime('%s',a.created_at) AS INTEGER)*1000
+              AND date(x.created_at,'+7 hours')=date(a.created_at,'+7 hours')))
            ORDER BY x.created_at DESC,x.id LIMIT 1) AS related_attempt_id
         FROM alerts a LEFT JOIN tasks t ON t.id=a.alert_task_id
       )

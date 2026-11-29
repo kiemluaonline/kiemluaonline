@@ -159,3 +159,32 @@ try{
   console.log('PASS: same provider supports both configured methods, correct keys, shared source quota and manual reconciliation.');
  }finally{globalThis.fetch=savedFetch;}
  }
+
+ // Shared network: first arrival wins, not first start. Abandoned arrival retains ownership.
+ {
+ const cfg={title:'Shared network arrival fixture',category:'link',url:'',reward:12,review_mode:'manual',repeat_policy:'daily',link_24h_limit:3,is_active:true,link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual'};
+ env.LINK_PROVIDER_TOKEN_AZLINK='fixture-only';
+ const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201);
+ const ip='203.0.113.232',a='abcd4567-1234-4123-8123-123456789abc',b='bcde4567-1234-4123-8123-123456789abc';
+ const reg=(email,device)=>call('/api/auth/register','POST',{name:'Shared fixture',email,password:'test-password-2026',accept_terms:'yes'},'',ip,device);
+ const A=await reg('race-a@example.com',a),B=await reg('race-b@example.com',b);assert.equal(A.status,201);assert.equal(B.status,201);
+ let calls=0;const path='/api/tasks/'+made.data.id;
+ const post=(m,d,route,body)=>call(path+route,'POST',body,m.cookie,ip,d);
+ try{
+ globalThis.fetch=async()=>new Response('https://azlink.io/race'+(++calls),{headers:{'Content-Type':'text/plain'}});
+ const first=await post(A,a,'/start',{restart_unreturned:true});assert.equal(first.status,200,JSON.stringify(first));
+ const second=await post(B,b,'/start',{restart_unreturned:true});assert.equal(second.status,200,JSON.stringify(second));
+ const arrived=await post(B,b,'/return',{link_session:second.data.attempt_id});assert.equal(arrived.status,200,JSON.stringify(arrived));
+ assert.equal((await post(A,a,'/return',{link_session:first.data.attempt_id})).status,429);
+ assert.equal((await post(B,b,'/return',{link_session:second.data.attempt_id})).status,200);
+ const getTask=async(m,d)=>(await call('/api/tasks','GET',undefined,m.cookie,ip,d)).data.tasks.find(x=>x.id===made.data.id);
+ assert.equal((await getTask(A,a)).link_blocked,'link_owner');assert.equal((await getTask(A,a)).link_24h_count,0);assert.equal((await getTask(B,b)).link_24h_count,1);
+ assert.equal((await post(B,b,'/return',{link_session:second.data.attempt_id,abandon:true})).status,200);
+ assert.equal((await post(A,a,'/start',{restart_unreturned:true})).status,429);
+ assert.equal((await getTask(A,a)).link_blocked,'link_owner');
+ const next=await post(B,b,'/start',{restart_unreturned:true});assert.equal(next.status,200,JSON.stringify(next));assert.equal((await getTask(B,b)).link_24h_count,1);
+ const other=await call('/api/admin/tasks','POST',{...cfg,title:'Independent task fixture'},adm.cookie);assert.equal(other.status,201);
+ assert.equal((await call('/api/tasks/'+other.data.id+'/start','POST',{restart_unreturned:true},A.cookie,ip,a)).status,200);
+ console.log('PASS: shared IP both can start; later starter wins first return; abandoned ownership persists; winner keeps remaining slots; another task independent.');
+ }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
+ }
