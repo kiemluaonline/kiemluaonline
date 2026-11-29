@@ -66,7 +66,7 @@ export async function payoutAccountsPage({api,esc,heading,bankList,embedded=fals
       Đặt làm tài khoản mặc định</label>
     <button type="submit" class="btn saved-payout-save">${current?'Lưu thay đổi':'＋ Lưu tài khoản nhận tiền'}</button>
     ${current?'<button type="button" class="btn alt" data-action="payout-account-cancel">Hủy chỉnh sửa</button>':''}
-    <p class="saved-payout-hint">Lưu tài khoản không tự động gửi yêu cầu rút tiền. Khi rút, bạn vẫn phải xác nhận số Lúa và phí trước khi gửi.</p>
+    <p class="saved-payout-hint">Lưu tài khoản không tự động gửi yêu cầu rút tiền. Khi rút, bạn vẫn phải xác nhận số Bắp và phí trước khi gửi.</p>
    </form>
   </div>
   <div class="saved-payout-foot"><p>Yêu cầu rút cũ vẫn giữ thông tin người nhận tại thời điểm gửi, kể cả khi sửa hoặc xóa tài khoản đã lưu.</p></div>
