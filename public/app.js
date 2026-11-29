@@ -1707,7 +1707,7 @@ async function adminReviews(){
  <div class="review-compact-top"><div class="review-person"><strong>${esc(c.name)}</strong><small>${esc(c.email)}</small></div><div class="review-reward"><strong>${fmt(c.reward)} Lúa</strong>${chip(c.status)}</div></div>
  <div class="review-compact-meta"><strong>${esc(c.title)}</strong><span>${dt(c.created_at)}</span></div>
  ${c.evidence_removed?'<span class="small muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="review-photo-line"><span>📷 Đã gửi ảnh</span><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<div class="review-return-line"><strong class="green">🔗 Đã quay về và giải phép tính</strong>${c.status==='pending'?'<small>Chưa xác nhận doanh thu</small>':''}</div>${renderReviewCheckView(c)}`:''}
- ${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?`<p class="review-fast-warning">⚠️ Quay về quá nhanh · cần đối soát riêng</p>`:''}
+ ${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?`<p class="review-fast-warning admin-link-risk-warning">⚠️ Quay về quá nhanh · cần đối soát riêng</p>`:''}
  <details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng</summary>
  ${c.category==='link'?`<div class="admin-task-audit">
   <div><strong>📱 Mở:</strong> ${esc(c.started_device)}</div>
