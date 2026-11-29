@@ -1,4 +1,4 @@
-import {getSource,sourceReady,viewReady,autoRewardEnabled} from './link-sources.js';
+import {getSource,sourceReady,viewReady,autoRewardEnabled,presentSource} from './link-sources.js';
 const HEARTBEAT='ops:last_link_reconciliation';
 export async function recordLinkRun(env,run){
  await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(HEARTBEAT,JSON.stringify(run)).run();
@@ -33,8 +33,29 @@ export async function operationsStatus(env,settings){
   }
   rows.push({id:task.id,title:task.title,source:sourceName,method,mode,status});
  }
+ const health=[];
+ const has=k=>typeof env[k]==='string'&&Boolean(env[k].trim());
+ const check=(name,label,required=true)=>health.push({name,label,status:has(name)?'configured':required?'missing':'optional'});
+ check('DEVICE_SALT','Định danh thiết bị');
+ check('GOOGLE_CLIENT_ID','Đăng nhập Google');
+ check('GOOGLE_CLIENT_SECRET','Đăng nhập Google');
+ check('SETUP_KEY','Thiết lập Admin',false);
+ check('IPAPI_API_KEY','Kiểm tra IP / VPN',settings.link_proxy_enabled==='1');
+ check('AF4_TURNSTILE_SITE_KEY','Turnstile',env.AF4_TURNSTILE_ENABLED==='1');
+ check('AF4_TURNSTILE_SECRET_KEY','Turnstile',env.AF4_TURNSTILE_ENABLED==='1');
+ const saved=await env.DB.prepare("SELECT key FROM settings WHERE key LIKE 'link_source_config:%' OR key LIKE 'link_source_profile:%'").all();
+ for(const row of saved.results){
+  const parts=row.key.split(':');
+  try{
+   const source=await getSource(env,parts[1],parts[2]||'');
+   if(!source)continue;
+   const p=presentSource(env,source);
+   if(source.create_auth||source.create_url?.includes('{token}'))check(p.secret_name,source.name+' · Tạo link');
+   if(source.view_url&&(source.view_auth||source.view_url.includes('{token}')))check(p.view_secret_name,source.name+' · Check View');
+  }catch{health.push({name:parts[1],label:'Cấu hình nguồn không đọc được',status:'missing'});}
+ }
  const last=heartbeat?JSON.parse(heartbeat.value):null;
- return {checked_at:new Date().toISOString(),last_run:last,auto_today:{count:Number(activity.n),lua:Number(activity.lua)},tasks:rows,queues:{reviews:queues[0].n,withdrawals:queues[1].n,shop:queues[2]?.n??null,cards:queues[3]?.n??null},
+ return {health,checked_at:new Date().toISOString(),last_run:last,auto_today:{count:Number(activity.n),lua:Number(activity.lua)},tasks:rows,queues:{reviews:queues[0].n,withdrawals:queues[1].n,shop:queues[2]?.n??null,cards:queues[3]?.n??null},
  security:{risk_holds:Number(riskHolds?.n||0),throttle_events:Number(securityEvents.results.find(x=>x.event_type==='link_request_limited')?.n||0),challenge_verified:Number(securityEvents.results.find(x=>x.event_type==='af4_challenge_verified')?.n||0),turnstile_enabled:env.AF4_TURNSTILE_ENABLED==='1',turnstile_configured:Boolean(String(env.AF4_TURNSTILE_SITE_KEY||'').trim()&&String(env.AF4_TURNSTILE_SECRET_KEY||'').trim())},
  configuration:{google:Boolean(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),device_salt:Boolean(env.DEVICE_SALT),proxy_enabled:settings.link_proxy_enabled==='1',proxy_key:Boolean(String(env.IPAPI_API_KEY||'').trim())}};
 }
