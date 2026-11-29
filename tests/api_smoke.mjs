@@ -2757,7 +2757,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.match(html,/<details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng<\/summary>/);
  assert.ok(html.indexOf('data-action="copy-check-view"')<html.indexOf('class="review-more"'));
  assert.ok(html.indexOf('data-action="copy-ip"')>html.indexOf('class="review-more"'));
- assert.ok(html.indexOf('class="review-fast-warning"')<html.indexOf('class="review-more"'));
+ assert.ok(html.indexOf('class="review-fast-warning admin-link-risk-warning"')<html.indexOf('class="review-more"'));
  assert.match(html,/data-fast-return="1"/);assert.match(html,/data-status="approved"/);assert.match(html,/data-status="rejected"/);
  assert.doesNotMatch(html,/<table/);
  console.log('PASS: compact review cards preserve copy, risk warning, evidence, and review actions.');
