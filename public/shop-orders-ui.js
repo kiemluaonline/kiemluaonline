@@ -5,10 +5,10 @@ function askOrderConfirm(message){
 }
 export function shopOrderMeta(status) {
  const entries={
-  pending:{text:'Chờ xác minh',symbol:'⌛',color:'pending',summary:'Đã tiếp nhận ID đơn hàng của bạn. Hệ thống đang chờ Admin kiểm tra và xác nhận thông tin.',rewardLabel:'Lúa chưa xác định'},
-  provisional:{text:'Tạm duyệt – Chờ giải quyết',symbol:'◷',color:'provisional',summary:'ID đơn hàng đã được xác minh hợp lệ. Đơn đang được theo dõi và chờ hoàn tất.',rewardLabel:'Lúa dự kiến nhận'},
-  resolved:{text:'Đã giải quyết',symbol:'✓',color:'resolved',summary:'Chúc mừng! Đơn hàng đã hoàn tất hợp lệ và phần thưởng đã được ghi vào ví Lúa.',rewardLabel:'Lúa đã nhận'},
-  rejected:{text:'Từ chối',symbol:'✕',color:'rejected',summary:'Rất tiếc, đơn hàng không đáp ứng điều kiện nhận thưởng hoặc đã bị hủy, hoàn trả.',rewardLabel:'Không được cộng Lúa'}
+  pending:{text:'Chờ xác minh',symbol:'⌛',color:'pending',summary:'Đã tiếp nhận ID đơn hàng của bạn. Hệ thống đang chờ Admin kiểm tra và xác nhận thông tin.',rewardLabel:'Bắp chưa xác định'},
+  provisional:{text:'Tạm duyệt – Chờ giải quyết',symbol:'◷',color:'provisional',summary:'ID đơn hàng đã được xác minh hợp lệ. Đơn đang được theo dõi và chờ hoàn tất.',rewardLabel:'Bắp dự kiến nhận'},
+  resolved:{text:'Đã giải quyết',symbol:'✓',color:'resolved',summary:'Chúc mừng! Đơn hàng đã hoàn tất hợp lệ và phần thưởng đã được ghi vào ví Bắp.',rewardLabel:'Bắp đã nhận'},
+  rejected:{text:'Từ chối',symbol:'✕',color:'rejected',summary:'Rất tiếc, đơn hàng không đáp ứng điều kiện nhận thưởng hoặc đã bị hủy, hoàn trả.',rewardLabel:'Không được cộng Bắp'}
  };
  return entries[status]||entries.pending;
 }
@@ -35,14 +35,14 @@ export async function shopOrdersPage(ctx){
  const orders=info.orders||[],history=info.events||[];
  const accrued=orders.filter(x=>x.status==='resolved').reduce((s,x)=>s+Number(x.reward_lua||0),0);
  const pending=orders.filter(x=>['pending','provisional'].includes(x.status)).length;
- return `<div class="sorder-page sorder-customer">${heading('Đơn hàng & Lúa','Theo dõi tình trạng đơn hàng, Lúa dự kiến và phần thưởng đã nhận sau khi giải quyết.')}
+ return `<div class="sorder-page sorder-customer">${heading('Đơn hàng & Bắp','Theo dõi tình trạng đơn hàng, Bắp dự kiến và phần thưởng đã nhận sau khi giải quyết.')}
    <section class="sorder-summary" aria-label="Tổng quan đơn hàng">
     <div class="sorder-summary-card"><span>🛍️ Đơn đã báo</span><strong>${fmt(orders.length)}</strong><small>Đơn đang lưu trong tài khoản</small></div>
     <div class="sorder-summary-card"><span>⌛ Đang xử lý</span><strong>${fmt(pending)}</strong><small>Chờ xác minh / giải quyết</small></div>
-    <div class="sorder-summary-card sorder-summary-lua"><span>🌾 Lúa đã nhận</span><strong>${fmt(accrued)}</strong><small>Không tính Lúa dự kiến</small></div>
+    <div class="sorder-summary-card sorder-summary-lua"><span>🌽 Bắp đã nhận</span><strong>${fmt(accrued)}</strong><small>Không tính Bắp dự kiến</small></div>
    </section>
-   <section class="sorder-intro"><div><strong>Bạn đã đặt hàng trên TikTok Shop?</strong><p>Sau khi mua qua gian hàng hoặc liên kết của Admin, trở lại Mua sắm nhận Lúa và bấm “Đã mua? Báo đơn” để nhập ID đơn TikTok. Không cần chọn sản phẩm; Admin sẽ kiểm tra nguồn mua trước khi xét Lúa.</p></div><button type="button" class="btn" data-go="shop">🛍️ Đến gian hàng</button></section>
-   <aside class="sorder-origin-policy" role="note"><strong>⚠️ Chỉ xét Lúa cho đơn mua đúng trang trưng bày của Admin</strong><p>Đơn phải được đặt qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm tại Trạm Có Lúa. Mua ở nơi khác sẽ không được tính thưởng Lúa, kể cả khi gửi ID đơn hàng.</p></aside>
+   <section class="sorder-intro"><div><strong>Bạn đã đặt hàng trên TikTok Shop?</strong><p>Sau khi mua qua gian hàng hoặc liên kết của Admin, trở lại Mua sắm nhận Bắp và bấm “Đã mua? Báo đơn” để nhập ID đơn TikTok. Không cần chọn sản phẩm; Admin sẽ kiểm tra nguồn mua trước khi xét Bắp.</p></div><button type="button" class="btn" data-go="shop">🛍️ Đến gian hàng</button></section>
+   <aside class="sorder-origin-policy" role="note"><strong>⚠️ Chỉ xét Bắp cho đơn mua đúng trang trưng bày của Admin</strong><p>Đơn phải được đặt qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm tại Trạm Có Bắp. Mua ở nơi khác sẽ không được tính thưởng Bắp, kể cả khi gửi ID đơn hàng.</p></aside>
    ${alerts.unread?`<div class="sorder-notice" role="status" aria-live="polite">🔔 Có <strong>${fmt(alerts.unread)} đơn hàng vừa được cập nhật</strong>. Xem trạng thái mới và phần thưởng bên dưới.</div>`:''}
    <div class="sorder-section-heading"><h2>Lịch sử đơn hàng</h2><span>${fmt(orders.length)} đơn</span></div>
    ${orders.length?`<div class="sorder-list">${orders.map(o=>{
@@ -58,26 +58,26 @@ export async function shopOrdersPage(ctx){
        <details class="sorder-reference"><summary>Xem ID đơn hàng đầy đủ</summary><code>${esc(o.order_reference)}</code></details>
        <div class="sorder-status-explain sorder-status-explain-${meta.color}"><span class="sorder-status-explain-icon" aria-hidden="true">${meta.symbol}</span><div><strong>${meta.text}</strong><p>${meta.summary}</p></div></div>
        ${o.status==='rejected'
-          ?`<div class="sorder-rejection sorder-rejection-final"><strong>✕ Không được cộng Lúa</strong><span>Đơn hàng không đủ điều kiện nhận Lúa.</span></div>`
+          ?`<div class="sorder-rejection sorder-rejection-final"><strong>✕ Không được cộng Bắp</strong><span>Đơn hàng không đủ điều kiện nhận Bắp.</span></div>`
           :shopOrderSteps(o.status)}
        ${o.status==='resolved'
-         ?`<div class="sorder-award sorder-award-final"><span>🌾 Lúa đã nhận</span><strong>+${fmt(o.reward_lua)} Lúa</strong><small>Đã cộng vào ví Lúa</small></div>`
+         ?`<div class="sorder-award sorder-award-final"><span>🌽 Bắp đã nhận</span><strong>+${fmt(o.reward_lua)} Bắp</strong><small>Đã cộng vào ví Bắp</small></div>`
          :o.status==='provisional'&&Number(o.estimated_reward_lua)>0
-           ?`<div class="sorder-estimate" aria-label="Lúa dự kiến chưa chính thức">
-              <div class="sorder-estimate-head"><span>🌾 Lúa dự kiến nhận</span><span class="sorder-estimate-sparkle">✦</span></div>
-              <div class="sorder-estimate-amount">~ ${fmt(o.estimated_reward_lua)} <small>Lúa</small></div>
-              <div class="sorder-estimate-wallet">◷ Chưa cộng vào ví Lúa</div>
-              <p><strong>Lưu ý:</strong> Số Lúa trên chỉ là dự kiến, có thể tăng hoặc giảm tùy theo kết quả giải quyết đơn hàng. Lúa chính thức chỉ được cập nhật khi đơn hàng đã giải quyết. Đơn không đủ điều kiện sẽ không được nhận thưởng.</p>
+           ?`<div class="sorder-estimate" aria-label="Bắp dự kiến chưa chính thức">
+              <div class="sorder-estimate-head"><span>🌽 Bắp dự kiến nhận</span><span class="sorder-estimate-sparkle">✦</span></div>
+              <div class="sorder-estimate-amount">~ ${fmt(o.estimated_reward_lua)} <small>Bắp</small></div>
+              <div class="sorder-estimate-wallet">◷ Chưa cộng vào ví Bắp</div>
+              <p><strong>Lưu ý:</strong> Số Bắp trên chỉ là dự kiến, có thể tăng hoặc giảm tùy theo kết quả giải quyết đơn hàng. Bắp chính thức chỉ được cập nhật khi đơn hàng đã giải quyết. Đơn không đủ điều kiện sẽ không được nhận thưởng.</p>
              </div>`
            :o.status==='pending'
-             ?`<div class="sorder-wait sorder-wait-pending">🌾 <strong>Lúa: Chưa xác định</strong><span>Chờ Admin xác minh ID đơn hàng.</span></div>`
-             :o.status==='provisional'?`<div class="sorder-wait">🌾 Chưa có Lúa dự kiến. Lúa chưa được cộng vào ví.</div>`:''}
+             ?`<div class="sorder-wait sorder-wait-pending">🌽 <strong>Bắp: Chưa xác định</strong><span>Chờ Admin xác minh ID đơn hàng.</span></div>`
+             :o.status==='provisional'?`<div class="sorder-wait">🌽 Chưa có Bắp dự kiến. Bắp chưa được cộng vào ví.</div>`:''}
        <details class="sorder-timeline"><summary>Xem lịch sử xử lý <span aria-hidden="true">⌄</span></summary>
        <ol>${events.map(e=>`<li><strong>${shopOrderMeta(e.status).text}</strong><small>${esc(dt(e.created_at))}</small><p>${e.status==='pending'?'Đã tiếp nhận ID đơn hàng.':e.status==='provisional'?'ID đơn đã được xác minh, đang chờ hoàn tất.':e.status==='resolved'?'Đơn đã giải quyết và phần thưởng đã vào ví.':e.status==='rejected'?'Đơn hàng không đủ điều kiện nhận thưởng.':'Trạng thái đã cập nhật.'}</p></li>`).join('')}</ol>
        </details>
      </article>`;
-   }).join('')}</div>`:`<div class="sorder-empty"><span>📦</span><h3>Chưa có đơn hàng nào</h3><p>Sau khi mua qua gian hàng của Admin, vào Mua sắm nhận Lúa và bấm “Đã mua? Báo đơn” để gửi ID, sau đó theo dõi thưởng Lúa tại đây.</p><button type="button" class="btn" data-go="shop">Xem sản phẩm →</button></div>`}
-   <div class="sorder-footnote">Đây là trạng thái cập nhật trên Trạm Có Lúa, không phải dữ liệu đơn hàng đồng bộ trực tiếp từ TikTok. Lúa dự kiến không phải phần thưởng đã nhận. Lúa chính thức chỉ được cộng khi đơn hợp lệ và được giải quyết.</div>
+   }).join('')}</div>`:`<div class="sorder-empty"><span>📦</span><h3>Chưa có đơn hàng nào</h3><p>Sau khi mua qua gian hàng của Admin, vào Mua sắm nhận Bắp và bấm “Đã mua? Báo đơn” để gửi ID, sau đó theo dõi thưởng Bắp tại đây.</p><button type="button" class="btn" data-go="shop">Xem sản phẩm →</button></div>`}
+   <div class="sorder-footnote">Đây là trạng thái cập nhật trên Trạm Có Bắp, không phải dữ liệu đơn hàng đồng bộ trực tiếp từ TikTok. Bắp dự kiến không phải phần thưởng đã nhận. Bắp chính thức chỉ được cộng khi đơn hợp lệ và được giải quyết.</div>
  </div>`;
 }
 
@@ -91,13 +91,13 @@ export async function adminShopOrdersPage(ctx){
  const verifiedNote=data.verification_note||'Đã kiểm tra ID đơn hàng, thông tin sản phẩm trùng khớp. Đơn đang chờ hoàn tất.';
  const rejectReasons=data.rejection_reasons||{
   '0':'Không tìm thấy thông tin đơn hàng tương ứng với ID đã cung cấp.',
-  '1':'Đơn hàng đã bị hủy nên không đủ điều kiện nhận Lúa.',
-  '2':'Đơn hàng đã được hoàn trả hoặc hoàn tiền nên không đủ điều kiện nhận Lúa.',
+  '1':'Đơn hàng đã bị hủy nên không đủ điều kiện nhận Bắp.',
+  '2':'Đơn hàng đã được hoàn trả hoặc hoàn tiền nên không đủ điều kiện nhận Bắp.',
   '3':'Sau khi kiểm tra, đơn hàng chưa đáp ứng điều kiện nhận thưởng của chương trình.'
  };
- return `<div class="sorder-page sorder-admin">${heading('Duyệt đơn TikTok Shop','Kiểm tra đơn hàng trước khi thay đổi trạng thái. Chỉ cộng Lúa khi hoa hồng đã được quyết toán.')}
-   <section class="sorder-summary"><div class="sorder-summary-card"><span>⌛ Chờ xác minh</span><strong>${fmt(pending)}</strong></div><div class="sorder-summary-card"><span>🔎 Chờ giải quyết</span><strong>${fmt(waiting)}</strong></div><div class="sorder-summary-card sorder-summary-lua"><span>🌾 Đã giải quyết</span><strong>${fmt(orders.filter(x=>x.status==='resolved').length)}</strong></div></section>
-   <div class="sorder-admin-warning"><strong>⚠️ Kiểm tra thủ công trên TikTok Shop</strong><p>ID do khách nhập chỉ là thông tin khai báo. Để <b>tạm duyệt</b>, hãy kiểm tra đúng ID đơn hàng và sản phẩm trong TikTok Shop. <b>Không bắt buộc hàng đã giao hoặc đã thanh toán ở bước này.</b> Chỉ chọn <b>Đã giải quyết & cộng Lúa</b> sau khi hàng được giao, đã thanh toán và hoa hồng Affiliate đã quyết toán hợp lệ. Đơn bị hủy/hoàn hoặc không đủ điều kiện phải từ chối.</p></div>
+ return `<div class="sorder-page sorder-admin">${heading('Duyệt đơn TikTok Shop','Kiểm tra đơn hàng trước khi thay đổi trạng thái. Chỉ cộng Bắp khi hoa hồng đã được quyết toán.')}
+   <section class="sorder-summary"><div class="sorder-summary-card"><span>⌛ Chờ xác minh</span><strong>${fmt(pending)}</strong></div><div class="sorder-summary-card"><span>🔎 Chờ giải quyết</span><strong>${fmt(waiting)}</strong></div><div class="sorder-summary-card sorder-summary-lua"><span>🌽 Đã giải quyết</span><strong>${fmt(orders.filter(x=>x.status==='resolved').length)}</strong></div></section>
+   <div class="sorder-admin-warning"><strong>⚠️ Kiểm tra thủ công trên TikTok Shop</strong><p>ID do khách nhập chỉ là thông tin khai báo. Để <b>tạm duyệt</b>, hãy kiểm tra đúng ID đơn hàng và sản phẩm trong TikTok Shop. <b>Không bắt buộc hàng đã giao hoặc đã thanh toán ở bước này.</b> Chỉ chọn <b>Đã giải quyết & cộng Bắp</b> sau khi hàng được giao, đã thanh toán và hoa hồng Affiliate đã quyết toán hợp lệ. Đơn bị hủy/hoàn hoặc không đủ điều kiện phải từ chối.</p></div>
    <div class="sorder-section-heading"><h2>Đơn hàng cần xử lý</h2><span>${fmt(orders.length)} đơn đã ghi nhận</span></div>
    ${orders.length?`<div class="sorder-admin-list">${orders.map(o=>{const meta=shopOrderMeta(o.status);return `<article class="sorder-admin-card" data-admin-status="${esc(o.status)}"><div class="sorder-card-top"><div><span class="sorder-eyebrow">ĐƠN TIKTOK</span><strong>${esc(o.order_reference)}</strong></div><span class="sorder-status sorder-status-${meta.color}">${meta.symbol} ${meta.text}</span></div>
      <p><b>${esc(o.name)}</b> · ${esc(o.email)}</p><p>🛍️ <b>${esc(o.product_title)}</b></p><p>📅 ${esc(dt(o.created_at))}</p>${o.customer_note?`<p>Ghi chú khách: ${esc(o.customer_note)}</p>`:''}
@@ -105,27 +105,27 @@ export async function adminShopOrdersPage(ctx){
        <div class="sorder-preset-label">Kết quả kiểm tra ID đơn hàng (chỉ Admin xem)</div>
        <div class="sorder-preset-note"><span aria-hidden="true">✓</span><p>${esc(verifiedNote)}</p></div>
        <p class="sorder-preset-hint">Nội dung có sẵn. Chỉ tạm duyệt sau khi đã kiểm tra đúng ID, sản phẩm và xác minh đơn phát sinh từ trang trưng bày hoặc liên kết do Admin giới thiệu. ID trùng khớp thôi chưa đủ.</p>
-       <label for="shop-estimate-${esc(o.id)}">🌾 Lúa dự kiến nhận (chỉ Admin nhập)</label>
+       <label for="shop-estimate-${esc(o.id)}">🌽 Bắp dự kiến nhận (chỉ Admin nhập)</label>
        <input id="shop-estimate-${esc(o.id)}" name="estimated_reward_lua" type="number" inputmode="numeric" min="1" max="10000000" step="1" required placeholder="Ví dụ 2000">
-       <p class="sorder-estimate-help">Khách sẽ thấy Lúa dự kiến kèm thông báo “có thể tăng hoặc giảm”. Chưa cộng ví và không công khai hoa hồng.</p>
+       <p class="sorder-estimate-help">Khách sẽ thấy Bắp dự kiến kèm thông báo “có thể tăng hoặc giảm”. Chưa cộng ví và không công khai hoa hồng.</p>
        <button class="btn" type="submit">✓ Tạm duyệt – Chờ giải quyết</button></form>`:''}
      ${o.status==='provisional'?`<div class="sorder-admin-state">Đã kiểm tra ID: ${esc(o.verification_note||'Đơn hàng đang chờ hoàn tất và giải quyết hoa hồng.')}</div>
-       <div class="sorder-admin-estimate">🌾 Lúa dự kiến đang hiển thị cho khách: <strong>${Number(o.estimated_reward_lua)>0?`~ ${fmt(o.estimated_reward_lua)} Lúa`:'Chưa thiết lập'}</strong><small>Chưa cộng ví. Số Lúa thực tế khi quyết toán có thể khác.</small></div>
+       <div class="sorder-admin-estimate">🌽 Bắp dự kiến đang hiển thị cho khách: <strong>${Number(o.estimated_reward_lua)>0?`~ ${fmt(o.estimated_reward_lua)} Bắp`:'Chưa thiết lập'}</strong><small>Chưa cộng ví. Số Bắp thực tế khi quyết toán có thể khác.</small></div>
        <form class="sorder-admin-form sorder-edit-estimate" data-form="shop-order-estimate">
          <input type="hidden" name="id" value="${esc(o.id)}">
-         <label for="shop-estimate-update-${esc(o.id)}">Cập nhật Lúa dự kiến (không ảnh hưởng ví)</label>
+         <label for="shop-estimate-update-${esc(o.id)}">Cập nhật Bắp dự kiến (không ảnh hưởng ví)</label>
          <input id="shop-estimate-update-${esc(o.id)}" name="estimated_reward_lua" type="number" inputmode="numeric" min="1" max="10000000" step="1" required value="${Number(o.estimated_reward_lua)||''}" placeholder="Ví dụ 2000">
-         <button type="submit" class="btn alt">✎ Cập nhật Lúa dự kiến</button>
+         <button type="submit" class="btn alt">✎ Cập nhật Bắp dự kiến</button>
        </form>
        <form class="sorder-admin-form sorder-settle-form" data-form="shop-order-resolve">
          <input type="hidden" name="id" value="${esc(o.id)}">
          <label for="shop-settlement-${esc(o.id)}">Mã đơn / mã đối soát TikTok đã giải quyết</label><input id="shop-settlement-${esc(o.id)}" name="settled_reference" minlength="8" maxlength="90" required placeholder="Nhập mã đối chiếu đơn đã hoàn tất">
-         <label for="shop-reward-${esc(o.id)}">🌾 Lúa chính thức thưởng cho khách</label><input id="shop-reward-${esc(o.id)}" name="reward_lua" type="number" inputmode="numeric" min="1" max="10000000" step="1" required placeholder="Ví dụ 3000"><p class="sorder-estimate-help">Bạn tự quyết định số Lúa thưởng. Website không yêu cầu số tiền TikTok trả cho Admin, không tự chia phần trăm. Chỉ cộng Lúa sau khi đã xác nhận đơn đủ điều kiện.</p>
-         <label class="sorder-final-check"><input type="checkbox" name="delivery_paid_confirmed" value="1" required> Tôi đã đối chiếu: hàng đã giao, đã thanh toán, không bị hoàn/hủy và số tiền đối chiếu đã được xác nhận hợp lệ.</label><p class="note">Đây là bước cuối; chỉ ghi Lúa thực tế vào ví một lần duy nhất.</p>
-         <button type="submit" class="btn shop-settle-btn">🌾 Đã giải quyết & cộng Lúa</button>
+         <label for="shop-reward-${esc(o.id)}">🌽 Bắp chính thức thưởng cho khách</label><input id="shop-reward-${esc(o.id)}" name="reward_lua" type="number" inputmode="numeric" min="1" max="10000000" step="1" required placeholder="Ví dụ 3000"><p class="sorder-estimate-help">Bạn tự quyết định số Bắp thưởng. Website không yêu cầu số tiền TikTok trả cho Admin, không tự chia phần trăm. Chỉ cộng Bắp sau khi đã xác nhận đơn đủ điều kiện.</p>
+         <label class="sorder-final-check"><input type="checkbox" name="delivery_paid_confirmed" value="1" required> Tôi đã đối chiếu: hàng đã giao, đã thanh toán, không bị hoàn/hủy và số tiền đối chiếu đã được xác nhận hợp lệ.</label><p class="note">Đây là bước cuối; chỉ ghi Bắp thực tế vào ví một lần duy nhất.</p>
+         <button type="submit" class="btn shop-settle-btn">🌽 Đã giải quyết & cộng Bắp</button>
        </form>`:''}
      ${o.status==='pending'||o.status==='provisional'?`<form class="sorder-admin-form sorder-reject-form" data-form="shop-order-reject"><input type="hidden" name="id" value="${esc(o.id)}"><label for="shop-reject-${esc(o.id)}">Nếu từ chối, chọn lý do có sẵn</label><select id="shop-reject-${esc(o.id)}" name="reason_code" required><option value="" selected disabled>-- Chọn lý do từ chối --</option>${['0','1','2','3'].map(code=>`<option value="${code}">${code} – ${esc(rejectReasons[code])}</option>`).join('')}</select><p class="sorder-preset-hint">Chọn lý do đúng với kết quả kiểm tra. Không cần gõ thủ công.</p><button type="submit" class="btn danger">Từ chối đơn</button></form>`:''}
-     ${o.status==='resolved'?`<div class="sorder-award"><span>Đã ghi vào ví: <b>${esc(o.name)}</b></span><strong>+${fmt(o.reward_lua)} Lúa</strong></div><div class="sorder-admin-state">Mã đơn đã đối chiếu: ${esc(o.settled_reference)}</div>`:''}
+     ${o.status==='resolved'?`<div class="sorder-award"><span>Đã ghi vào ví: <b>${esc(o.name)}</b></span><strong>+${fmt(o.reward_lua)} Bắp</strong></div><div class="sorder-admin-state">Mã đơn đã đối chiếu: ${esc(o.settled_reference)}</div>`:''}
      ${o.status==='rejected'?`<div class="sorder-rejection">Đã từ chối: ${esc(o.admin_note||'Không đủ điều kiện.')}</div>`:''}
      </article>`;}).join('')}</div>`:`<div class="sorder-empty"><span>📭</span><h3>Chưa có khách báo đơn hàng</h3><p>Khi khách báo mã đơn từ gian hàng, yêu cầu sẽ xuất hiện ở đây.</p></div>`}
    </div>`;
@@ -144,19 +144,19 @@ export async function handleShopOrderAction(action,el,ctx){
      <ol>
        <li>Trong <b>TikTok Shop</b>, mở <b>Đơn hàng</b> → chọn đơn vừa đặt → <b>Chi tiết đơn hàng</b>.</li>
        <li>Ở mục <b>Số đơn hàng / ID đơn hàng</b>, bấm <b>Sao chép</b>.</li>
-       <li>Quay về Trạm Có Lúa, <b>dán ID đơn hàng</b> vào ô bên dưới.</li>
+       <li>Quay về Trạm Có Bắp, <b>dán ID đơn hàng</b> vào ô bên dưới.</li>
        <li>Bấm <b>“Gửi xác minh đơn hàng”</b> để Admin kiểm tra.</li>
      </ol>
    </div>
    <p class="note">Chỉ cần mã đơn hàng TikTok, không cần chọn sản phẩm hoặc gửi ảnh.</p>
-   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Bạn phải mua qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm do Trạm Có Lúa giới thiệu. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa dù bạn gửi về website.</p></div>
+   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Bạn phải mua qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm do Trạm Có Bắp giới thiệu. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Bắp dù bạn gửi về website.</p></div>
    <form data-form="shop-order-report" class="sorder-admin-form">
      <input type="hidden" name="product_id" value="${esc(id)}">
      <label for="sorder-report-id">Mã đơn hàng TikTok <span aria-hidden="true">*</span></label><input id="sorder-report-id" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Dán ID đơn hàng đã sao chép tại đây">
      <label for="sorder-report-note">Ghi chú thêm (không bắt buộc)</label><textarea id="sorder-report-note" name="note" maxlength="220" placeholder="Ngày đặt hoặc thông tin giúp Admin kiểm tra..."></textarea>
      <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
    </form>
-   <p class="note">Không tải ảnh lên website. Đơn đang báo sẽ xuất hiện trong mục Đơn hàng & Lúa.</p>
+   <p class="note">Không tải ảnh lên website. Đơn đang báo sẽ xuất hiện trong mục Đơn hàng & Bắp.</p>
    </section></div>`;
  // Không tự focus ô input 13px trên iPhone Safari: hành vi này làm cả modal bị auto-zoom.
  // Đợi khách chủ động chạm vào input; CSS đặt 16px để Safari không zoom khi nhập.
@@ -176,16 +176,16 @@ export async function handleShopOrderSubmit(kind,b,ctx){
  if(!b.id)throw new Error('Không xác định được đơn hàng.');
  let payload;
  if(kind==='shop-order-provisional'){
-  if(!askOrderConfirm('Đã kiểm tra đúng ID đơn hàng và sản phẩm trong TikTok Shop? Tạm duyệt KHÔNG yêu cầu đã giao hoặc thanh toán và KHÔNG cộng Lúa.'))return true;
+  if(!askOrderConfirm('Đã kiểm tra đúng ID đơn hàng và sản phẩm trong TikTok Shop? Tạm duyệt KHÔNG yêu cầu đã giao hoặc thanh toán và KHÔNG cộng Bắp.'))return true;
   payload={status:'provisional',estimated_reward_lua:Number(b.estimated_reward_lua)};
  }else if(kind==='shop-order-estimate'){
-  if(!askOrderConfirm('Cập nhật số Lúa dự kiến cho khách? Đây chỉ là số ước tính, chưa cộng vào ví.'))return true;
+  if(!askOrderConfirm('Cập nhật số Bắp dự kiến cho khách? Đây chỉ là số ước tính, chưa cộng vào ví.'))return true;
   payload={status:'estimate',estimated_reward_lua:Number(b.estimated_reward_lua)};
  }else if(kind==='shop-order-resolve'){
-  if(!askOrderConfirm('XÁC NHẬN CUỐI: Hàng đã giao, đã thanh toán, không bị hoàn/hủy và hoa hồng TikTok đã quyết toán hợp lệ? Số Lúa thực tế sẽ được cộng vào ví đúng một lần.'))return true;
+  if(!askOrderConfirm('XÁC NHẬN CUỐI: Hàng đã giao, đã thanh toán, không bị hoàn/hủy và hoa hồng TikTok đã quyết toán hợp lệ? Số Bắp thực tế sẽ được cộng vào ví đúng một lần.'))return true;
   payload={status:'resolved',reward_lua:Number(b.reward_lua),settled_reference:b.settled_reference,delivery_paid_confirmed:b.delivery_paid_confirmed==='1'};
  }else{
-  if(!askOrderConfirm('Xác nhận từ chối đơn này và không thưởng Lúa?'))return true;
+  if(!askOrderConfirm('Xác nhận từ chối đơn này và không thưởng Bắp?'))return true;
   payload={status:'rejected',reason_code:b.reason_code};
  }
  const result=await api('/api/admin/shop/orders/'+id,'POST',payload);
