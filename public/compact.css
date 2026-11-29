@@ -466,3 +466,12 @@
 .layout .sorder-admin-card .admin-panel-fold[open]>summary::after,.layout .cards-admin-item .admin-panel-fold[open]>summary::after{content:'⌃'}
 .layout .sorder-admin-card p,.layout .cards-admin-item p{margin:5px 0}
 @media(min-width:950px){.layout .admin-record-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+
+.layout .review-view-result{flex-basis:100%;font-size:12px;overflow-wrap:anywhere;color:#176b54}
+.layout .review-view-result:empty{display:none}
+.layout .review-lookup summary{cursor:pointer;font-size:14px;font-weight:700;color:#176b54}
+.layout .review-lookup form{display:grid;gap:6px;margin-top:8px}
+.layout .review-lookup label{font-size:12px;font-weight:650}
+.layout .review-lookup select,.layout .review-lookup input{min-width:0;width:100%;font-size:16px}
+.layout .review-lookup-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.layout .review-view-code .btn{min-height:40px}

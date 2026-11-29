@@ -1701,7 +1701,7 @@ function renderReviewCheckView(c){
  const match=evidence.match(/; Nguồn: ([a-z0-9_]{1,32}); Alias: ([A-Za-z0-9_-]{1,128}); View API: ([0-9]+|Chưa xác nhận) \(chờ đối soát doanh thu\)/);
  if(!match)return '<p class="small muted">Mã Check View: Chưa ghi nhận</p>';
  const [,source,alias,views]=match;
- return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button></div></div>`;
+ return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button>${c.id?`<button type="button" class="btn sm" data-action="review-check-view" data-id="${esc(c.id)}">Check View</button>`:""}</div><div class="review-view-result" data-review-view-result role="status" aria-live="polite"></div></div>`;
 }
 async function adminReviews(){
  const category=state.adminReviewFilter;
@@ -1709,6 +1709,15 @@ async function adminReviews(){
  const retryOnly=category==='app'&&status==='rejected'&&state.adminReviewRetryOnly;
  const taskId=state.adminReviewTask||'';
  const d=await api('/api/admin/reviews?category='+encodeURIComponent(category)+'&status='+encodeURIComponent(status)+'&page='+state.adminReviewPage+(retryOnly?'&retry_only=1':'')+(taskId?'&task_id='+encodeURIComponent(taskId):''));
+ const sourceData=category==='link'?await api('/api/admin/link-sources').catch(()=>null):null;
+ const sourceOptions=(sourceData?.sources||[]).flatMap(s=>[
+  {id:s.id,method:'',name:s.name+' · API hiện tại',ready:s.view_ready},
+  ...Object.entries(s.profiles||{}).map(([method,p])=>({id:s.id,method,name:s.name+' · '+({developer:'Developer API',quick:'Quick Link',other:'API khác'}[method]||method),ready:p.view_ready}))
+ ]);
+ const lookup=category==='link'?`<details class="card section review-lookup"><summary>🔎 Check View mọi nguồn</summary>
+ <form data-form="review-source-lookup"><label for="review-lookup-source">Nguồn API</label><select name="source" id="review-lookup-source" required><option value="">Chọn nguồn / hình thức</option>${sourceOptions.map(s=>`<option value="${esc(s.id+'|'+s.method)}" ${s.ready?'':'disabled'}>${esc(s.name)}${s.ready?'':' · Chưa đủ API View'}</option>`).join('')}</select>
+ <label for="review-lookup-alias">Mã Check View (Alias)</label><div class="review-lookup-row"><input name="alias" id="review-lookup-alias" maxlength="128" required placeholder="Dán mã" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="btn sm" ${sourceOptions.some(s=>s.ready)?'':'disabled'}>Kiểm tra</button></div>
+ <div data-review-view-result class="review-view-result" role="status" aria-live="polite"></div><p class="note">${sourceData?'Chỉ tra cứu số View từ API, không tự duyệt hoặc cộng Lúa.':'Chưa tải được danh sách nguồn. Hãy tải lại trang.'}</p></form></details>`:'';
  const scopeLabel=({link:'Link',app:'App',archive:'Lưu trữ'})[category];
  const filtered=d.reviews.filter(c=>c.status===status&&(category==='archive'?!['link','app'].includes(c.category):c.category===category));
  const page=Number(d.page)||1,pageSize=Number(d.page_size)||150,total=Number(d.total)||0,pages=Math.max(1,Math.ceil(total/pageSize));
@@ -1718,6 +1727,7 @@ async function adminReviews(){
  return `${heading('Duyệt bằng chứng','Chọn loại nhiệm vụ cần xử lý.')}
  <div class="task-filter-row">${[['link','🔗 Link'],['app','📱 App'],['archive','Lưu trữ']].map(([value,label])=>`<button class="btn ${category===value?'':'alt'}" data-action="admin-review-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="task-filter-row section" role="group" aria-label="Trạng thái duyệt nhiệm vụ">${Object.entries(statusLabels).map(([value,label])=>`<button type="button" class="btn ${status===value?'':'alt'}" aria-pressed="${status===value}" data-action="admin-review-status" data-status="${value}">${label} (${fmt(d.status_counts?.[value]||0)})</button>`).join('')}</div>
+ ${lookup}
  ${category==='link'&&status==='pending'?`
  <details class="card section review-guidance"><summary>⚠️ Hướng dẫn đối soát · ${fmt(fastReturns)} lượt quay về nhanh</summary><div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Lúa; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
  <div class="callout section"><strong>Đối chiếu với Lentopone / nhà cung cấp khác:</strong> so cùng nhiệm vụ, IP và mốc giờ Việt Nam; tham khảo loại máy và trình duyệt. Có thể sao chép từng IP. Loại thiết bị lấy từ User-Agent (có thể giả), còn IP chung mạng không chứng minh cùng một người. <strong>Không tự duyệt</strong> chỉ dựa trên các dấu hiệu này hoặc việc quay về trang đích.</div>
@@ -2553,7 +2563,13 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='close-task-result'){closeTaskResultModal();setTimeout(()=>checkApprovedTaskPopups().catch(()=>{}),0);return;}
   if(act==='close-modal'){state.attempt=null;document.getElementById('modal-root').innerHTML='';return;}
   if(act==='copy'){await navigator.clipboard.writeText(el.dataset.value);toast('Đã sao chép liên kết.');return;}
-  if(act==='copy-check-view'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép mã Check View.');return;}
+  if(act==='review-check-view'){
+    if(el.disabled)return;const output=el.closest('.review-view-compact')?.querySelector('[data-review-view-result]');if(!output)return;
+    el.disabled=true;output.textContent='Đang kiểm tra View…';
+    try{const r=await api('/api/admin/reviews/check-view','POST',{id:el.dataset.id});output.textContent='View hiện tại: '+fmt(r.views)+' · '+dt(r.checked_at)+' · Chưa xác nhận doanh thu.';}
+    catch(err){output.textContent=err.message||'Không kiểm tra được View.';}finally{el.disabled=false;}return;
+   }
+   if(act==='copy-check-view'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép mã Check View.');return;}
   if(act==='copy-ip'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép địa chỉ IP.');return;}
   if(act==='check-ipv4'){await detectPublicIPv4(el,false);return;}
   if(act==='use-manual-ipv4'){showPastedIPv4();return;}
@@ -2739,7 +2755,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 app.addEventListener('submit',async e=>{
  const form=e.target.closest('form[data-form]');if(!form)return;
  e.preventDefault();const kind=form.dataset.form;const b=formData(form),button=form.querySelector('button[type="submit"]');
- if(kind==='link-source-test'&&button?.disabled)return;
+ if(['link-source-test','review-source-lookup'].includes(kind)&&button?.disabled)return;
  if(button)button.disabled=true;
  try{
   if(kind==='link-return-captcha'){
@@ -2817,7 +2833,14 @@ app.addEventListener('submit',async e=>{
   if(kind==='link-source-quota'){
     await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu giới hạn '+form.dataset.sourceName+'.');await navigate('admin-sources');reopenSource(b.id);return;
   }
-  if(kind==='link-source-test'){
+  if(kind==='review-source-lookup'){
+    const output=form.querySelector('[data-review-view-result]');const [id,profile_method]=String(b.source||'').split('|');
+    if(!id||!String(b.alias||'').trim())throw new Error('Chọn nguồn và nhập mã Check View.');
+    if(output)output.textContent='Đang kiểm tra View…';
+    try{const r=await api('/api/admin/link-sources/check','POST',{id,profile_method,kind:'view',alias:String(b.alias).trim()});if(output)output.textContent='View hiện tại: '+fmt(r.views)+' · Chưa xác nhận doanh thu.';}
+    catch(err){if(output)output.textContent=err.message||'Không kiểm tra được View.';}return;
+   }
+   if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
     if(b.kind==='create'&&!localizedConfirm('Tạo một link kiểm thử thật cho '+form.dataset.sourceName+'? Không cộng thưởng.'))return;
     if(output)output.textContent='Đang kiểm tra...';

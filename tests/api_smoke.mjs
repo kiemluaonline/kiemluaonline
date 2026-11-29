@@ -2436,6 +2436,12 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   const lc=await call(lp,'POST',{link_session:late.data.attempt_id},member.cookie,ip,device);assert.equal(lc.status,200);
   const lr=await call(lp,'POST',{answer:lc.data.a+lc.data.b,link_session:late.data.attempt_id},member.cookie,ip,device);assert.equal(lr.data.status,'pending');
   const delayed=sqlite.prepare('SELECT * FROM task_completions WHERE task_id=?').get(second.data.id);
+  assert.equal((await call('/api/admin/reviews/check-view','POST',{id:delayed.id},member.cookie,ip,device)).status,403);
+  const diagnostic=await call('/api/admin/reviews/check-view','POST',{id:delayed.id,alias:'wrong',source:'wrong'},admCookie);
+  assert.equal(diagnostic.status,200,JSON.stringify(diagnostic));assert.equal(diagnostic.data.views,0);assert.equal(diagnostic.data.alias,'delayedFixture');assert.equal(diagnostic.data.source,'auto_fixture');assert.equal(diagnostic.data.reward_eligible,false);
+  assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(delayed.id).status,'pending');
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(delayed.id).n,0);
+  assert.equal((await call('/api/admin/reviews/check-view','POST',{id:'unknown'},admCookie)).status,404);
   const cron={cron:'*/15 * * * *'};
   await worker.scheduled(cron,env);assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(delayed.id).status,'pending');
   const checked=viewCalls;await worker.scheduled(cron,env);assert.equal(viewCalls,checked);
@@ -2776,4 +2782,14 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.match(client,/selector:'.admin-users-panel .admin-record'/);assert.match(client,/selector:'.admin-withdrawals-panel .admin-record'/);
  assert.match(client,/fold\(card.querySelector\('\[data-form="shop-order-resolve"\]'\)/);
  console.log('PASS: compact admin member and withdrawal records retain safety actions, filtering and bank copy; shop forms fold without recreation.');
+}
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
+ const row={id:'r1',name:'Test',email:'test@example.com',title:'Generic',category:'link',status:'pending',reward:10,evidence:'[LINK_RETURN_V1]; Nguồn: other_source; Alias: abc; View API: 0 (chờ đối soát doanh thu)'};
+ const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async path=>path==='/api/admin/link-sources'?{sources:[{id:'other_source',name:'Other',view_ready:true,profiles:{quick:{view_ready:true}}},{id:'no_view',name:'No view',view_ready:false}]}:{reviews:[row],total:1},{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,String,String,()=>'',()=> '');
+ const html=await render();
+ assert.match(html,/Check View mọi nguồn/);assert.match(html,/value="other_source\|quick"/);assert.match(html,/value="no_view\|" disabled/);assert.match(html,/data-action="review-check-view" data-id="r1"/);assert.match(html,/data-form="review-source-lookup"/);
+ console.log('PASS: universal review view lookup and direct per-record read-only check.');
 }

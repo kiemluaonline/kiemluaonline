@@ -7,7 +7,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -2192,6 +2192,24 @@ async function handler(req, env) {
         const views=await checkSourceView(source,String(body.alias||''),sourceToken(env,source,'view'));
         return json({ok:true,views,message:'Số view trong dữ liệu API trả về (có thể chỉ là kỳ thống kê hiện tại); chưa xác minh doanh thu.'});
       }catch(error){fail(502,error instanceof SourceDiagnosticError?error.message:'Không đọc được phản hồi API. Kiểm tra kết nối hoặc thử lại.');}
+    }
+    // Read-only review lookup: exact saved provider/profile and alias.
+    if(m==='POST'&&p==='/api/admin/reviews/check-view'){
+      const body=await readBody(req),completionId=str(body.id,100);
+      const row=await env.DB.prepare(`SELECT a.id AS attempt_id,c.evidence FROM task_completions c JOIN tasks t ON t.id=c.task_id
+        JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id AND a.task_id=c.task_id
+        WHERE c.id=? AND t.category='link'`).bind(completionId).first();
+      if(!row||!String(row.evidence||'').startsWith('[LINK_RETURN_V1]'))fail(404,'Không tìm thấy hồ sơ Link có phiên xác minh.');
+      const snap=await getAttemptSource(env,row.attempt_id);
+      if(!snap?.alias||!snap.id)fail(409,'Hồ sơ chưa có nguồn hoặc mã Check View đã lưu. Dùng công cụ tra cứu chung nếu có mã chính xác.');
+      const source=await getSource(env,snap.id,snap.profile||'');
+      if(!source||sourceConfigKey(source)!==(snap.source_key||SOURCE_PREFIX+snap.id)||JSON.stringify(source)!==snap.config)
+        fail(409,'Cấu hình nguồn của phiên này đã thay đổi. Hãy đối soát thủ công hoặc dùng công cụ tra cứu chung đúng nguồn.');
+      if(!viewReady(env,source))fail(409,'Nguồn này chưa đủ cấu hình API kiểm tra lượt. Hãy đối soát thủ công.');
+      let views;
+      try{views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}
+      catch(error){fail(502,error instanceof SourceDiagnosticError?error.message:'Không đọc được phản hồi API. Kiểm tra kết nối hoặc thử lại.');}
+      return json({ok:true,views,source:snap.id,alias:snap.alias,profile:snap.profile||'',checked_at:new Date().toISOString(),reward_eligible:false});
     }
     // Admin-only diagnostic. No database writes, no member reward, no provider credentials.
     if (m === 'POST' && p === '/api/admin/bbmkts/check-view') {
