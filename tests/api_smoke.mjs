@@ -1479,9 +1479,10 @@ const memberBefore=(await call('/api/me','GET',undefined,returnMember.cookie,ret
 const startedReturn=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{},
  returnMember.cookie,returnIP,returnDevice);
 assert.equal(startedReturn.status,200,JSON.stringify(startedReturn));
-const startedReturnAgain=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{},
+const startedReturnAgain=await call('/api/tasks/'+returnTask.data.id+'/start','POST',{restart_unreturned:true},
  returnMember.cookie,returnIP,returnDevice);
 assert.equal(startedReturnAgain.status,200,'Bắt đầu lại tạo một phiên Link mới');
+assert.notEqual(startedReturnAgain.data.attempt_id,startedReturn.data.attempt_id);
 const returnMemberId=sqlite.prepare("SELECT id FROM users WHERE email='link-return-test@example.com'").get().id;
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND expires_at>?')
  .get(returnMemberId,returnTask.data.id,Date.now()).n,1,
@@ -1490,8 +1491,10 @@ assert.equal((await call(returnPath,'POST',{},returnMember.cookie,returnIP,
  '55555555-3333-4333-8444-555555555555')).status,409,'Sai mã trình duyệt không được ghi nhận');
 const challenge=await call(returnPath,'POST',{},returnMember.cookie,returnIP,returnDevice);
 assert.equal(challenge.status,200,JSON.stringify(challenge));
-assert.equal((await call(returnPath,'POST',{},returnMember.cookie,'198.51.100.253',returnDevice)).status,409,
- 'Đổi IP sau khi đã ghi nhận quay về không được đổi phiên xác minh');
+const sameReturnOnNewIP=await call(returnPath,'POST',{},returnMember.cookie,'198.51.100.253',returnDevice);
+assert.equal(sameReturnOnNewIP.status,200,'Đổi mạng không làm mất phiên xác minh đã ghi nhận');
+assert.equal(sameReturnOnNewIP.data.attempt_id,challenge.data.attempt_id);
+assert.equal(sqlite.prepare('SELECT ip FROM task_attempts WHERE id=?').get(challenge.data.attempt_id).ip,returnIP,'Giữ IP gốc cho hạn mức');
 assert.equal(challenge.data.challenge,true,'Khi quay về phải hiện phép tính, chưa ghi lượt');
 assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM risk_events WHERE user_id=? AND event_type='link_return_too_fast'")
  .get(returnMemberId).n,1,'Quay về ngay sau khi bắt đầu phải ghi cảnh báo rủi ro');
