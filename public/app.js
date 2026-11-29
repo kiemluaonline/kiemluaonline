@@ -5,7 +5,7 @@ import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmi
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 const localizedConfirm=message=>window.confirm((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message));
 const localizedPrompt=(message,defaultValue='')=>window.prompt((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message),defaultValue);
-// Giao diện dùng dữ liệu thật từ /api. Không gán Lúa ở phía trình duyệt.
+// Giao diện dùng dữ liệu thật từ /api. Không gán Bắp ở phía trình duyệt.
 const app = document.getElementById('app');
 // Trang chủ được viết sẵn trong HTML để cả khách và công cụ tìm kiếm đọc được.
 const publicHomeHTML = app.innerHTML;
@@ -96,7 +96,7 @@ const BANK_LIST = [
   ['other','Ngân hàng khác (nhập tên)']
 ];
 const NAV = [
-  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
+  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['shop','🛍️','Mua sắm nhận Bắp'],['shop-orders','📦','Đơn hàng & Bắp'],['referrals','♧','Tuyển Ref'],
   ['benefits','✦','Phúc lợi'],['withdrawals','⇢','Rút tiền'],['history','◷','Lịch sử'],['member-rules','▧','Nội quy & Chính sách'],['profile','☻','Hồ sơ']
 ];
 const ADMIN_NAV = [
@@ -135,7 +135,7 @@ const languageSwitcher = () => '<div class="language-toggle" role="group" aria-l
  '<button type="button" data-language="vi" aria-pressed="true">Tiếng Việt</button>'+
  '<button type="button" data-language="hmn" aria-pressed="false">Hmoob</button></div>';
 const select = (key,label,options,value) => `<div class="field"><label for="${esc(key)}">${esc(label)}</label><select name="${esc(key)}" id="${esc(key)}">${options.map(([v,t])=>`<option value="${esc(v)}" ${String(value)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></div>`;
-const heading = (title,sub,action='') => `<div class="page-head"><div><div class="eyebrow">TRẠM CÓ LÚA • HỆ THỐNG THÀNH VIÊN</div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div>${action}</div>`;
+const heading = (title,sub,action='') => `<div class="page-head"><div><div class="eyebrow">TRẠM CÓ BẮP • HỆ THỐNG THÀNH VIÊN</div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div>${action}</div>`;
 const empty = (title,body='') => `<div class="empty"><div class="big">☘</div><h3>${esc(title)}</h3><p>${esc(body)}</p></div>`;
 const table = (heads, rows) => rows.length ? `<div class="table-wrap"><table><thead><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : empty('Chưa có dữ liệu thực tế', 'Các bản ghi sẽ xuất hiện sau khi người dùng thực hiện thao tác.');
 const formData = form => Object.fromEntries(new FormData(form).entries());
@@ -153,7 +153,7 @@ function browserDeviceId(){
 }
 function toast(msg,bad=false){ const t=document.getElementById('toast');t.textContent=msg;t.className='visible'+(bad?' bad':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500); }
 
-// Popup kết quả nhiệm vụ: chỉ tin trạng thái server, tuyệt đối không tự cộng Lúa ở giao diện.
+// Popup kết quả nhiệm vụ: chỉ tin trạng thái server, tuyệt đối không tự cộng Bắp ở giao diện.
 function closeTaskResultModal(){
  const root=document.getElementById('modal-root');
  if(root?.querySelector('.task-result-cover'))root.innerHTML='';
@@ -170,25 +170,25 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
   '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true"><circle cx="48" cy="48" r="40" stroke="currentColor" stroke-width="4"/><path d="M26 49 41 64 71 33" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>':
   '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true"><circle cx="48" cy="48" r="40" stroke="currentColor" stroke-width="4"/><path d="M48 25v25l16 11" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="48" r="3" fill="currentColor"/></svg>';
  const heading=approved?'Hoàn thành nhiệm vụ!':'Đã gửi nhiệm vụ thành công!';
- const description=approved?'Lúa đã được cộng vào ví của bạn.':
+ const description=approved?'Bắp đã được cộng vào ví của bạn.':
   linkReturn?'Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.':
   'Nhiệm vụ của bạn đang chờ Admin duyệt.';
- const statusLabel=approved?'Đã cộng Lúa':'Chờ Admin duyệt';
+ const statusLabel=approved?'Đã cộng Bắp':'Chờ Admin duyệt';
  const rewardLabel=approved?'Bạn vừa nhận được':'Phần thưởng dự kiến';
  root.innerHTML=`<div class="modal-cover task-result-cover ${approved?'task-result-success':'task-result-pending'}">
   <section class="modal task-result-modal" role="dialog" aria-modal="true" aria-labelledby="task-result-title" aria-describedby="task-result-description">
    <button type="button" class="task-result-close" data-action="close-task-result" aria-label="Đóng thông báo">×</button>
    <div class="task-result-icon-wrap"><div class="task-result-glow"></div><div class="task-result-icon">${icon}</div></div>
-   <div class="task-result-eyebrow">🌾 TRẠM CÓ LÚA</div>
+   <div class="task-result-eyebrow">🌽 TRẠM CÓ BẮP</div>
    <h3 id="task-result-title">${heading}</h3>
    <p class="task-result-description" id="task-result-description">${description}</p>
    <div class="task-result-reward-block">
     <span class="task-result-reward-label">${rewardLabel}</span>
-    ${hasReward?`<strong class="task-result-reward-amount">+${fmt(reward)} Lúa</strong>`:'<strong class="task-result-reward-amount">🌾 Trạm Có Lúa</strong>'}
+    ${hasReward?`<strong class="task-result-reward-amount">+${fmt(reward)} Bắp</strong>`:'<strong class="task-result-reward-amount">🌽 Trạm Có Bắp</strong>'}
     <span class="task-result-status"><span class="task-result-status-dot"></span>${statusLabel}</span>
    </div>
-   ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Lúa trong ví hoặc lịch sử nhận thưởng.</p>':
-    '<p class="task-result-note">Lúa chỉ được cộng sau khi Admin xác nhận nhiệm vụ hợp lệ.</p>'}
+   ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Bắp trong ví hoặc lịch sử nhận thưởng.</p>':
+    '<p class="task-result-note">Bắp chỉ được cộng sau khi Admin xác nhận nhiệm vụ hợp lệ.</p>'}
    <button type="button" class="btn task-result-primary" data-action="close-task-result">${approved?'Tuyệt vời!':'Đã hiểu'}</button>
    <div class="task-result-accent" aria-hidden="true"></div>
   </section>
@@ -212,13 +212,13 @@ async function api(path, method='GET', body=null, linkSignals=''){
     throw error; }
   return data;
 }
-const PUBLIC_TITLE = 'Trạm Có Lúa – Làm nhiệm vụ, tích Lúa mỗi ngày';
+const PUBLIC_TITLE = 'Trạm Có Bắp – Làm nhiệm vụ, tích Bắp mỗi ngày';
 function renderHome(){
  app.className='';
  app.innerHTML=publicHomeHTML;
  document.title=PUBLIC_TITLE;
 }
-// Link4M quay về thì mở CAPTCHA, chưa ghi nhiệm vụ hay cộng Lúa.
+// Link4M quay về thì mở CAPTCHA, chưa ghi nhiệm vụ hay cộng Bắp.
 function clearLinkReturnQuery(){
  const params=new URLSearchParams(location.search);
  if(!params.has('link_return'))return;
@@ -267,7 +267,7 @@ function showReturnGate(content){
  app.className='';
  app.innerHTML=`<main class="return-gate"><section class="return-gate-card" aria-labelledby="linkReturnTitle">
  <header class="return-gate-head"><span class="return-gate-icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" fill="#176c50" stroke="#0e513c" stroke-width="1.6"/><path d="m16 24 6 6 11-13" stroke="#f6d56a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 3v8M36 7h8" stroke="#d4a12d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
- <div><h1 id="linkReturnTitle">Xác minh nhiệm vụ</h1><p class="return-gate-brand">Trạm Có Lúa</p></div></header>${content}</section></main>`;
+ <div><h1 id="linkReturnTitle">Xác minh nhiệm vụ</h1><p class="return-gate-brand">Trạm Có Bắp</p></div></header>${content}</section></main>`;
 }
 function renderLinkReturnModal(){
  const c=state.returnChallenge;
@@ -279,14 +279,14 @@ function renderLinkReturnModal(){
  inputmode="numeric" min="0" max="30" required autocomplete="off" placeholder="Nhập kết quả">
  <button class="btn" type="submit">Xác minh</button></form>
  <button type="button" class="btn alt return-gate-back" data-action="leave-link-return">Quay lại nhiệm vụ</button>
- <p class="return-gate-foot">⚠️ Vui lòng hoàn thành phép tính trước khi rời trang. Nếu tự ý thoát khi chưa xác minh, lượt nhiệm vụ vẫn được ghi nhận nhưng bạn sẽ không nhận được Lúa.</p>`);
+ <p class="return-gate-foot">⚠️ Vui lòng hoàn thành phép tính trước khi rời trang. Nếu tự ý thoát khi chưa xác minh, lượt nhiệm vụ vẫn được ghi nhận nhưng bạn sẽ không nhận được Bắp.</p>`);
 }
 async function leaveLinkReturn(){
  const c=state.returnChallenge;
  if(!c||state.me?.user?.role!=='member')return;
  // Do not navigate away while a reward receipt may be arriving.
  if(app.querySelector('form[data-form="link-return-captcha"] button[type="submit"]')?.disabled)return;
- if(!localizedConfirm('Nếu thoát bây giờ, bạn sẽ không nhận được Lúa và lượt nhiệm vụ đã sử dụng không được hoàn lại. Bạn có chắc muốn thoát?'))return;
+ if(!localizedConfirm('Nếu thoát bây giờ, bạn sẽ không nhận được Bắp và lượt nhiệm vụ đã sử dụng không được hoàn lại. Bạn có chắc muốn thoát?'))return;
  const button=app.querySelector('[data-action="leave-link-return"]');
  const submit=app.querySelector('form[data-form="link-return-captcha"] button[type="submit"]');
  if(button?.disabled)return;
@@ -347,7 +347,7 @@ function showStartupCheck(failed=false,member=true){
  app.className='';
  app.innerHTML=`<main class="startup-check-page"><section class="startup-check-card" role="${failed?'alert':'status'}" aria-live="polite" aria-busy="${!failed}">
   <div class="startup-check-symbol"><svg viewBox="0 0 48 48" width="46" height="46" fill="none" aria-hidden="true"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" fill="#176c50" stroke="#176c50" stroke-width="2"/><path d="M16 24l6 6 11-13" stroke="#ffe29a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <p class="startup-check-brand">TRẠM CÓ LÚA</p>
+  <p class="startup-check-brand">TRẠM CÓ BẮP</p>
   <h2>${failed?'Chưa thể kết nối hệ thống':member?'Đang kiểm tra thiết bị…':'Đang kết nối hệ thống…'}</h2>
   <p>${failed?'Vui lòng kiểm tra kết nối mạng và thử lại.':'Vui lòng chờ trong giây lát.'}</p>
   ${failed?'<button type="button" class="btn" data-action="retry-startup">Thử lại</button>':'<div class="startup-check-track" aria-hidden="true"><span></span></div>'}
@@ -394,7 +394,7 @@ if(googleError==='suspended'){
  const messages={
   email_exists:'Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu rồi vào Hồ sơ để liên kết Google.',
   not_registered:'Google này chưa đăng ký. Hãy chọn Đăng ký bằng Google.',
-  email_mismatch:'Email Google phải trùng email tài khoản Trạm Có Lúa.',
+  email_mismatch:'Email Google phải trùng email tài khoản Trạm Có Bắp.',
   expired:'Phiên Google đã hết hạn. Hãy thử lại.',
   cancelled:'Bạn đã hủy đăng nhập Google.',
   signup_closed:'Hệ thống đã tắt đăng ký mới.',
@@ -429,8 +429,8 @@ function renderLocked(){
  const money=Array.isArray(info.withdrawals)?info.withdrawals:[];
  const headingText=severe?'🚫 TÀI KHOẢN ĐÃ BỊ KHÓA VĨNH VIỄN':'⚠️ TÀI KHOẢN TẠM THỜI BỊ KHÓA';
  const intro=severe
-  ?'Hệ thống của chúng tôi đã phát hiện tài khoản của bạn có hành vi gian lận nghiêm trọng, vi phạm chính sách và quy định của Trạm Có Lúa.'
-  :'Hệ thống của chúng tôi đã phát hiện hoạt động bất thường liên quan đến tài khoản của bạn, có dấu hiệu vi phạm quy định của Trạm Có Lúa.';
+  ?'Hệ thống của chúng tôi đã phát hiện tài khoản của bạn có hành vi gian lận nghiêm trọng, vi phạm chính sách và quy định của Trạm Có Bắp.'
+  :'Hệ thống của chúng tôi đã phát hiện hoạt động bất thường liên quan đến tài khoản của bạn, có dấu hiệu vi phạm quy định của Trạm Có Bắp.';
  const decisions=severe
   ?'<li><strong>Tài khoản:</strong> Khóa vĩnh viễn.</li><li><strong>Nhiệm vụ và nhận thưởng:</strong> Chấm dứt.</li><li><strong>Yêu cầu rút tiền:</strong> Từ chối thanh toán đối với các khoản thưởng gian lận theo quy định.</li>'
   :'<li><strong>Tài khoản:</strong> Tạm khóa để xác minh.</li><li><strong>Nhiệm vụ và nhận thưởng:</strong> Tạm đình chỉ.</li><li><strong>Yêu cầu rút tiền:</strong> Tạm dừng thanh toán trong thời gian xác minh.</li>';
@@ -440,8 +440,8 @@ function renderLocked(){
   :'Hiện không có yêu cầu rút tiền đang chờ xử lý.';
  app.className='';
  app.innerHTML=`<div class="auth-page"><div class="auth-brand">
-  <div class="brand-mark brand-mark-image"><img src="/logo.svg" alt="Logo Trạm Có Lúa" width="52" height="52"></div><p class="eyebrow">TRẠM CÓ LÚA • THÔNG BÁO TÀI KHOẢN</p>
-  <h1>Thông báo từ Trạm Có Lúa</h1><p>Trạng thái tài khoản và yêu cầu rút tiền.</p></div>
+  <div class="brand-mark brand-mark-image"><img src="/logo.svg" alt="Logo Trạm Có Bắp" width="52" height="52"></div><p class="eyebrow">TRẠM CÓ BẮP • THÔNG BÁO TÀI KHOẢN</p>
+  <h1>Thông báo từ Trạm Có Bắp</h1><p>Trạng thái tài khoản và yêu cầu rút tiền.</p></div>
   <section class="auth-card account-locked ${severe?'account-locked-severe':'account-locked-review'}">
    <div class="auth-language-row">${languageSwitcher()}</div>
    <h2>${headingText}</h2>
@@ -454,7 +454,7 @@ function renderLocked(){
     ${money.length?`<div class="table-wrap"><table><thead><tr><th>Giá trị</th><th>Trạng thái thực tế</th></tr></thead><tbody>${money.map(w=>`<tr><td>${fmt(w.vnd_amount)} ₫</td><td>${chip(w.status)}</td></tr>`).join('')}</tbody></table></div>`:''}
    </div>
    ${severe?'':info.reason&&info.reason!=='Tài khoản cần được xác minh thêm.'?`<p class="note">Thông tin thêm: ${esc(info.reason)}</p>`:''}
-   <p class="lock-signature">🛡️ <strong>Trạm Có Lúa – Hệ thống chống gian lận</strong></p>
+   <p class="lock-signature">🛡️ <strong>Trạm Có Bắp – Hệ thống chống gian lận</strong></p>
    <button class="btn alt" data-action="logout" type="button">Đăng xuất</button>
   </section></div>`;
 }
@@ -478,7 +478,7 @@ function googleProfilePanel(){
   '<p>'+(connected?'Tài khoản đã liên kết Google, nhưng máy chủ hiện chưa bật đăng nhập Google.':'Tính năng liên kết Google tạm thời chưa khả dụng.')+'</p>'+
   (state.me.user.role==='admin'?'<div class="callout">Quản trị viên: vào Cloudflare → Workers & Pages → tram-lua → Settings → Variables and Secrets. Kiểm tra GOOGLE_CLIENT_ID (Variable) và GOOGLE_CLIENT_SECRET (Secret) trong Production. Nếu thiếu GOOGLE_CLIENT_ID, hãy thêm lại Client ID lấy từ Google Cloud. Không chia sẻ Client Secret.</div>':'<p class="note">Vui lòng thử lại sau hoặc liên hệ quản trị viên.</p>')+'</section>';
  return '<section class="card"><h3>Đăng nhập bằng Google</h3><p>'+
-  (connected?'Đã liên kết Google. Bạn có thể đăng nhập bằng Google.':'Liên kết Google cùng email để giữ nguyên Lúa và lịch sử.')+
+  (connected?'Đã liên kết Google. Bạn có thể đăng nhập bằng Google.':'Liên kết Google cùng email để giữ nguyên Bắp và lịch sử.')+
   '</p>'+(connected?'<span class="chip approved">Đã liên kết</span>':'<button class="btn alt" data-action="google-link">Liên kết Google</button>')+'</section>';
 }
 
@@ -486,12 +486,12 @@ function renderAuth(){
  if(state.googlePending){
   app.className='';
   app.innerHTML=`<div class="auth-page auth-page-login">
-   <div class="auth-brand"><div class="auth-brand-new-logo"><img src="/logo.svg" width="83" height="83" alt="Logo Trạm Có Lúa"></div>
-    <p class="eyebrow">TRẠM CÓ LÚA • NỀN TẢNG NHIỆM VỤ</p><h1>Chào mừng bạn đến Trạm Có Lúa.</h1>
-    <p>Đăng ký bằng Google để khám phá nhiệm vụ và quản lý điểm Lúa.</p></div>
+   <div class="auth-brand"><div class="auth-brand-new-logo"><img src="/logo.svg" width="83" height="83" alt="Logo Trạm Có Bắp"></div>
+    <p class="eyebrow">TRẠM CÓ BẮP • NỀN TẢNG NHIỆM VỤ</p><h1>Chào mừng bạn đến Trạm Có Bắp.</h1>
+    <p>Đăng ký bằng Google để khám phá nhiệm vụ và quản lý điểm Bắp.</p></div>
    <section class="auth-card">
     <div class="auth-language-row">${languageSwitcher()}</div>
-    <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ LÚA</strong><span>ĐĂNG KÝ BẰNG GOOGLE</span></div></div>
+    <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ BẮP</strong><span>ĐĂNG KÝ BẰNG GOOGLE</span></div></div>
     <span class="auth-form-kicker"><i></i> THÀNH VIÊN MỚI</span>
     <h2>Hoàn tất đăng ký Google</h2>
     <p class="auth-intro">Email <strong>${esc(state.googlePending.email)}</strong> đã được Google xác minh. Đây là phiên đăng nhập Google cũ, bạn chỉ cần tiếp tục để hoàn tất tạo tài khoản, không cần mật khẩu hoặc tích ô điều khoản.</p>
@@ -533,18 +533,18 @@ function renderAuth(){
  app.className='';
  app.innerHTML=`<div class="auth-page auth-page-login">
   <div class="auth-brand">
-    <div class="auth-brand-new-logo"><img src="/logo.svg" width="83" height="83" alt="Logo Trạm Có Lúa"></div>
-    <p class="eyebrow">TRẠM CÓ LÚA • NỀN TẢNG NHIỆM VỤ</p>
-    <h1>Làm nhiệm vụ.<br>Tích Lúa.<br>Nhận thành quả.</h1>
-    <p>Đăng ký miễn phí để bắt đầu làm nhiệm vụ và quản lý điểm Lúa. Mọi phần thưởng phụ thuộc kết quả được xác minh.</p>
+    <div class="auth-brand-new-logo"><img src="/logo.svg" width="83" height="83" alt="Logo Trạm Có Bắp"></div>
+    <p class="eyebrow">TRẠM CÓ BẮP • NỀN TẢNG NHIỆM VỤ</p>
+    <h1>Làm nhiệm vụ.<br>Tích Bắp.<br>Nhận thành quả.</h1>
+    <p>Đăng ký miễn phí để bắt đầu làm nhiệm vụ và quản lý điểm Bắp. Mọi phần thưởng phụ thuộc kết quả được xác minh.</p>
   </div>
   <section class="auth-card">
    <div class="auth-language-row">${languageSwitcher()}</div>
    <button class="welcome-home-back" type="button" data-action="back-home">← Quay lại trang chủ</button>
-   <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ LÚA</strong><span>LÀM NHIỆM VỤ · TÍCH LÚA</span></div></div>
+   <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ BẮP</strong><span>LÀM NHIỆM VỤ · TÍCH BẮP</span></div></div>
    <span class="auth-form-kicker"><i></i>${active==='setup'?'QUẢN TRỊ HỆ THỐNG':active==='register'?'THÀNH VIÊN MỚI':'CHÀO MỪNG TRỞ LẠI'}</span>
    <h2>${active==='setup'?'Khởi tạo hệ thống':active==='register'?'Tạo tài khoản':'Đăng nhập'}</h2>
-   <p class="auth-intro">${active==='setup'?'Chỉ dành cho chủ website.':active==='register'?'Bắt đầu hoàn thành nhiệm vụ, tích Lúa và theo dõi phần thưởng của bạn.':'Tiếp tục hành trình làm nhiệm vụ và quản lý tài khoản của bạn.'}</p>
+   <p class="auth-intro">${active==='setup'?'Chỉ dành cho chủ website.':active==='register'?'Bắt đầu hoàn thành nhiệm vụ, tích Bắp và theo dõi phần thưởng của bạn.':'Tiếp tục hành trình làm nhiệm vụ và quản lý tài khoản của bạn.'}</p>
    ${form}
    ${googleAuthPanel(active)}
    ${active==='register'?'<p class="auth-switch">Đã có tài khoản? <button type="button" data-auth="login">Đăng nhập</button></p>':active==='login'?'<p class="auth-switch">Chưa có tài khoản? <button type="button" data-auth="register">Đăng ký</button></p>':''}
@@ -625,7 +625,7 @@ async function collectHeaderNotices(){
   if(Number(shop.unread)>0)items.push({id:'shop-requests',title:'Có sản phẩm theo yêu cầu đã được tìm thấy',
    body:fmt(shop.unread)+' cập nhật chưa xem • Mở Mua sắm',go:'shop',at:null,serverUnread:true});
   if(Number(orders.unread)>0)items.push({id:'shop-orders',title:'Đơn hàng mua sắm có cập nhật',
-   body:fmt(orders.unread)+' cập nhật chưa xem • Mở Đơn hàng & Lúa',go:'shop-orders',at:null,serverUnread:true});
+   body:fmt(orders.unread)+' cập nhật chưa xem • Mở Đơn hàng & Bắp',go:'shop-orders',at:null,serverUnread:true});
  }
  if(state.meta?.announcement?.trim()&&!isAdmin){
   items.push({id:'announcement:'+state.meta.announcement,title:'Thông báo từ Admin',
@@ -767,7 +767,7 @@ function renderShell(){
   <nav class="nav">${renderSidebarNav(nav,user)}</nav>
   <div class="sidebar-bottom"><strong>${esc(user.name)}</strong>${esc(user.email)}<button data-action="logout">Đăng xuất ↗</button></div>
  </aside><button type="button" class="menu-backdrop" tabindex="-1" data-action="close-menu" aria-label="Đóng menu"></button><section class="main-area"><header class="topbar"><div class="topbar-leading"><button type="button" class="menu-toggle" id="menu-toggle" data-action="toggle-menu" aria-controls="site-menu" aria-expanded="false" aria-label="Mở menu"><span aria-hidden="true">☰</span></button><div class="topbar-title"><h1 id="topTitle">Bảng điều khiển</h1><p>Quản lý minh bạch • Cập nhật theo dữ liệu thật</p></div></div>
- <div class="top-right">${languageSwitcher()}<span class="balance-pill" id="topBalance">🌾 ${fmt(state.me.balance)} Lúa</span>
+ <div class="top-right">${languageSwitcher()}<span class="balance-pill" id="topBalance">🌽 ${fmt(state.me.balance)} Bắp</span>
  <button type="button" class="header-icon-button" id="header-notice-button" data-action="toggle-notifications" aria-label="Mở thông báo" aria-expanded="false" aria-controls="header-notification-panel" title="Thông báo">
   <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="header-notice-badge" id="header-notice-badge" hidden></span>
  </button>
@@ -786,7 +786,7 @@ function renderShell(){
  },180000);
  if(user.role==='member')checkApprovedTaskPopups().catch(()=>{});
 }
-async function refreshMe(){await loadMe();if(!state.me){if(state.accountHold)renderLocked();else renderHome();return;}document.getElementById('topBalance').textContent='🌾 '+fmt(state.me.balance)+' Lúa';}
+async function refreshMe(){await loadMe();if(!state.me){if(state.accountHold)renderLocked();else renderHome();return;}document.getElementById('topBalance').textContent='🌽 '+fmt(state.me.balance)+' Bắp';}
 // Keep the selected menu within this browser tab, isolated by signed-in account and role.
 function menuKey(user){return 'tram-lua.menu.v1.'+user.role+'.'+user.id;}
 function validMenu(user,view){
@@ -818,14 +818,14 @@ function showOverviewNotice(){
  try{if(Number(localStorage.getItem(overviewNoticeKey(user)))>Date.now()){overviewNoticePending=false;return;}}catch{}
  overviewNoticePending=false;
  root.innerHTML=`<div class="modal-cover overview-notice-cover"><section class="modal overview-notice" role="dialog" aria-modal="true" aria-labelledby="overview-notice-title">
-  <header class="overview-notice-head"><span class="overview-notice-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" stroke="currentColor" stroke-width="2.5"/><path d="m16 24 6 6 11-13" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><h3 id="overview-notice-title">Chào mừng đến với Trạm Có Lúa</h3><p>Vài lưu ý quan trọng trước khi bắt đầu</p></div></header>
+  <header class="overview-notice-head"><span class="overview-notice-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" stroke="currentColor" stroke-width="2.5"/><path d="m16 24 6 6 11-13" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><h3 id="overview-notice-title">Chào mừng đến với Trạm Có Bắp</h3><p>Vài lưu ý quan trọng trước khi bắt đầu</p></div></header>
   <div class="overview-notice-rules">
    <div><span aria-hidden="true">①</span><p>Chỉ sử dụng một tài khoản cho tất cả nhiệm vụ.</p></div>
    <div><span aria-hidden="true">✓</span><p>Thực hiện nhiệm vụ đúng hướng dẫn và trung thực.</p></div>
    <div><span aria-hidden="true">!</span><p>Gian lận có thể bị khóa tài khoản và từ chối thanh toán theo quy định.</p></div>
   </div>
   <label class="overview-notice-option"><input type="checkbox" id="overview-notice-snooze"><span>Không hiển thị lại trong 12 giờ</span></label>
-  <button type="button" class="btn overview-notice-action" data-action="ack-overview-notice">Đã hiểu, bắt đầu kiếm Lúa →</button>
+  <button type="button" class="btn overview-notice-action" data-action="ack-overview-notice">Đã hiểu, bắt đầu kiếm Bắp →</button>
  </section></div>`;
  root.querySelector('[data-action="ack-overview-notice"]')?.focus({preventScroll:true});
 }
@@ -861,7 +861,7 @@ async function navigate(view,{checkedMe=false}={}){
   const fresh=checkedMe?state.me:await api('/api/me');
   if(!current())return;
   state.me=fresh;
-  const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
+  const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌽 '+fmt(fresh.balance)+' Bắp';
   const html=await page(view);if(!current())return;
   root.innerHTML=html;
   if(user.role==='admin')prepareAdminPage(root,view);
@@ -912,17 +912,17 @@ function memberOverviewMarkup(m,stats,meta){
  const statusLabels={approved:'Đã hoàn thành',pending:'Đang chờ duyệt',rejected:'Bị từ chối',in_progress:'Đang thực hiện'};
  const stat=(label,value,caption,symbol,tone='')=>`<article class="member-overview-stat ${tone}"><div><span>${esc(label)}</span><strong>${fmt(value)}</strong><small>${esc(caption)}</small></div><i aria-hidden="true">${symbol}</i></article>`;
  return `<section class="member-overview">
- <article class="member-overview-wallet"><span>▣ Số dư khả dụng</span><h2>${fmt(balance)} Lúa</h2><p>Sẵn sàng cho nhiệm vụ tiếp theo</p><div class="member-overview-buttons"><button type="button" class="btn" data-go="withdrawals">Rút tiền ↗</button><button type="button" class="btn alt" data-go="tasks">Xem nhiệm vụ →</button></div></article>
- <article class="member-overview-panel member-overview-goal"><span>◎ Còn thiếu để rút</span><h2>${min?fmt(missing)+' Lúa':'—'}</h2>${min?`<div class="member-overview-progress" role="progressbar" aria-label="Tiến độ rút tiền" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div><small>${fmt(balance)} Lúa / ${fmt(min)} Lúa (${progress}%)</small>`:'<small>Chưa thiết lập tỷ giá</small>'}</article>
+ <article class="member-overview-wallet"><span>▣ Số dư khả dụng</span><h2>${fmt(balance)} Bắp</h2><p>Sẵn sàng cho nhiệm vụ tiếp theo</p><div class="member-overview-buttons"><button type="button" class="btn" data-go="withdrawals">Rút tiền ↗</button><button type="button" class="btn alt" data-go="tasks">Xem nhiệm vụ →</button></div></article>
+ <article class="member-overview-panel member-overview-goal"><span>◎ Còn thiếu để rút</span><h2>${min?fmt(missing)+' Bắp':'—'}</h2>${min?`<div class="member-overview-progress" role="progressbar" aria-label="Tiến độ rút tiền" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div><small>${fmt(balance)} Bắp / ${fmt(min)} Bắp (${progress}%)</small>`:'<small>Chưa thiết lập tỷ giá</small>'}</article>
  <div class="member-overview-stats">
  ${stat('Tổng đã thực hiện',stats.total,'Tổng số lượt đã gửi và đang thực hiện','◎')}
  ${stat('Đã hoàn thành',stats.approved,'Nhiệm vụ đã được duyệt','✓','success')}
  ${stat('Đang chờ duyệt',stats.pending,'Chờ Admin xác minh','◷','pending')}
  ${stat('Đang thực hiện',stats.in_progress,'Phiên chưa hoàn tất còn hiệu lực','◷','active')}
  </div>
- <article class="member-overview-panel member-overview-income"><header><i aria-hidden="true">▣</i><div><h3>Thu nhập 7 ngày gần nhất</h3><p>Theo dõi số Lúa kiếm được mỗi ngày</p></div></header><span class="member-overview-period">7 ngày</span>
- <div class="member-overview-income-stats"><div><span>Tổng thu nhập</span><strong>${fmt(total)} Lúa</strong><small>Trong 7 ngày</small></div><div><span>Trung bình / ngày</span><strong class="active">${fmt(Math.round(total/7))} Lúa</strong><small>Mức trung bình</small></div><div><span>Tăng trưởng</span><strong class="${change===null?'':change<0?'negative':'success'}">${growth}</strong><small>${change===null?'Không có thu nhập ngày đầu kỳ':'So với đầu kỳ'}</small></div></div>
- <div class="member-overview-chart" aria-label="Thu nhập theo ngày, giờ Việt Nam">${days.map(d=>{const day=new Date(d.day+'T00:00:00Z');const labels=['CN','Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7'];return `<div class="member-overview-day"><strong>${fmt(d.lua)} Lúa</strong><div class="member-overview-bar-track"><i style="height:${Math.max(0,Math.min(100,Number(d.lua||0)/peak*100))}%"></i></div><b>${labels[day.getUTCDay()]}</b><small>${esc(d.day.slice(8,10)+'-'+d.day.slice(5,7))}</small></div>`;}).join('')}</div></article>
+ <article class="member-overview-panel member-overview-income"><header><i aria-hidden="true">▣</i><div><h3>Thu nhập 7 ngày gần nhất</h3><p>Theo dõi số Bắp kiếm được mỗi ngày</p></div></header><span class="member-overview-period">7 ngày</span>
+ <div class="member-overview-income-stats"><div><span>Tổng thu nhập</span><strong>${fmt(total)} Bắp</strong><small>Trong 7 ngày</small></div><div><span>Trung bình / ngày</span><strong class="active">${fmt(Math.round(total/7))} Bắp</strong><small>Mức trung bình</small></div><div><span>Tăng trưởng</span><strong class="${change===null?'':change<0?'negative':'success'}">${growth}</strong><small>${change===null?'Không có thu nhập ngày đầu kỳ':'So với đầu kỳ'}</small></div></div>
+ <div class="member-overview-chart" aria-label="Thu nhập theo ngày, giờ Việt Nam">${days.map(d=>{const day=new Date(d.day+'T00:00:00Z');const labels=['CN','Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7'];return `<div class="member-overview-day"><strong>${fmt(d.lua)} Bắp</strong><div class="member-overview-bar-track"><i style="height:${Math.max(0,Math.min(100,Number(d.lua||0)/peak*100))}%"></i></div><b>${labels[day.getUTCDay()]}</b><small>${esc(d.day.slice(8,10)+'-'+d.day.slice(5,7))}</small></div>`;}).join('')}</div></article>
  <article class="member-overview-panel member-overview-recent"><h3>Nhiệm vụ gần đây</h3><p>5 nhiệm vụ gần nhất của bạn</p><button class="member-overview-link" type="button" data-go="history">Xem lịch sử ↗</button>
  ${(stats.recent||[]).length?(stats.recent||[]).map(r=>`<div class="member-overview-recent-row"><i aria-hidden="true">${r.category==='link'?'🔗':'▤'}</i><div><strong>${esc(r.title)}</strong><small>${esc(statusLabels[r.status]||r.status)} · ${esc(dt(r.created_at))}</small><span class="member-overview-status ${esc(r.status)}">◷ ${esc(statusLabels[r.status]||r.status)}</span></div></div>`).join(''):'<p>Chưa có nhiệm vụ gần đây.</p>'}</article>
  </section>`;
@@ -931,10 +931,10 @@ async function overview(){
  const m=state.me;
  const [stats,shoppingAlerts,orderAlerts]=await Promise.all([api('/api/member-overview'),api('/api/shop/alerts').catch(()=>({unread:0})),api('/api/shop/orders/alerts').catch(()=>({unread:0}))]);
  return `
- ${orderAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Lúa trong Đơn hàng & Lúa.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
- ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} sản phẩm theo yêu cầu đã được tìm thấy!</strong><p>Nhấn để xem liên kết mua hàng trong gian hàng Trạm Có Lúa.</p></div><button type="button" class="btn sm" data-go="shop">Xem sản phẩm →</button></div>`:''}
+ ${orderAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Bắp trong Đơn hàng & Bắp.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
+ ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} sản phẩm theo yêu cầu đã được tìm thấy!</strong><p>Nhấn để xem liên kết mua hàng trong gian hàng Trạm Có Bắp.</p></div><button type="button" class="btn sm" data-go="shop">Xem sản phẩm →</button></div>`:''}
 
- ${stats.telegram_group_url&&/^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{5,200}|joinchat\/[A-Za-z0-9_-]{5,200}|[A-Za-z][A-Za-z0-9_]{3,31})$/.test(stats.telegram_group_url)?`<section class="card section" style="margin:0 0 12px;padding:14px"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:#229ED9;color:#fff"><svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 3.4 18.3 20c-.2 1.1-.8 1.3-1.7.8l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.3L5.8 13.3.9 11.8c-1.1-.3-1.1-1.1.2-1.6L20.2 2.8c.9-.3 1.6.2 1.3.6Z"/></svg></span><div><strong>Cộng đồng Trạm Có Lúa</strong><p class="small muted" style="margin:4px 0">Trao đổi, nhận thông báo và hỗ trợ từ Admin.</p></div></div><a class="btn" style="display:flex;justify-content:center;background:#229ED9;color:#fff;border-color:#229ED9;margin-top:10px;min-height:46px;text-decoration:none" href="${esc(stats.telegram_group_url)}" target="_blank" rel="noopener noreferrer">Tham gia nhóm Telegram</a></section>`:''}
+ ${stats.telegram_group_url&&/^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{5,200}|joinchat\/[A-Za-z0-9_-]{5,200}|[A-Za-z][A-Za-z0-9_]{3,31})$/.test(stats.telegram_group_url)?`<section class="card section" style="margin:0 0 12px;padding:14px"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:#229ED9;color:#fff"><svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 3.4 18.3 20c-.2 1.1-.8 1.3-1.7.8l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.3L5.8 13.3.9 11.8c-1.1-.3-1.1-1.1.2-1.6L20.2 2.8c.9-.3 1.6.2 1.3.6Z"/></svg></span><div><strong>Cộng đồng Trạm Có Bắp</strong><p class="small muted" style="margin:4px 0">Trao đổi, nhận thông báo và hỗ trợ từ Admin.</p></div></div><a class="btn" style="display:flex;justify-content:center;background:#229ED9;color:#fff;border-color:#229ED9;margin-top:10px;min-height:46px;text-decoration:none" href="${esc(stats.telegram_group_url)}" target="_blank" rel="noopener noreferrer">Tham gia nhóm Telegram</a></section>`:''}
  ${memberOverviewMarkup(m,stats,state.meta)}`;
 }
 
@@ -1010,8 +1010,8 @@ function taskSecurityNotice(d,language){
 function taskDashboardCard(d,quotas={}){
  return `<div class="task-dashboard">
   <div class="task-stats">
-    <div class="card task-stat"><span>🌾 LÚA HÔM NAY</span><strong>+${fmt(d.today_lua)} Lúa</strong></div>
-    <div class="card task-stat"><span>☑ TỔNG LÚA LINK ĐÃ DUYỆT</span><strong>${fmt(d.link_lua)} Lúa</strong></div>
+    <div class="card task-stat"><span>🌽 BẮP HÔM NAY</span><strong>+${fmt(d.today_lua)} Bắp</strong></div>
+    <div class="card task-stat"><span>☑ TỔNG BẮP LINK ĐÃ DUYỆT</span><strong>${fmt(d.link_lua)} Bắp</strong></div>
     <div class="card task-stat"><span>✓ NHIỆM VỤ ĐÃ GỬI HÔM NAY</span><strong>${fmt(d.submitted_today)}</strong></div>
     <div class="card task-stat"><span>↻ ĐỔI NGÀY SAU</span><strong id="taskResetCountdown" data-reset-at="${Number(d.next_reset_at)}">--:--:--</strong></div>
   </div>
@@ -1243,13 +1243,13 @@ function renderMemberTaskCard(t){
     <h3>${esc(t.title)}</h3>
     <div class="task-card-modern-chips">
      <span class="task-card-modern-timing">◷ ${esc(timing)}</span>
-     <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa</span>
+     <span class="task-card-modern-reward">🌽 +${fmt(t.reward)} Bắp</span>
     </div>
    </div>
    <div class="task-card-modern-count" aria-label="Đã làm ${used} trong ${maxUses} lượt"><strong>${badge}</strong><small>lượt</small></div>
   </div>
   <p class="task-card-modern-description">${esc(t.description||'Làm theo hướng dẫn của quản trị viên.')}</p>
-  ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Lúa khi Admin duyệt.</p>`:''}
+  ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Bắp khi Admin duyệt.</p>`:''}
   <div class="task-card-modern-bottom">
    <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span>${esc(countText)}</span></div>
    <div class="task-card-modern-track${progressLocked?' is-unavailable':''}" role="progressbar" aria-label="Lượt đã thực hiện" aria-valuemin="0" aria-valuemax="${maxUses}" aria-valuenow="${used}"${progressLocked?` aria-valuetext="${used}/${maxUses} · Không khả dụng"`:''}><span style="width:${progressWidth}%;background-size:${gradientScale}% 100%"></span></div>
@@ -1265,24 +1265,24 @@ async function tasks(){
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
  setTimeout(startTaskResetTimer,0);
  if(String(stats.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
- return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
+ return `${heading('Nhiệm vụ','Thông tin thanh toán, Bắp và an toàn lấy trực tiếp từ hệ thống.')}
  ${state.taskFilter==='link'?taskDashboardCard(stats,data):''}
- <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
- ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
+ <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌽 Tích Bắp mỗi ngày</span></div>
+ ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Bắp giả.')}`;
 }
 async function referrals(){
  const r=await api('/api/referrals'),link=location.origin+'/?ref='+encodeURIComponent(r.referral_code);
  return `${heading('Tuyển Ref','Mời người khác đăng ký. Thưởng giới thiệu được tính sau khi họ hoàn thành nhiệm vụ hợp lệ.')}
  <div class="grid two"><section class="card"><h3>Mã giới thiệu riêng</h3><div class="metric">${esc(r.referral_code)}</div><p>Dùng liên kết này để giới thiệu thành viên mới:</p><div class="field-output">${esc(link)}</div><div class="section"><button class="btn" data-action="copy" data-value="${esc(link)}">Sao chép liên kết</button></div>
- <p class="note">Mức thưởng Ref hiện tại: ${fmt(state.meta.referral_reward)} Lúa/người đủ điều kiện. Một người chỉ tạo một khoản thưởng Ref.</p></section>
+ <p class="note">Mức thưởng Ref hiện tại: ${fmt(state.meta.referral_reward)} Bắp/người đủ điều kiện. Một người chỉ tạo một khoản thưởng Ref.</p></section>
  <section class="card"><h3>Thành viên đã giới thiệu</h3><div class="metric">${r.referrals.length}</div><div class="separator"></div>${r.referrals.length?r.referrals.slice(0,12).map(x=>`<p>☘ ${esc(x.name)} <span class="muted small">• ${dt(x.created_at)}</span></p>`).join(''):'<p>Chưa có ai đăng ký qua liên kết của bạn.</p>'}</section></div>`;
 }
 async function benefits(){
  const c=await api('/api/checkin');
  return `${heading('Phúc lợi thành viên','Quà điểm danh hằng ngày theo cấu hình thực tế của Admin.')}
- <div class="grid two"><section class="card"><span class="eyebrow">QUÀ MỖI NGÀY</span><h3>☀ Điểm danh hôm nay</h3><div class="metric">+${fmt(state.meta.checkin_reward)} Lúa</div><p>Ngày Việt Nam: ${esc(c.today)}. Mỗi tài khoản chỉ được điểm danh một lần trong ngày.</p>
+ <div class="grid two"><section class="card"><span class="eyebrow">QUÀ MỖI NGÀY</span><h3>☀ Điểm danh hôm nay</h3><div class="metric">+${fmt(state.meta.checkin_reward)} Bắp</div><p>Ngày Việt Nam: ${esc(c.today)}. Mỗi tài khoản chỉ được điểm danh một lần trong ngày.</p>
  ${c.checked_today?'<span class="chip approved">Đã nhận</span>':`<button class="btn" data-action="checkin">Điểm danh ngay</button>`}</section>
- <section class="card"><h3>Điều kiện nhận thưởng</h3><p>Hệ thống tự kiểm tra lượt đã nhận để ngăn ghi Lúa trùng lặp. Admin có thể điều chỉnh mức quà.</p><div class="callout">Nếu mức thưởng đang bằng 0, thao tác điểm danh vẫn được lưu nhưng không phát sinh Lúa.</div></section></div>`;
+ <section class="card"><h3>Điều kiện nhận thưởng</h3><p>Hệ thống tự kiểm tra lượt đã nhận để ngăn ghi Bắp trùng lặp. Admin có thể điều chỉnh mức quà.</p><div class="callout">Nếu mức thưởng đang bằng 0, thao tác điểm danh vẫn được lưu nhưng không phát sinh Bắp.</div></section></div>`;
 }
 async function memberPayoutPage(){
  const method=state.payoutMethod==='card'?'card':'bank';
@@ -1301,21 +1301,21 @@ async function withdrawals(){
  const policy=meta.withdrawal_rules||'✅ Yêu cầu hợp lệ và không vi phạm quy định sẽ được thanh toán.\n⚠️ Nếu xác minh có gian lận hoặc vi phạm quy định, yêu cầu sẽ bị từ chối thanh toán.';
  const paymentTime=meta.withdrawal_payment_time||'1–3 ngày làm việc';
  const t=`${heading('Yêu cầu rút tiền','Đang chờ → Đã duyệt → Đã thanh toán. Admin kiểm tra trước khi chuyển khoản ngân hàng.')}`;
- const info=!meta.withdrawals_enabled?`<div class="callout">⚠ Admin chưa mở chi trả hoặc chưa thiết lập tỷ giá Lúa/VNĐ. Bạn chưa thể tạo yêu cầu rút tiền.</div>`:'';
+ const info=!meta.withdrawals_enabled?`<div class="callout">⚠ Admin chưa mở chi trả hoặc chưa thiết lập tỷ giá Bắp/VNĐ. Bạn chưa thể tạo yêu cầu rút tiền.</div>`:'';
  const form=`<form class="card" data-form="withdraw" data-balance="${Number(state.me.balance)||0}" data-fee-vnd="${Number(meta.withdrawal_fee_vnd??2000)}" data-free-from-vnd="${Number(meta.withdrawal_free_from_vnd)||25000}" data-min-vnd="${Number(meta.withdrawal_min_vnd)||5000}" data-rate="${Number(meta.lua_per_vnd)||0}"><h3>Tạo yêu cầu rút</h3><input type="hidden" name="expected_fee_lua" value="0">
  <div class="withdraw-amount-wrap">
-   ${field('amount','Số Lúa muốn rút','',`type="number" min="${meta.min_withdraw_lua}" step="1" required ${!meta.withdrawals_enabled?'disabled':''}`)}
+   ${field('amount','Số Bắp muốn rút','',`type="number" min="${meta.min_withdraw_lua}" step="1" required ${!meta.withdrawals_enabled?'disabled':''}`)}
    <button type="button" class="btn alt withdraw-max-btn" data-action="withdraw-max" ${!meta.withdrawals_enabled?'disabled':''}>Tối đa số dư</button>
  </div>
- <div class="note">Rút tối thiểu 5.000đ • ${meta.lua_per_vnd?fmt(meta.lua_per_vnd)+' Lúa = 1 VNĐ':'Chưa có tỷ giá'} • Số dư: ${fmt(state.me.balance)} Lúa</div>
+ <div class="note">Rút tối thiểu 5.000đ • ${meta.lua_per_vnd?fmt(meta.lua_per_vnd)+' Bắp = 1 VNĐ':'Chưa có tỷ giá'} • Số dư: ${fmt(state.me.balance)} Bắp</div>
  <div class="withdraw-fee-preview" role="status">
    <strong>Phí rút tiền theo mệnh giá</strong>
    <p class="note">Dưới ${fmt(meta.withdrawal_free_from_vnd??25000)}đ: phí ${fmt(meta.withdrawal_fee_vnd??2000)}đ • Từ ${fmt(meta.withdrawal_free_from_vnd??25000)}đ: miễn phí.</p>
-   <div><span>Lúa dùng để rút:</span><b id="withdraw-base">—</b></div>
+   <div><span>Bắp dùng để rút:</span><b id="withdraw-base">—</b></div>
    <div><span>Phí rút:</span><b id="withdraw-fee">—</b></div>
-   <div class="withdraw-fee-total"><span>Tổng Lúa sẽ giữ:</span><b id="withdraw-total">—</b></div>
+   <div class="withdraw-fee-total"><span>Tổng Bắp sẽ giữ:</span><b id="withdraw-total">—</b></div>
    <div><span>Tiền nhận dự kiến:</span><b id="withdraw-payout">—</b></div>
-   <p class="note" id="withdraw-fee-help">Khách nhận đủ tiền rút; phí được giữ thêm bằng Lúa. Nếu Admin từ chối hoặc thông tin nhận tiền sai, toàn bộ Lúa và phí được hoàn.</p>
+   <p class="note" id="withdraw-fee-help">Khách nhận đủ tiền rút; phí được giữ thêm bằng Bắp. Nếu Admin từ chối hoặc thông tin nhận tiền sai, toàn bộ Bắp và phí được hoàn.</p>
  </div>
  ${savedAccounts.length?`<div class="withdraw-saved-picker">
   <label for="withdraw-saved-account">🏦 Tài khoản ngân hàng đã lưu</label>
@@ -1334,12 +1334,12 @@ async function withdrawals(){
  </div>
  <label id="withdraw-save-account-line" class="saved-payout-check"><input type="checkbox" name="save_account_default" value="1" ${!meta.withdrawals_enabled?'disabled':''}> ✓ Lưu thông tin nhận tiền này làm mặc định cho lần rút sau</label>
  <button class="btn" type="submit" ${!meta.withdrawals_enabled?'disabled':''}>Gửi yêu cầu</button>
- <p class="note">Lúa sẽ được giữ ngay khi gửi để không bị rút trùng. Nếu Admin từ chối hoặc đánh dấu số tài khoản không đúng, hệ thống tự hoàn Lúa.</p></form>`;
+ <p class="note">Bắp sẽ được giữ ngay khi gửi để không bị rút trùng. Nếu Admin từ chối hoặc đánh dấu số tài khoản không đúng, hệ thống tự hoàn Bắp.</p></form>`;
  const withdrawalCards=data.withdrawals.map(w=>`<article class="withdraw-history-item">
   <div class="withdraw-history-head"><strong>Mã lệnh: ${esc(withdrawalCode(w.id))}</strong>${chip(w.status)}</div>
-  <div class="withdraw-history-value">${fmt(w.amount)} Lúa <span>→ ${fmt(w.vnd_amount)}đ</span></div>
+  <div class="withdraw-history-value">${fmt(w.amount)} Bắp <span>→ ${fmt(w.vnd_amount)}đ</span></div>
   <div class="withdraw-history-meta">${esc(w.payment_method==='zalopay'?'Ví ZaloPay (giao dịch cũ)':w.bank_name)} · ${dt(w.created_at)}</div>
-  <div class="withdraw-history-meta">Phí: ${fmt(w.fee_lua)} Lúa · Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div>
+  <div class="withdraw-history-meta">Phí: ${fmt(w.fee_lua)} Bắp · Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Bắp</div>
   <p>${esc(w.admin_note|| (w.status==='paid'?'Tiền đã được Admin xác nhận chuyển.':w.status==='approved'?'Yêu cầu đã duyệt, đang chờ chuyển tiền.':w.status==='pending'?'Yêu cầu đang chờ Admin duyệt.':'—'))}</p>
  </article>`).join('');
  const manager=await payoutAccountsPage({api,esc,heading,bankList:BANK_LIST,embedded:true,initialData:accountsData});
@@ -1348,8 +1348,8 @@ async function withdrawals(){
 async function history(){
  const d=await api('/api/history');
  const rows=d.wallet_entries.map(x=>`<tr><td>${dt(x.created_at)}</td><td>${esc(x.reason)}</td><td class="num ${x.amount>0?'green':'red'}">${x.amount>0?'+':''}${fmt(x.amount)}</td></tr>`);
- const claims=d.completions.map(c=>`<tr><td>${dt(c.created_at)}</td><td>${esc(c.title)}</td><td>${fmt(c.reward)} Lúa</td><td>${chip(c.status)}</td></tr>`);
- return `${heading('Lịch sử Lúa','Tất cả thay đổi số dư đều được lưu vào sổ giao dịch.')}<section class="card"><h3>📗 Sổ Lúa</h3>${table(['Thời gian','Nội dung','Thay đổi Lúa'],rows)}</section>
+ const claims=d.completions.map(c=>`<tr><td>${dt(c.created_at)}</td><td>${esc(c.title)}</td><td>${fmt(c.reward)} Bắp</td><td>${chip(c.status)}</td></tr>`);
+ return `${heading('Lịch sử Bắp','Tất cả thay đổi số dư đều được lưu vào sổ giao dịch.')}<section class="card"><h3>📗 Sổ Bắp</h3>${table(['Thời gian','Nội dung','Thay đổi Bắp'],rows)}</section>
  <section class="section card"><h3>📋 Lịch sử nhiệm vụ</h3>${table(['Thời gian','Nhiệm vụ','Thưởng','Trạng thái'],claims)}</section>`;
 }
 async function profile(){
@@ -1384,8 +1384,8 @@ function prepareAdminPage(root,view){
   fold(root.querySelector('.sorder-admin-warning'),'⚠ Quy trình đối soát đơn hàng');
   root.querySelectorAll('.sorder-admin-card').forEach(card=>{
    fold(card.querySelector('[data-form="shop-order-provisional"]'),'✓ Tạm duyệt đơn');
-   fold(card.querySelector('[data-form="shop-order-estimate"]'),'✎ Cập nhật Lúa dự kiến');
-   fold(card.querySelector('[data-form="shop-order-resolve"]'),'🌾 Đối soát & cộng Lúa');
+   fold(card.querySelector('[data-form="shop-order-estimate"]'),'✎ Cập nhật Bắp dự kiến');
+   fold(card.querySelector('[data-form="shop-order-resolve"]'),'🌽 Đối soát & cộng Bắp');
    fold(card.querySelector('[data-form="shop-order-reject"]'),'Từ chối đơn');
   });
  }
@@ -1452,9 +1452,9 @@ async function adminOperations(){
  const security=d.security||{};
  const configs=[['Google đăng nhập',d.configuration.google?'Đã đặt cấu hình':'Chưa đặt cấu hình'],['Khóa nhận diện thiết bị',d.configuration.device_salt?'Đã đặt':'Chưa đặt'],['VPN / Proxy',d.configuration.proxy_enabled?(d.configuration.proxy_key?'Đã bật, có key':'Đã bật, thiếu key'):'Đang tắt']];
  return `${heading('Trung tâm vận hành','Theo dõi tự động hóa và những việc cần Admin xử lý.','<button type="button" class="btn alt sm" data-go="admin-operations">↻ Tải lại</button>')}
- <section class="card ops-status"><h3>Sức khỏe hệ thống</h3><div class="ops-metrics">${[['D1 đọc thử',d.timing?.db_ms],['Nhóm truy vấn D1',d.timing?.queries_ms],['Xử lý vận hành',d.timing?.total_ms],['API từ thiết bị',elapsed]].map(([label,ms])=>`<div><small>${label}</small><b>${Number.isFinite(ms)?fmt(ms)+' ms':'—'}</b></div>`).join('')}</div><p class="note">Thời gian đo tại lần tải này; API từ thiết bị gồm mạng và xử lý máy chủ. Không đo kết nối đối tác.</p><p class="note">D1: đọc dữ liệu thành công. Kiểm tra chỉ đọc, không tạo link hoặc cộng Lúa. Có cấu hình không đồng nghĩa API hoạt động.</p><button type="button" class="btn alt" data-go="admin-operations">Kiểm tra toàn bộ hệ thống</button>${(d.health||[]).map(h=>`<div class="ops-task"><div><strong>${esc(h.label)}</strong><small style="overflow-wrap:anywhere">${esc(h.name)}</small></div><span>${h.status==='configured'?'🟢 Đã đặt':h.status==='missing'?'🔴 Thiếu / lỗi':'🟡 Tùy chọn'}</span></div>`).join('')}<h3>Kiểm tra dữ liệu chức năng</h3>${(d.probes||[]).map(h=>`<div class="ops-task"><strong>${esc(h.label)}</strong><span>${h.status==='ok'?'🟢 Đọc được':'🔴 Lỗi truy vấn'} · ${fmt(h.ms)} ms</span></div>`).join('')}<h3>Kiểm tra nghiệp vụ và đối tác</h3><p class="note">Chưa chạy thử đăng nhập Google, tạo link, Check View, cộng Lúa, giới hạn gian lận hoặc thanh toán thật. Kết quả đọc dữ liệu không chứng minh nghiệp vụ hoạt động.</p><p class="note">Nếu thiếu, kiểm tra tên biến trong Cloudflare → Settings → Variables and Secrets. Không tự đổi DEVICE_SALT. Không hiển thị giá trị bí mật.</p></section>
+ <section class="card ops-status"><h3>Sức khỏe hệ thống</h3><div class="ops-metrics">${[['D1 đọc thử',d.timing?.db_ms],['Nhóm truy vấn D1',d.timing?.queries_ms],['Xử lý vận hành',d.timing?.total_ms],['API từ thiết bị',elapsed]].map(([label,ms])=>`<div><small>${label}</small><b>${Number.isFinite(ms)?fmt(ms)+' ms':'—'}</b></div>`).join('')}</div><p class="note">Thời gian đo tại lần tải này; API từ thiết bị gồm mạng và xử lý máy chủ. Không đo kết nối đối tác.</p><p class="note">D1: đọc dữ liệu thành công. Kiểm tra chỉ đọc, không tạo link hoặc cộng Bắp. Có cấu hình không đồng nghĩa API hoạt động.</p><button type="button" class="btn alt" data-go="admin-operations">Kiểm tra toàn bộ hệ thống</button>${(d.health||[]).map(h=>`<div class="ops-task"><div><strong>${esc(h.label)}</strong><small style="overflow-wrap:anywhere">${esc(h.name)}</small></div><span>${h.status==='configured'?'🟢 Đã đặt':h.status==='missing'?'🔴 Thiếu / lỗi':'🟡 Tùy chọn'}</span></div>`).join('')}<h3>Kiểm tra dữ liệu chức năng</h3>${(d.probes||[]).map(h=>`<div class="ops-task"><strong>${esc(h.label)}</strong><span>${h.status==='ok'?'🟢 Đọc được':'🔴 Lỗi truy vấn'} · ${fmt(h.ms)} ms</span></div>`).join('')}<h3>Kiểm tra nghiệp vụ và đối tác</h3><p class="note">Chưa chạy thử đăng nhập Google, tạo link, Check View, cộng Bắp, giới hạn gian lận hoặc thanh toán thật. Kết quả đọc dữ liệu không chứng minh nghiệp vụ hoạt động.</p><p class="note">Nếu thiếu, kiểm tra tên biến trong Cloudflare → Settings → Variables and Secrets. Không tự đổi DEVICE_SALT. Không hiển thị giá trị bí mật.</p></section>
  <section class="card ops-status"><div class="eyebrow">ĐỐI SOÁT LINK TỰ ĐỘNG</div><h3>${esc(status)}</h3><p class="note">Lịch kiểm tra: mỗi 15 phút. ${last?'Lần ghi nhận: '+esc(new Date(last.finished_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})):'Chưa có dữ liệu kể từ bản cập nhật này.'}</p>
- <div class="ops-metrics">${[['Tự cộng hôm nay',d.auto_today.count],['Lúa tự cộng hôm nay',d.auto_today.lua],['Tra cứu lần cuối',last?.checked],['Lỗi lần cuối',last?.errors]].map(([label,value])=>`<div><small>${label}</small><b>${show(value)}</b></div>`).join('')}</div>
+ <div class="ops-metrics">${[['Tự cộng hôm nay',d.auto_today.count],['Bắp tự cộng hôm nay',d.auto_today.lua],['Tra cứu lần cuối',last?.checked],['Lỗi lần cuối',last?.errors]].map(([label,value])=>`<div><small>${label}</small><b>${show(value)}</b></div>`).join('')}</div>
  <p class="note">Hoàn tất lần kiểm tra không có nghĩa tất cả hồ sơ đã được duyệt. Không cộng thưởng khi chưa đủ điều kiện.</p></section>
  <section class="admin-home-section"><h2>Việc cần xử lý</h2><div class="admin-queue-grid">${[['admin-reviews','Nhiệm vụ',d.queues.reviews],['admin-withdrawals','Rút tiền',d.queues.withdrawals],['admin-shop-orders','Đơn hàng',d.queues.shop],['admin-cards','Thẻ cào',d.queues.cards]].map(([go,label,n])=>`<button type="button" class="admin-queue-card" data-action="admin-queue" data-view="${go}"><b>${show(n)}</b><strong>${label}</strong></button>`).join('')}</div></section>
  <section class="admin-home-section"><h2>Tình trạng nhiệm vụ Link</h2><p class="note">Kiểm tra cấu hình nội bộ, không gọi API đối tác hoặc tạo Link thử.</p>${groups('Cần bổ sung cấu hình',broken,broken.length>0)}${groups('Đủ cấu hình tự động',automatic)}${groups('Cần Admin đối soát',rest)}</section>
@@ -1466,7 +1466,7 @@ async function adminOverview(){
  const d=await api('/api/admin/overview');
  const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple']];
  const showCount=n=>n===null||n===undefined?'—':fmt(n);
- return `<section class="admin-hero"><div class="admin-hero-top"><span>TRẠM CÓ LÚA · ADMIN</span><button type="button" class="admin-hero-refresh" data-go="admin-overview" aria-label="Tải lại tổng quan">↻</button></div><div class="admin-hero-label">Tổng Lúa đã phát hành</div><strong class="admin-hero-value">${fmt(d.total_issued_lua)} <small>Lúa</small></strong><p>Ghi nhận Lúa phát hành, không phải tiền đã chuyển.</p><div class="admin-hero-stats"><button type="button" data-go="admin-users"><span>Thành viên</span><b>${fmt(d.members)}</b></button><button type="button" data-go="admin-tasks"><span>Nhiệm vụ đang mở</span><b>${fmt(d.tasks)}</b></button></div></section>
+ return `<section class="admin-hero"><div class="admin-hero-top"><span>TRẠM CÓ BẮP · ADMIN</span><button type="button" class="admin-hero-refresh" data-go="admin-overview" aria-label="Tải lại tổng quan">↻</button></div><div class="admin-hero-label">Tổng Bắp đã phát hành</div><strong class="admin-hero-value">${fmt(d.total_issued_lua)} <small>Bắp</small></strong><p>Ghi nhận Bắp phát hành, không phải tiền đã chuyển.</p><div class="admin-hero-stats"><button type="button" data-go="admin-users"><span>Thành viên</span><b>${fmt(d.members)}</b></button><button type="button" data-go="admin-tasks"><span>Nhiệm vụ đang mở</span><b>${fmt(d.tasks)}</b></button></div></section>
  <section class="admin-home-section"><h2>Trung tâm xử lý</h2><div class="admin-queue-grid">${queues.map(([go,icon,label,n,tone])=>`<button type="button" class="admin-queue-card tone-${tone}" data-action="admin-queue" data-view="${go}"><div class="admin-queue-top"><span class="admin-queue-icon" aria-hidden="true">${icon}</span><b>${showCount(n)}</b></div><strong>${label}</strong><small>${n===null||n===undefined?'Chưa tải được số lượng':'Cần xử lý'}</small></button>`).join('')}</div></section>
  <button class="admin-security-shortcut" type="button" data-go="admin-operations"><span class="admin-shortcut-icon" aria-hidden="true">⚡</span><span><strong>Sức khỏe hệ thống</strong><small>Kiểm tra cấu hình và lỗi đối soát</small></span><b aria-hidden="true">›</b></button>
  <button class="admin-security-shortcut" type="button" data-go="admin-security"><span class="admin-shortcut-icon" aria-hidden="true">♙</span><span><strong>Bảo vệ hệ thống</strong><small>${fmt(d.risk_events_today)} sự kiện hôm nay · IP / VPN / thiết bị</small></span><b aria-hidden="true">›</b></button>
@@ -1507,16 +1507,16 @@ function sourceVerificationChoices(source,creation,current='manual'){
  const hasView=creation==='api'&&Boolean(source?.create_ready&&source?.view_url&&source?.view_path&&source.view_ready!==false);
  const viewSuffix=creation!=='api'?' (cần link riêng)':hasView?'':' (chưa đủ cấu hình)';
  const autoSuffix=creation!=='api'?' (cần link riêng)':!hasView?' (chưa đủ cấu hình)':source.auto_reward_ready?'':' (chưa xác nhận nguồn)';
- return [['manual','Admin đối soát'],['api_view','Tự động tra cứu view — Admin duyệt thưởng'+viewSuffix],['api_auto','Tự động Check View và cộng Lúa'+autoSuffix]];
+ return [['manual','Admin đối soát'],['api_view','Tự động tra cứu view — Admin duyệt thưởng'+viewSuffix],['api_auto','Tự động Check View và cộng Bắp'+autoSuffix]];
 }
 function sourceVerificationHint(source,creation,verification='manual'){
  if(creation!=='api')return verification==='manual'?'Link thủ công: Admin đối soát và duyệt thưởng.':'Cần chọn hình thức cấp link riêng qua API để dùng cách xác minh này.';
  if(!source||!source.create_ready)return 'Chưa đủ cấu hình tạo link hoặc Secret. Mở Quản lý nguồn rút gọn để bổ sung hoặc lưu nhiệm vụ nháp.';
  if(verification==='manual')return 'Admin đối soát và duyệt thưởng. Không bắt buộc API View. Link riêng và mã Alias vẫn được lưu.';
  if(!source.view_url||!source.view_path||source.view_ready===false)return 'Chưa đủ API View. Có thể lưu nháp; bổ sung cấu hình trước khi bật công khai hoặc chọn Admin đối soát.';
- if(verification==='api_auto'&&!source.auto_reward_ready)return 'Chưa xác nhận điều kiện tính tiền của nguồn. Có thể lưu nháp; chưa được tự cộng Lúa.';
+ if(verification==='api_auto'&&!source.auto_reward_ready)return 'Chưa xác nhận điều kiện tính tiền của nguồn. Có thể lưu nháp; chưa được tự cộng Bắp.';
  if(verification==='api_view')return 'Tự động tra cứu view, Admin đối soát và duyệt thưởng.';
- return 'Chỉ tự cộng Lúa khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
+ return 'Chỉ tự cộng Bắp khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
 }
 function taskForm(task={},sources=[]){
  const category=state.adminTaskFilter==='app'?'app':'link';
@@ -1554,7 +1554,7 @@ function taskForm(task={},sources=[]){
  ${select('app_confirmation_mode','Cách thành viên gửi',[['simple','Chỉ bấm xác nhận'],['photo','Gửi ảnh bằng chứng']],task.app_confirmation_mode||(task.id?'photo':'simple'))}
  <input type="hidden" name="repeat_policy" value="once"><input type="hidden" name="link_24h_limit" value="1">
  <p class="note">Mỗi thành viên làm một lần, Admin duyệt thưởng. Không cần CAPTCHA.</p>`}
- ${field('reward','Thưởng (Lúa)',task.reward||100,'type="number" min="1" max="10000000" required')}
+ ${field('reward','Thưởng (Bắp)',task.reward||100,'type="number" min="1" max="10000000" required')}
  ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
 }
@@ -1664,11 +1664,11 @@ async function adminTasks(){
   const mode=t.category==='link'?(t.link_source_creation==='api'?(sourceMethods.find(([method])=>method===t.link_source_method)?.[1]||sourceCreationLabel(sources.find(s=>s.id===t.link_source_id))):'Link thủ công'):'App';
   return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
    <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
-   <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
+   <div class="admin-task-metrics"><strong>${fmt(t.reward)} Bắp</strong><span>${esc(quota)}</span></div>
    <div class="admin-task-today">Hôm nay: ${fmt(t.submitted_today)} gửi · ${fmt(t.pending_today)} chờ duyệt</div>
    <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
    ${t.category==='link'&&t.link_source_id?`<div>Kiểm tra: ${esc(({manual:'Admin đối soát',api_view:'API kiểm tra lượt',api_auto:'API tự động xét thưởng'})[t.link_source_verification]||'Admin đối soát')}</div>`:''}
-   ${t.category==='link'&&t.review_mode!=='manual'?'<div class="red">⚠ Link tự quay về cần duyệt tay; không cộng Lúa chỉ bằng CAPTCHA.</div>':''}</div></details>
+   ${t.category==='link'&&t.review_mode!=='manual'?'<div class="red">⚠ Link tự quay về cần duyệt tay; không cộng Bắp chỉ bằng CAPTCHA.</div>':''}</div></details>
    <div class="admin-task-actions"><button type="button" class="btn alt sm" data-action="edit-task" data-id="${esc(t.id)}">Sửa</button>
    ${t.category==='link'?`<button type="button" class="btn alt sm" data-action="copy" data-value="${esc(location.origin+'/verify-link?link_return='+encodeURIComponent(t.id))}">Sao chép đích</button>`:''}
    <button type="button" class="btn danger sm" data-action="delete-task" data-id="${esc(t.id)}" data-title="${esc(t.title)}">Xóa</button></div>
@@ -1684,8 +1684,8 @@ async function adminTasks(){
 }
 async function adminUsers(){
  const d=await api('/api/admin/users');
- return `${heading('Quản lý thành viên','Tra cứu tài khoản, số Lúa và tình trạng sử dụng.')}<section class="card admin-users-panel"><div class="admin-record-list">${d.users.length?d.users.map(u=>`<article class="admin-record" data-admin-status="${esc(u.status)}">
- <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small></div><div class="admin-record-value"><strong>${fmt(u.balance)} Lúa</strong>${chip(u.status)}</div></div>
+ return `${heading('Quản lý thành viên','Tra cứu tài khoản, số Bắp và tình trạng sử dụng.')}<section class="card admin-users-panel"><div class="admin-record-list">${d.users.length?d.users.map(u=>`<article class="admin-record" data-admin-status="${esc(u.status)}">
+ <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small></div><div class="admin-record-value"><strong>${fmt(u.balance)} Bắp</strong>${chip(u.status)}</div></div>
  <div class="admin-record-meta">${u.status==='suspended'?(u.suspension_type==='confirmed'?'🚫 Khóa vĩnh viễn':'⚠ Tạm khóa – Đang xác minh'):esc(dt(u.created_at))}</div>
  <details class="admin-record-detail"><summary>Chi tiết IP & quản lý tài khoản</summary><div class="admin-record-extra"><small>Ngày đăng ký: ${dt(u.created_at)}</small><div>IP đăng ký: ${adminIP(u.joined_ip,u.ipv4_observation)}</div>${u.role==='admin'?'Admin':`<div class="btn-row">
   ${u.status==='active'?`
@@ -1724,18 +1724,18 @@ async function adminReviews(){
  <div class="task-filter-row">${[['link','🔗 Link'],['app','📱 App'],['archive','Lưu trữ']].map(([value,label])=>`<button class="btn ${category===value?'':'alt'}" data-action="admin-review-filter" data-filter="${value}">${label}</button>`).join('')}</div>
  <div class="task-filter-row section" role="group" aria-label="Trạng thái duyệt nhiệm vụ">${Object.entries(statusLabels).map(([value,label])=>`<button type="button" class="btn ${status===value?'':'alt'}" aria-pressed="${status===value}" data-action="admin-review-status" data-status="${value}">${label} (${fmt(d.status_counts?.[value]||0)})</button>`).join('')}</div>
  ${category==='link'&&status==='pending'?`
- <details class="card section review-guidance"><summary>⚠️ Hướng dẫn đối soát · ${fmt(fastReturns)} lượt quay về nhanh</summary><div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Lúa; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
+ <details class="card section review-guidance"><summary>⚠️ Hướng dẫn đối soát · ${fmt(fastReturns)} lượt quay về nhanh</summary><div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Bắp; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
  <div class="callout section"><strong>Đối chiếu với Lentopone / nhà cung cấp khác:</strong> so cùng nhiệm vụ, IP và mốc giờ Việt Nam; tham khảo loại máy và trình duyệt. Có thể sao chép từng IP. Loại thiết bị lấy từ User-Agent (có thể giả), còn IP chung mạng không chứng minh cùng một người. <strong>Không tự duyệt</strong> chỉ dựa trên các dấu hiệu này hoặc việc quay về trang đích.</div>
- <div class="callout section"><strong>Link tự quay về:</strong> “Đã truy cập trang đích” chỉ là tín hiệu kỹ thuật. Không đọc được mã đã nhập trên dịch vụ rút gọn và không có xác nhận doanh thu. Phải kiểm tra nguồn tiền hợp lệ trước khi duyệt Lúa.</div></details>`:''}${status==='pending'?'<div class="callout section">🔒 Hồ sơ chờ duyệt được bảo vệ, không thể xóa.</div>':retryOnly?'<div class="callout section">Chỉ hiển thị bản ghi tối thiểu để cho phép làm lại App. Ảnh và nội dung bằng chứng đã bị xóa vĩnh viễn.</div>':`<div class="callout section"><strong>Dọn hồ sơ ${statusLabels[status]} · ${scopeLabel}</strong><p class="small">Xóa vĩnh viễn ảnh và nội dung bằng chứng, bỏ hồ sơ khỏi danh sách này. Giữ dữ liệu tối thiểu phục vụ số Lúa, lịch sử và chống trùng lượt. Không xóa mục khác.</p>
+ <div class="callout section"><strong>Link tự quay về:</strong> “Đã truy cập trang đích” chỉ là tín hiệu kỹ thuật. Không đọc được mã đã nhập trên dịch vụ rút gọn và không có xác nhận doanh thu. Phải kiểm tra nguồn tiền hợp lệ trước khi duyệt Bắp.</div></details>`:''}${status==='pending'?'<div class="callout section">🔒 Hồ sơ chờ duyệt được bảo vệ, không thể xóa.</div>':retryOnly?'<div class="callout section">Chỉ hiển thị bản ghi tối thiểu để cho phép làm lại App. Ảnh và nội dung bằng chứng đã bị xóa vĩnh viễn.</div>':`<div class="callout section"><strong>Dọn hồ sơ ${statusLabels[status]} · ${scopeLabel}</strong><p class="small">Xóa vĩnh viễn ảnh và nội dung bằng chứng, bỏ hồ sơ khỏi danh sách này. Giữ dữ liệu tối thiểu phục vụ số Bắp, lịch sử và chống trùng lượt. Không xóa mục khác.</p>
  ${taskId?'<p class="note">Bỏ lọc nhiệm vụ để sử dụng chức năng dọn toàn bộ loại hồ sơ.</p>':total>0?`<button type="button" class="btn danger sm proof-delete-all" data-action="erase-all-processed-evidence" data-status="${status}" data-category="${category}" data-count="${total}">🗑 Xóa tất cả ${statusLabels[status]} (${fmt(total)})</button>`:'<p class="note">Không có hồ sơ cần dọn trong mục này.</p>'}</div>`}
  ${category==='app'&&status==='rejected'?`<div class="section"><button class="btn alt sm" data-action="admin-review-retry-only">${retryOnly?'‹ Trở lại danh sách Từ chối':'Quản lý lượt App đã khóa sau khi dọn'}</button></div>`:''}
  <section class="card section admin-reviews-panel"><form data-form="review-task-filter" class="review-task-filter"><label for="review-task-id">Lọc theo nhiệm vụ (toàn bộ dữ liệu)</label><select id="review-task-id" name="task_id"><option value="">Tất cả nhiệm vụ</option>${(d.task_options||[]).map(t=>`<option value="${esc(t.id)}" ${taskId===t.id?'selected':''}>${esc(t.title)} (${fmt(t.n)})</option>`).join('')}</select><button type="submit" class="btn alt sm">Lọc</button></form><div class="admin-review-search-wrap"><label for="admin-review-search">🔎 Tìm nhanh trong danh sách đã tải</label><input id="admin-review-search" type="search" placeholder="Tên, email, nhiệm vụ, IP, loại thiết bị…" autocomplete="off"><p class="small muted">${statusLabels[status]}: ${fmt(total)} hồ sơ • Trang ${fmt(page)}/${fmt(pages)} • Tìm trong trang hiện tại.</p></div>
  ${filtered.length?`<div class="review-compact-list">${filtered.map(c=>`<article class="review-compact-item">
- <div class="review-compact-top"><div class="review-person"><strong>${esc(c.name)}</strong><small>${esc(c.email)}</small></div><div class="review-reward"><strong>${fmt(c.reward)} Lúa</strong>${chip(c.status)}</div></div>
+ <div class="review-compact-top"><div class="review-person"><strong>${esc(c.name)}</strong><small>${esc(c.email)}</small></div><div class="review-reward"><strong>${fmt(c.reward)} Bắp</strong>${chip(c.status)}</div></div>
  <div class="review-compact-meta"><strong>${esc(c.title)}</strong><span>${dt(c.created_at)}</span></div>
  ${c.evidence_removed?'<span class="small muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="review-photo-line"><span>📷 Đã gửi ảnh</span><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<div class="review-return-line"><strong class="green">🔗 Đã quay về và giải phép tính</strong>${c.status==='pending'?'<small>Chưa xác nhận doanh thu</small>':''}</div>${renderReviewCheckView(c)}`:''}
  ${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?`<p class="review-fast-warning admin-link-risk-warning">⚠️ Quay về quá nhanh · cần đối soát riêng</p>`:''}
- ${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'<p class="review-fast-warning">⚠️ Ưu tiên đối soát · tạm giữ tự động cộng Lúa</p>':''}
+ ${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'<p class="review-fast-warning">⚠️ Ưu tiên đối soát · tạm giữ tự động cộng Bắp</p>':''}
  <details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng</summary>
  ${c.category==='link'?`<div class="admin-task-audit">
   <div><strong>📱 Mở:</strong> ${esc(c.started_device)}</div>
@@ -1768,7 +1768,7 @@ async function adminWithdrawals(){
  <div class="admin-bank-line"><div><strong>${esc(w.payment_method==='zalopay'?'Ví ZaloPay':w.bank_name)}</strong><code>${esc(w.bank_account)}</code><small>${esc(w.bank_owner)}</small></div><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(w.bank_account)}">📋 Sao chép</button></div>
  ${risks.get(w.user_id)?.level==='serious'?`<div class="admin-record-alert">⚠ Cần đối chiếu trước khi thanh toán • ${fmt(risks.get(w.user_id).score)}/100</div>`:''}
  ${w.account_status==='suspended'&&['pending','approved'].includes(w.status)?'<div class="admin-record-alert">🔒 Tạm dừng chi trả để xác minh tài khoản</div>':''}
- <details class="admin-record-detail"><summary>Chi tiết Lúa, phí & ghi chú</summary><div class="admin-record-extra"><div>Số Lúa rút: ${fmt(w.amount)} · Phí: ${fmt(w.fee_lua)}</div><div>Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div><div>${esc(w.admin_note||'Không có ghi chú')}</div></div></details>
+ <details class="admin-record-detail"><summary>Chi tiết Bắp, phí & ghi chú</summary><div class="admin-record-extra"><div>Số Bắp rút: ${fmt(w.amount)} · Phí: ${fmt(w.fee_lua)}</div><div>Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Bắp</div><div>${esc(w.admin_note||'Không có ghi chú')}</div></div></details>
  <div class="admin-record-actions">${['pending','approved'].includes(w.status)?`<div class="btn-row">${w.status==='pending'?`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="approved" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã duyệt</button>`:`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="paid" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã thanh toán</button>`}<button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="invalid_account">Thông tin sai</button><button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="rejected">Từ chối</button></div>`:'—'}</div></article>`).join(''):empty('Chưa có yêu cầu rút tiền')}</div></section>`;
 }
 // Chỉ Admin mới gọi được API chi tiết; các tài khoản thành viên khác
@@ -1934,7 +1934,7 @@ async function adminSecurity(){
  <section class="card section"><h3>🛡️ Chống VPN / Proxy / Tor</h3>
  <p><strong>${proxy.enabled?(proxy.key_configured?'Đã bật — kiểm tra trước khi cấp Link':'Đã bật nhưng thiếu API key — tạm dừng cấp Link mới'):(proxy.key_configured?'Chưa bật — đã có API key':'Chưa cấu hình API key — chưa bảo vệ bằng ipapi.is')}</strong></p>
  <div class="btn-row"><button class="btn alt" type="button" data-action="fraud-proxy-test">🔎 Kiểm tra kết nối API</button></div>
- <p class="small muted">Kiểm tra IP kết nối Admin bằng API thật, không sử dụng kết quả lưu tạm. Mỗi lần có thể tốn một lượt API; không tạo nhiệm vụ hay thay đổi Lúa.</p>
+ <p class="small muted">Kiểm tra IP kết nối Admin bằng API thật, không sử dụng kết quả lưu tạm. Mỗi lần có thể tốn một lượt API; không tạo nhiệm vụ hay thay đổi Bắp.</p>
  <div id="proxy-test-result" role="status" aria-live="polite"></div>
  <div class="callout"><strong>Anti-Fraud 3.0 · Kiểm tra IP VPS / Hosting</strong><p class="note">Khi kiểm tra VPN/Proxy/Tor đang bật, hệ thống đồng thời ghi nhận dấu hiệu Hosting trước cấp Link. Chưa tự động chặn hoặc chấm điểm theo VPS; IP hosting không chứng minh thiết bị giả lập.</p><details class="fraud-alert-technical"><summary>Công cụ kiểm thử Hosting</summary><button class="btn alt" type="button" data-action="fraud-hosting-demo">Thử bằng dữ liệu mô phỏng</button><div id="hosting-demo-result" role="status" aria-live="polite"></div></details></div>
  <div class="fraud-member-stats"><div><strong>${fmt(proxyN('vpn'))}</strong><span>VPN bị chặn</span></div><div><strong>${fmt(proxyN('proxy'))}</strong><span>Proxy bị chặn</span></div><div><strong>${fmt(proxyN('tor'))}</strong><span>Tor bị chặn</span></div><div><strong>${fmt(unavailableN)}</strong><span>Không kiểm tra được</span></div></div>
@@ -2016,7 +2016,7 @@ async function adminSecurity(){
   ${table(['Mã nhận diện','Tài khoản'],(d.repeated_devices||[]).map(r=>`<tr><td><code>${esc(r.device_code)}</code></td><td>${r.n}</td></tr>`))}
   <p class="note">Mã nhận diện có thể bị thay đổi; chỉ dùng để đánh giá rủi ro, không tự khóa tài khoản.</p>
   <h4>Nhật ký sự kiện gần đây</h4>${table(['Thời gian','Sự kiện','IP / Mã'],d.events.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${esc(eventLabels[r.event_type]||r.event_type)}<div>${esc(r.email||r.user_id||'—')}</div><div class="small muted">${esc(r.detail)}</div></td><td>${adminIP(r.ip)}<div class="small muted">${esc(r.device_code)}</div></td></tr>`))}`)}
- ${groups('ℹ️ Cách đọc cảnh báo','Nguồn IP, điểm rủi ro và giới hạn dữ liệu',`<p class="note">Điểm dựa trên tín hiệu 14 ngày, lịch sử rút tiền 90 ngày. Quan hệ mạng/trình duyệt trong 30 ngày. Tối đa ${fmt(anti.limits?.member_rows||1000)} tài khoản và ${fmt(anti.limits?.event_rows||5000)} sự kiện theo phạm vi truy vấn hiện có.</p><p class="note">IP kết nối do Cloudflare ghi nhận. IPv4 do trình duyệt tự báo chỉ để tham khảo, có thể bị giả mạo. Không chuyển IPv6 thành IPv4 ảo. Mã trình duyệt không phải IMEI; chung IP không chứng minh gian lận. Không tự khóa hoặc tịch thu Lúa.</p>`)} `;
+ ${groups('ℹ️ Cách đọc cảnh báo','Nguồn IP, điểm rủi ro và giới hạn dữ liệu',`<p class="note">Điểm dựa trên tín hiệu 14 ngày, lịch sử rút tiền 90 ngày. Quan hệ mạng/trình duyệt trong 30 ngày. Tối đa ${fmt(anti.limits?.member_rows||1000)} tài khoản và ${fmt(anti.limits?.event_rows||5000)} sự kiện theo phạm vi truy vấn hiện có.</p><p class="note">IP kết nối do Cloudflare ghi nhận. IPv4 do trình duyệt tự báo chỉ để tham khảo, có thể bị giả mạo. Không chuyển IPv6 thành IPv4 ảo. Mã trình duyệt không phải IMEI; chung IP không chứng minh gian lận. Không tự khóa hoặc tịch thu Bắp.</p>`)} `;
 }
 // Render only escaped text; no raw HTML or executable Markdown from Admin.
 function rulesMarkup(content){
@@ -2069,17 +2069,17 @@ async function adminSettings(){
  ${select('telegram_group_enabled','Hiển thị nút tham gia Telegram',[['0','Tắt'],['1','Bật']],s.telegram_group_enabled)}
  ${field('telegram_group_url','Liên kết mời nhóm Telegram',s.telegram_group_url||'','type="url" maxlength="300" placeholder="https://t.me/+..."')}
  <p class="note">Sao chép liên kết mời trong Telegram rồi dán vào đây. Khi bật và lưu, nút tham gia xuất hiện trên Tổng quan thành viên đã đăng nhập. Tắt sẽ ẩn nút nhưng vẫn giữ link.</p>`)}
- ${group('🎁 Phần thưởng và tỷ giá','Điểm danh, giới thiệu, quy đổi Lúa',`
- ${field('checkin_reward','Lúa thưởng điểm danh',s.checkin_reward,'type="number" min="0" max="10000000" required')}
- ${field('referral_reward','Lúa thưởng giới thiệu',s.referral_reward,'type="number" min="0" max="10000000" required')}
- ${field('lua_per_vnd','Bao nhiêu Lúa = 1 VNĐ',s.lua_per_vnd,'type="number" min="0" max="10000000" required')}`)}
+ ${group('🎁 Phần thưởng và tỷ giá','Điểm danh, giới thiệu, quy đổi Bắp',`
+ ${field('checkin_reward','Bắp thưởng điểm danh',s.checkin_reward,'type="number" min="0" max="10000000" required')}
+ ${field('referral_reward','Bắp thưởng giới thiệu',s.referral_reward,'type="number" min="0" max="10000000" required')}
+ ${field('lua_per_vnd','Bao nhiêu Bắp = 1 VNĐ',s.lua_per_vnd,'type="number" min="0" max="10000000" required')}`)}
  ${group('💸 Rút tiền và đổi thẻ cào','Phí xử lý, ngưỡng miễn phí',`
  ${select('withdrawals_enabled','Cho phép yêu cầu rút',[['0','Tắt'],['1','Bật']],s.withdrawals_enabled)}
  <p class="note">Rút tối thiểu 5.000đ. Cả hai phương thức dùng chung ngưỡng miễn phí; đổi thẻ tính theo từng thẻ. Nhập phí 0 để miễn phí phương thức đó.</p>
  ${field('payout_free_from_vnd','Miễn phí từ (VNĐ) – áp dụng cả hai',s.payout_free_from_vnd,'type="number" min="5000" max="10000000" step="1" required')}
  ${field('withdrawal_fee_vnd','Phí rút tiền dưới ngưỡng (VNĐ)',s.withdrawal_fee_vnd,'type="number" min="0" max="10000000" step="1" required')}
- ${field('card_fee_lua','Phí mỗi thẻ dưới ngưỡng (Lúa)',s.card_fee_lua,'type="number" min="0" max="10000000" step="1" required')}
- <p class="note">Yêu cầu cũ giữ nguyên phí. Từ chối sẽ hoàn đủ Lúa và phí đã giữ. Cần đặt tỷ giá và chuẩn bị nguồn chi trả trước khi bật rút.</p>`)}
+ ${field('card_fee_lua','Phí mỗi thẻ dưới ngưỡng (Bắp)',s.card_fee_lua,'type="number" min="0" max="10000000" step="1" required')}
+ <p class="note">Yêu cầu cũ giữ nguyên phí. Từ chối sẽ hoàn đủ Bắp và phí đã giữ. Cần đặt tỷ giá và chuẩn bị nguồn chi trả trước khi bật rút.</p>`)}
  ${group('📋 Quy định rút tiền','Nội dung và thời gian thanh toán hiển thị cho thành viên',`
  <div class="field"><label for="withdrawal_rules">Nội dung quy định rút tiền</label><textarea id="withdrawal_rules" name="withdrawal_rules" rows="6" maxlength="2000" required>${esc(s.withdrawal_rules||'')}</textarea></div>
  ${field('withdrawal_payment_time','Thời gian thanh toán',s.withdrawal_payment_time||'1–3 ngày làm việc','required maxlength="120" placeholder="Ví dụ: 1–3 ngày làm việc"')}
@@ -2102,7 +2102,7 @@ async function adminSettings(){
  ${select('link_proxy_enabled','Kiểm tra VPN / Proxy / Tor',[['0','Tắt'],['1','Bật bảo vệ']],s.link_proxy_enabled)}
  ${select('quota_link_device_exclusive','Một tài khoản làm Link trên mỗi mã trình duyệt/ngày',[['1','Bật'],['0','Tắt']],s.quota_link_device_exclusive)}
  <p class="note">Khi bật, tài khoản khác không thể tiếp tục làm Link trên mã trình duyệt đã được sử dụng. Tài khoản ban đầu vẫn làm các Link theo hạn mức riêng. Đặt lại lúc 00:00 giờ Việt Nam.</p>
- <p class="note">Mã trình duyệt không phải IMEI. Dùng chung IP không tự khóa tài khoản hay xóa Lúa. Xem cảnh báo tại Chống gian lận.</p>`)}
+ <p class="note">Mã trình duyệt không phải IMEI. Dùng chung IP không tự khóa tài khoản hay xóa Bắp. Xem cảnh báo tại Chống gian lận.</p>`)}
  </div>`;
 }
 // Màn hình đọc quy tắc trước khi tạo phiên nhiệm vụ / chuyển sang link.
@@ -2122,16 +2122,16 @@ function showTaskRules(taskId){
   </div>
   <dl class="task-rules-meta">
    <div><dt>Nhiệm vụ</dt><dd>${esc(task.title)}</dd></div>
-   <div><dt>Thưởng dự kiến</dt><dd class="task-rules-reward">+${fmt(task.reward)} Lúa</dd></div>
+   <div><dt>Thưởng dự kiến</dt><dd class="task-rules-reward">+${fmt(task.reward)} Bắp</dd></div>
   </dl>
   <h4 class="task-rules-heading">QUY TẮC BẮT BUỘC</h4>
   <ul class="task-rules-list">
    <li><span class="task-rules-rule-icon" aria-hidden="true">⊘</span><span>Không dùng tool, script, auto hay bất kỳ hành vi gian lận nào.</span></li>
    <li><span class="task-rules-rule-icon" aria-hidden="true">◎</span><span>Không dùng VPN, proxy hay trình duyệt ẩn danh khi làm nhiệm vụ.</span></li>
    <li><span class="task-rules-rule-icon" aria-hidden="true">♧</span><span>Không tạo nhiều tài khoản trên cùng một thiết bị để nhận thưởng.</span></li>
-   <li><span class="task-rules-rule-icon" aria-hidden="true">≋</span><span>Không hoàn thành cùng một nhiệm vụ trên website kiếm thưởng khác rồi quay lại Trạm Có Lúa để làm lại hoặc nhận Lúa. Muốn nhận Lúa, phải bắt đầu nhiệm vụ tại Trạm Có Lúa.</span></li>
+   <li><span class="task-rules-rule-icon" aria-hidden="true">≋</span><span>Không hoàn thành cùng một nhiệm vụ trên website kiếm thưởng khác rồi quay lại Trạm Có Bắp để làm lại hoặc nhận Bắp. Muốn nhận Bắp, phải bắt đầu nhiệm vụ tại Trạm Có Bắp.</span></li>
   </ul>
-  <p class="task-rules-note">${task.review_mode==='manual'?'Lượt quay về và phép tính không xác nhận doanh thu. Chỉ cộng Lúa sau khi Admin kiểm tra và duyệt nhiệm vụ hợp lệ theo điều kiện đối tác.':'Thưởng chỉ được ghi nhận khi nhiệm vụ vượt qua các bước xác minh của hệ thống và đáp ứng điều kiện áp dụng.'}</p>
+  <p class="task-rules-note">${task.review_mode==='manual'?'Lượt quay về và phép tính không xác nhận doanh thu. Chỉ cộng Bắp sau khi Admin kiểm tra và duyệt nhiệm vụ hợp lệ theo điều kiện đối tác.':'Thưởng chỉ được ghi nhận khi nhiệm vụ vượt qua các bước xác minh của hệ thống và đáp ứng điều kiện áp dụng.'}</p>
   </div>
   <div class="task-rules-actions">
    <button type="button" class="btn task-rules-cancel" data-action="cancel-task-rules">Hủy</button>
@@ -2147,7 +2147,7 @@ function renderTaskStartProgress(taskId){
  const task=state.memberTasks.find(t=>t.id===taskId);
  root.innerHTML=`<div class="modal-cover task-start-cover">
   <section class="modal task-start-modal is-checking" role="dialog" aria-modal="true" aria-labelledby="task-start-title" aria-describedby="task-start-subtitle" aria-busy="true" tabindex="-1">
-   <span class="task-start-kicker">🌾 TRẠM CÓ LÚA</span>
+   <span class="task-start-kicker">🌽 TRẠM CÓ BẮP</span>
    <div class="task-start-heading">
     <span class="task-start-heading-icon"><span class="task-start-spinner" aria-hidden="true"></span></span>
     <div class="task-start-heading-text">
@@ -2248,9 +2248,9 @@ function renderAttemptModal(){
  root.innerHTML=`<div class="modal-cover"><section class="modal"><button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
  <span class="eyebrow">KIỂM TRA THỰC HIỆN</span><h3>Hoàn thành nhiệm vụ</h3>
  ${a.task_url?`<p><a class="btn alt" href="${safeUrl(a.task_url)}" target="_blank" rel="noopener noreferrer">Mở liên kết nhiệm vụ ↗</a></p>`:''}
- ${a.category==='link'?'<p class="note">Nếu link được cấu hình quay về Trạm Có Lúa, hệ thống tự ghi nhận Chờ đối soát khi đến trang đích. Không cần nhập lại mã trên website. Chỉ Admin xác minh nguồn thu hợp lệ mới duyệt thưởng.</p>':''}
- ${a.category==='app'?'<p class="note">Bạn có thể rời website để cài ứng dụng rồi quay lại. Bấm Bắt đầu / Tiếp tục xác nhận để mở lại nhiệm vụ. Báo hoàn thành chỉ gửi yêu cầu chờ Admin xác minh, chưa cộng Lúa.</p>':`<p class="note">Hãy thực hiện đúng yêu cầu trước khi xác nhận. Hệ thống kiểm tra ${a.category==='video'?'thời gian và ':''}CAPTCHA; ${a.review_mode==='manual'?'Admin sẽ duyệt bằng chứng bạn gửi.':'với chế độ tự động, hệ thống không thể xác minh hoạt động bên ngoài trang web.'}</p>`}
- ${a.app_simple_confirmation&&!a.app_no_photo?'<div class="callout">Đã thực hiện theo hướng dẫn? Bấm xác nhận để gửi Admin duyệt.</div>':a.app_no_photo?'<div class="callout">🎮 Nhập mã giới thiệu Color Sort thành công, sau đó xác nhận. Không cần gửi ảnh. Admin sẽ đối chiếu với ứng dụng và quyết định thưởng 30 hoặc 40 Lúa.</div>':a.category==='app'?'<div class="callout">📱 Hãy cài app, đăng ký tài khoản mới, nhập mã giới thiệu được hiển thị ở danh sách nhiệm vụ và chụp màn hình xác nhận thành công.</div>':''}
+ ${a.category==='link'?'<p class="note">Nếu link được cấu hình quay về Trạm Có Bắp, hệ thống tự ghi nhận Chờ đối soát khi đến trang đích. Không cần nhập lại mã trên website. Chỉ Admin xác minh nguồn thu hợp lệ mới duyệt thưởng.</p>':''}
+ ${a.category==='app'?'<p class="note">Bạn có thể rời website để cài ứng dụng rồi quay lại. Bấm Bắt đầu / Tiếp tục xác nhận để mở lại nhiệm vụ. Báo hoàn thành chỉ gửi yêu cầu chờ Admin xác minh, chưa cộng Bắp.</p>':`<p class="note">Hãy thực hiện đúng yêu cầu trước khi xác nhận. Hệ thống kiểm tra ${a.category==='video'?'thời gian và ':''}CAPTCHA; ${a.review_mode==='manual'?'Admin sẽ duyệt bằng chứng bạn gửi.':'với chế độ tự động, hệ thống không thể xác minh hoạt động bên ngoài trang web.'}</p>`}
+ ${a.app_simple_confirmation&&!a.app_no_photo?'<div class="callout">Đã thực hiện theo hướng dẫn? Bấm xác nhận để gửi Admin duyệt.</div>':a.app_no_photo?'<div class="callout">🎮 Nhập mã giới thiệu Color Sort thành công, sau đó xác nhận. Không cần gửi ảnh. Admin sẽ đối chiếu với ứng dụng và quyết định thưởng 30 hoặc 40 Bắp.</div>':a.category==='app'?'<div class="callout">📱 Hãy cài app, đăng ký tài khoản mới, nhập mã giới thiệu được hiển thị ở danh sách nhiệm vụ và chụp màn hình xác nhận thành công.</div>':''}
  <form data-form="task-claim">${a.category==='app'?'':`<div class="captcha">${a.a} + ${a.b} = ?</div>
  ${field('answer','Kết quả phép cộng','', 'required type="number" min="0" max="30" inputmode="numeric"')}`}
  ${a.app_no_photo||a.app_simple_confirmation?'':a.category==='app'?`<div class="field"><label for="photo">Ảnh chụp màn hình bằng chứng (bắt buộc)</label><input id="photo" name="photo" type="file" accept="image/*" required><p class="note">Ảnh sẽ được tự nén trước khi gửi. Hãy che mật khẩu, OTP, số điện thoại và thông tin nhạy cảm.</p></div><div class="field"><label for="evidence">Ghi chú cho Admin (không bắt buộc)</label><textarea id="evidence" name="evidence" maxlength="200" placeholder="Ví dụ: Đã đăng ký và nhập mã thành công"></textarea></div>`:a.review_mode==='manual'?`<div class="field"><label for="evidence">Bằng chứng / URL xác nhận / mô tả (≥12 ký tự)</label><textarea id="evidence" name="evidence" minlength="12" required placeholder="Dán URL bằng chứng hoặc trình bày chi tiết kết quả..."></textarea></div>`:''}
@@ -2261,7 +2261,7 @@ function renderAttemptModal(){
 // Chrome Android / Safari iPhone: vuốt quay lại từ website nhiệm vụ có thể
 // khôi phục trang cũ từ back-forward cache (BFCache), giữ cả popup "Đang chuyển".
 // Chỉ tải lại khi tài liệu THỰC SỰ đã rời khỏi trang Nhiệm vụ rồi quay về.
-// Không gửi /start hay /return, không tiêu tốn thêm lượt và không tự cộng Lúa.
+// Không gửi /start hay /return, không tiêu tốn thêm lượt và không tự cộng Bắp.
 let taskPageWasLeft=false;
 let taskPageReturnReloading=false;
 function reloadTaskPageOnHistoryReturn(){
@@ -2394,16 +2394,16 @@ function updateWithdrawalPreview(form){
  const vnd=valid?amount/rate:0,eligible=valid&&vnd>=minVnd;
  const fee=eligible&&vnd<freeFromVnd?fixedFeeVnd*rate:0;
  const values=[
-  ['withdraw-base',valid?fmt(amount)+' Lúa':'—'],
-  ['withdraw-fee',eligible?(fee?fmt(fee)+' Lúa ('+fmt(fixedFeeVnd)+'đ)':'Miễn phí'):'—'],
-  ['withdraw-total',eligible?fmt(amount+fee)+' Lúa':'—'],
+  ['withdraw-base',valid?fmt(amount)+' Bắp':'—'],
+  ['withdraw-fee',eligible?(fee?fmt(fee)+' Bắp ('+fmt(fixedFeeVnd)+'đ)':'Miễn phí'):'—'],
+  ['withdraw-total',eligible?fmt(amount+fee)+' Bắp':'—'],
   ['withdraw-payout',valid?fmt(vnd)+' ₫':'—']
  ];
  for(const [id,value] of values){const el=form.querySelector('#'+id);if(el)el.textContent=value;}
  const expected=form.querySelector('[name="expected_fee_lua"]');if(expected)expected.value=String(fee);
  const help=form.querySelector('#withdraw-fee-help');if(help)help.textContent=valid&&!eligible
   ?'Mức rút tối thiểu là '+fmt(minVnd)+'đ. Vui lòng nhập số tiền lớn hơn.'
-  :'Khách nhận đủ tiền rút; phí được giữ thêm bằng Lúa. Nếu Admin từ chối hoặc thông tin nhận tiền sai, toàn bộ Lúa và phí được hoàn.';
+  :'Khách nhận đủ tiền rút; phí được giữ thêm bằng Bắp. Nếu Admin từ chối hoặc thông tin nhận tiền sai, toàn bộ Bắp và phí được hoàn.';
 }
 function updateCardPreview(form){
  if(!form)return;
@@ -2414,9 +2414,9 @@ function updateCardPreview(form){
  const base=value*rate*quantity,total=base+fee*quantity;
  for(const [id,text] of [
   ['card-face',fmt(value*quantity)+'đ'],
-  ['card-base',fmt(base)+' Lúa'],
-  ['card-fee',fee?fmt(fee*quantity)+' Lúa':'Miễn phí'],
-  ['card-total',fmt(total)+' Lúa']
+  ['card-base',fmt(base)+' Bắp'],
+  ['card-fee',fee?fmt(fee*quantity)+' Bắp':'Miễn phí'],
+  ['card-total',fmt(total)+' Bắp']
  ]){
   const el=form.querySelector('#'+id);
   if(el)el.textContent=text;
@@ -2616,7 +2616,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
     const r=await api('/api/admin/preflight-test','POST',{},flags);
     if(!r.ok||!r.test_only)throw Error('Phản hồi không hợp lệ');
     const label={signal:'Có dấu hiệu cần đối chiếu',no_signal:'Chưa phát hiện dấu hiệu',unknown:'Thiếu dữ liệu'}[r.observation?.result]||'Chưa xác định';
-    target.innerHTML=`<div class="fraud-alert-card"><strong>✅ Máy chủ thật đã phản hồi</strong><p>${esc(label)}</p><p class="small">${esc(new Date(r.server_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}))}</p><p class="note">Đã gửi tín hiệu trình duyệt hiện tại đến hàm nhận diện phía máy chủ. Không kiểm tra Hosting trong phép thử này; không ghi bộ đếm, không tạo nhiệm vụ hoặc cộng Lúa. Chưa chứng minh khả năng phát hiện mọi giả lập.</p></div>`;
+    target.innerHTML=`<div class="fraud-alert-card"><strong>✅ Máy chủ thật đã phản hồi</strong><p>${esc(label)}</p><p class="small">${esc(new Date(r.server_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}))}</p><p class="note">Đã gửi tín hiệu trình duyệt hiện tại đến hàm nhận diện phía máy chủ. Không kiểm tra Hosting trong phép thử này; không ghi bộ đếm, không tạo nhiệm vụ hoặc cộng Bắp. Chưa chứng minh khả năng phát hiện mọi giả lập.</p></div>`;
    }catch(e){target.textContent='Chưa xác nhận được kết nối: '+e.message;}finally{el.disabled=false;}return;
   }
   if(act==='fraud-browser-test'||act==='fraud-browser-demo'){
@@ -2684,7 +2684,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='edit-task'){state.taskEdit=el.dataset.id;await navigate('admin-tasks');document.querySelector('#task-form')?.scrollIntoView({behavior:'smooth'});return;}
   if(act==='reset-task'){state.taskEdit=null;await navigate('admin-tasks');return;}
   if(act==='delete-task'){
-   if(!localizedConfirm('Xóa nhiệm vụ "'+el.dataset.title+'"? Nhiệm vụ sẽ biến mất khỏi danh sách Admin và thành viên. Lịch sử và số Lúa đã phát sinh vẫn được giữ; yêu cầu đã gửi vẫn có thể duyệt. Không thể bật lại nhiệm vụ đã xóa.'))return;
+   if(!localizedConfirm('Xóa nhiệm vụ "'+el.dataset.title+'"? Nhiệm vụ sẽ biến mất khỏi danh sách Admin và thành viên. Lịch sử và số Bắp đã phát sinh vẫn được giữ; yêu cầu đã gửi vẫn có thể duyệt. Không thể bật lại nhiệm vụ đã xóa.'))return;
    await api('/api/admin/tasks/'+encodeURIComponent(el.dataset.id),'DELETE',{});
    if(state.taskEdit===el.dataset.id)state.taskEdit=null;
    toast('Đã xóa nhiệm vụ khỏi danh sách.');await navigate('admin-tasks');return;
@@ -2694,11 +2694,11 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const type=el.dataset.lockType==='confirmed'?'confirmed':'review';
    if(el.dataset.status==='suspended'){
     if(type==='confirmed'){
-     reason=localizedPrompt('Ghi lý do xác định vi phạm nghiêm trọng (chỉ Admin xem; tối thiểu 10 ký tự):','Vi phạm nghiêm trọng quy định chống gian lận của Trạm Có Lúa.')||'';
+     reason=localizedPrompt('Ghi lý do xác định vi phạm nghiêm trọng (chỉ Admin xem; tối thiểu 10 ký tự):','Vi phạm nghiêm trọng quy định chống gian lận của Trạm Có Bắp.')||'';
      if(reason.trim().length<10)return;
      evidence=localizedPrompt('Nhập bằng chứng cụ thể đã đối chiếu (bắt buộc ít nhất 20 ký tự; không chỉ dựa vào IP trùng):','')||'';
      if(evidence.trim().length<20){toast('Cần mô tả bằng chứng cụ thể trước khi khóa vĩnh viễn.',true);return;}
-     if(!localizedConfirm('XÁC NHẬN KHÓA VĨNH VIỄN? Khách sẽ thấy mẫu thông báo vi phạm nghiêm trọng. Chưa tự xóa Lúa hay tự từ chối mọi giao dịch.'))return;
+     if(!localizedConfirm('XÁC NHẬN KHÓA VĨNH VIỄN? Khách sẽ thấy mẫu thông báo vi phạm nghiêm trọng. Chưa tự xóa Bắp hay tự từ chối mọi giao dịch.'))return;
     }else{
      reason=localizedPrompt('Nhập lý do tạm khóa để xác minh (tối thiểu 10 ký tự):','Hoạt động tài khoản cần được xác minh thêm.')||'';
      if(reason.trim().length<10)return;
@@ -2716,7 +2716,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    let riskReason='';
    if(isReturnApproval&&(el.dataset.fastReturn==='1'||el.dataset.riskHold==='1')){
     riskReason=String(localizedPrompt(el.dataset.riskHold==='1'?'⚠️ Hồ sơ cần đối soát rủi ro. Nhập căn cứ đối soát độc lập (ít nhất 20 ký tự):':'⚠️ Lượt quay về dưới 20 giây. Chỉ duyệt sau khi tự đối soát độc lập. Hãy nhập bằng chứng/lý do đối soát cụ thể (ít nhất 20 ký tự):','')||'').trim();
-    if(riskReason.length<20){toast('Cần ít nhất 20 ký tự ghi rõ căn cứ đối soát; chưa cộng Lúa.',true);return;}
+    if(riskReason.length<20){toast('Cần ít nhất 20 ký tự ghi rõ căn cứ đối soát; chưa cộng Bắp.',true);return;}
    }
    let selectedReward;
    if(el.dataset.status==='approved'&&el.dataset.colorsort==='1'){
@@ -2724,8 +2724,8 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
        const modal=document.getElementById('modal-root');
        modal.innerHTML=`<div class="modal-cover"><section class="modal" role="dialog" aria-modal="true" aria-label="Chọn thưởng Color Sort">
          <h3>🎮 Duyệt Color Sort</h3><p class="note">Đối chiếu kết quả trong Color Sort trước khi chọn mức thưởng.</p>
-         <div class="btn-row"><button type="button" class="btn" data-color-sort-reward="30">30 Lúa · Nhập mã</button>
-         <button type="button" class="btn alt" data-color-sort-reward="40">40 Lúa · Nhập mã + Facebook</button></div>
+         <div class="btn-row"><button type="button" class="btn" data-color-sort-reward="30">30 Bắp · Nhập mã</button>
+         <button type="button" class="btn alt" data-color-sort-reward="40">40 Bắp · Nhập mã + Facebook</button></div>
          <button type="button" class="btn alt section" data-color-sort-cancel>Hủy</button></section></div>`;
        const onClick=event=>{
          const button=event.target.closest('[data-color-sort-reward],[data-color-sort-cancel]');
@@ -2742,14 +2742,14 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const retryAllowed=el.dataset.status==='rejected'&&el.dataset.app==='1'&&el.dataset.retry==='1';
    if(!localizedConfirm(isReturnApproval?
     'Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.':
-    el.dataset.status==='approved'?'Duyệt và cộng Lúa cho nhiệm vụ?':retryAllowed?'Từ chối yêu cầu này và CHO PHÉP thành viên làm lại?':el.dataset.returnSignal==='1'?'Bạn đã đối soát kỹ và chắc chắn nhiệm vụ không hợp lệ? Không từ chối chỉ vì kết quả đối tác chưa cập nhật.':'Từ chối yêu cầu này và KHÓA lượt làm lại?'))return;
+    el.dataset.status==='approved'?'Duyệt và cộng Bắp cho nhiệm vụ?':retryAllowed?'Từ chối yêu cầu này và CHO PHÉP thành viên làm lại?':el.dataset.returnSignal==='1'?'Bạn đã đối soát kỹ và chắc chắn nhiệm vụ không hợp lệ? Không từ chối chỉ vì kết quả đối tác chưa cập nhật.':'Từ chối yêu cầu này và KHÓA lượt làm lại?'))return;
    await api('/api/admin/reviews/'+encodeURIComponent(el.dataset.id),'POST',{
     status:el.dataset.status,...(el.dataset.app==='1'&&el.dataset.status==='rejected'?{retry_allowed:retryAllowed}:{}),...(selectedReward?{reward:selectedReward}:{}),...(isReturnApproval?{revenue_confirmed:true}:{}),
     ...(riskReason?{risk_override_reason:riskReason}:{})
    });toast('Đã xử lý bằng chứng.');await afterAction('admin-reviews');return;
   }
   if(act==='allow-app-retry'){
-    if(!localizedConfirm('Cho phép thành viên gửi lại nhiệm vụ App đã từ chối? Lịch sử từ chối được giữ nguyên, chưa cộng Lúa.'))return;
+    if(!localizedConfirm('Cho phép thành viên gửi lại nhiệm vụ App đã từ chối? Lịch sử từ chối được giữ nguyên, chưa cộng Bắp.'))return;
     await api('/api/admin/reviews/'+encodeURIComponent(el.dataset.id)+'/allow-retry','POST',{});
     toast('Đã cho phép làm lại nhiệm vụ App.');await afterAction('admin-reviews');return;
   }
@@ -2758,7 +2758,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
     const count=single?1:Number(el.dataset.count);
     if(!['approved','rejected'].includes(status)||!['link','app','archive'].includes(category)||!Number.isSafeInteger(count)||count<1){toast('Mục xóa không hợp lệ. Hãy tải lại danh sách.',true);return;}
     const label=(status==='approved'?'Đã duyệt':'Từ chối')+' · '+({link:'Link',app:'App',archive:'Lưu trữ'})[category];
-    if(!localizedConfirm('XÓA VĨNH VIỄN ảnh/nội dung bằng chứng và dọn '+count+' hồ sơ trong mục '+label+'? Không thể khôi phục bằng chứng. Không ảnh hưởng mục khác, số Lúa hoặc giới hạn lượt.'))return;
+    if(!localizedConfirm('XÓA VĨNH VIỄN ảnh/nội dung bằng chứng và dọn '+count+' hồ sơ trong mục '+label+'? Không thể khôi phục bằng chứng. Không ảnh hưởng mục khác, số Bắp hoặc giới hạn lượt.'))return;
     if(!single){
       const required='XOA '+count;
       const answer=localizedPrompt('Để xác nhận xóa đúng '+count+' hồ sơ trong mục '+label+', nhập '+required+':','');
@@ -2780,7 +2780,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
      note=localizedPrompt('Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán (bắt buộc):','')||'';
      if(!note.trim())return;
    }else if(el.dataset.status==='invalid_account'){
-     if(!localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Lúa để gửi yêu cầu mới.'))return;
+     if(!localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Bắp để gửi yêu cầu mới.'))return;
    }else{note=localizedPrompt('Nhập lý do từ chối (bắt buộc):','')||'';if(!note.trim())return;}
    await api('/api/admin/withdrawals/'+encodeURIComponent(el.dataset.id),'POST',{status:el.dataset.status,admin_note:note,risk_override_note:riskOverride});toast('Đã xử lý yêu cầu rút tiền.');await afterAction('admin-withdrawals');return;
   }
@@ -2879,7 +2879,7 @@ app.addEventListener('submit',async e=>{
     if(b.category==='link'){const method=b.link_source_creation;b.link_source_method=sourceMethods.some(([v])=>v===method)?method:'';if(b.link_source_method)b.link_source_creation='api';}
 
     if(b.category==='link'&&b.review_mode!=='manual')
-      throw new Error('Link tự quay về phải chọn Admin kiểm tra bằng chứng; không tự cộng Lúa chỉ bằng phép tính.');
+      throw new Error('Link tự quay về phải chọn Admin kiểm tra bằng chứng; không tự cộng Bắp chỉ bằng phép tính.');
     const data={...b,reward:Number(b.reward),min_seconds:Number(b.min_seconds),is_active:b.is_active==='1'};
     const logoFile=document.getElementById('app-logo-file')?.files?.[0];
     const removeLogo=document.getElementById('app-logo-remove')?.checked;
