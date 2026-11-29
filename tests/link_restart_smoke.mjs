@@ -30,8 +30,9 @@ function adjustPayoutTestWallet(userId,delta){
  sqlite.prepare('INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)')
    .run(key,userId,delta,'Test-only payout funding','test_fixture',key);
 }
-async function call(path,method='GET',body, cookie='',ip='192.0.2.15',device='11111111-2222-4333-8444-555555555555'){
+async function call(path,method='GET',body, cookie='',ip='192.0.2.15',device='11111111-2222-4333-8444-555555555555',signals=''){
  const headers={'CF-Connecting-IP':ip,'User-Agent':'Test-Browser/1.0','X-TL-Device':device};
+ if(signals)headers['X-TL-Link-Signals']=signals;
  if(body!==undefined){headers['Content-Type']='application/json';headers['Origin']=origin;headers['X-Tram-Lua']='1';}
  if(cookie)headers['Cookie']=cookie;
  const r=await worker.fetch(new Request(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);
@@ -251,4 +252,23 @@ try{
   const replay=await call(p,'POST',{restart_unreturned:true,turnstile_token:'valid-token'},m.cookie,ip,device);assert.equal(replay.status,403);assert.equal(creates,1);assert.equal(validates,2);
  }finally{globalThis.fetch=savedFetch;delete env.AF4_TURNSTILE_ENABLED;delete env.AF4_TURNSTILE_SITE_KEY;delete env.AF4_TURNSTILE_SECRET_KEY;}
  console.log('PASS: optional AF4 Turnstile checks context server-side, prevents token replay and never calls provider before verification.');
+ }
+
+ // A long-running session retains its start signal without treating that signal alone as proof.
+ {
+ const made=await call('/api/admin/tasks','POST',{title:'AF4 long session fixture',category:'link',url:'https://example.com/fixture',reward:10,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_creation:'manual'},adm.cookie);assert.equal(made.status,201);
+ const ip='203.0.113.247',device='fedc4567-1234-4123-8123-123456789abc';
+ const m=await call('/api/auth/register','POST',{name:'Session fixture',email:'af4-long@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);assert.equal(m.status,201);
+ const p='/api/tasks/'+made.data.id;
+ const started=await call(p+'/start','POST',{},m.cookie,ip,device,'100');assert.equal(started.status,200,JSON.stringify(started));
+ const uid=sqlite.prepare('SELECT user_id FROM task_attempts WHERE id=?').get(started.data.attempt_id).user_id;
+ assert.ok(sqlite.prepare("SELECT id FROM risk_events WHERE user_id=? AND event_type='af4_attempt_observation' AND detail=?").get(uid,'attempt:'+started.data.attempt_id));
+ assert.ok(sqlite.prepare("SELECT id FROM risk_events WHERE user_id=? AND event_type='device_seen' AND detail='browser_id'").get(uid));
+ sqlite.prepare("UPDATE risk_events SET created_at=datetime('now','-1 hour') WHERE user_id=?").run(uid);
+ sqlite.prepare("UPDATE task_attempts SET created_at=datetime('now','-1 hour') WHERE id=?").run(started.data.attempt_id);
+ const gate=await call(p+'/return','POST',{attempt_id:started.data.attempt_id},m.cookie,ip,device);assert.equal(gate.status,200);
+ for(let n=0;n<5;n++)sqlite.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code) VALUES(?,?,'captcha_wrong','fixture',?,?)").run('af4-long-event-'+n,uid,ip,'AABBCCDD00000000');
+ const submitted=await call(p+'/return','POST',{attempt_id:started.data.attempt_id,answer:gate.data.a+gate.data.b},m.cookie,ip,device);assert.equal(submitted.status,200,JSON.stringify(submitted));
+ const held=sqlite.prepare('SELECT evidence FROM task_completions WHERE task_id=?').get(made.data.id);assert.match(held.evidence,/LINK_RISK_HOLD_V1/);
+ console.log('PASS: long-running Link preserves advisory start signal and combines it with later independent behavior.');
  }

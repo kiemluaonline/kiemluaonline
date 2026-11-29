@@ -656,8 +656,8 @@ async function takeLinkBudget(env,req,userId,kind){
 }
 // Risk triage: server-recorded activity is independent of optional client signals.
 // No client-only flag, common IP, or single behavioral signal automatically blocks an account.
-async function linkRiskAssessment(env,userId,advisory=false){
- const [attempts,events]=await Promise.all([
+async function linkRiskAssessment(env,userId,advisory=false,attemptId=''){
+ const [attempts,events,sessionSignal]=await Promise.all([
   env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN created_at>=datetime('now','-1 day') THEN device_code END) AS devices,
     COALESCE(SUM(created_at>=datetime('now','-15 minutes')),0) AS starts
     FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-1 day')`).bind(userId).first(),
@@ -665,7 +665,8 @@ async function linkRiskAssessment(env,userId,advisory=false){
     COALESCE(MAX(event_type='link_preflight_observation'),0) AS advisory,
     COALESCE(MAX(event_type='link_request_limited'),0) AS limited
     FROM risk_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')
-      AND event_type IN ('captcha_wrong','link_preflight_observation','link_request_limited')`).bind(userId).first()
+      AND event_type IN ('captcha_wrong','link_preflight_observation','link_request_limited')`).bind(userId).first(),
+  attemptId?env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND event_type='af4_attempt_observation' AND detail=? LIMIT 1").bind(userId,'attempt:'+attemptId).first():Promise.resolve(null)
  ]);
  const reasons=[];
  if(Number(attempts?.devices)>=3)reasons.push('Nhiều mã trình duyệt trong lịch sử nhiệm vụ');
@@ -674,11 +675,11 @@ async function linkRiskAssessment(env,userId,advisory=false){
  // A rate-limit event overlaps the start/CAPTCHA signal; do not double-count it.
  if(Number(events?.limited)&&!reasons.length)reasons.push('Yêu cầu vượt giới hạn');
  const independent=reasons.length;
- if(advisory||Number(events?.advisory))reasons.push('Dấu hiệu trình duyệt hoặc mạng cần kiểm tra');
+ if(advisory||sessionSignal||Number(events?.advisory))reasons.push('Dấu hiệu trình duyệt hoặc mạng cần kiểm tra');
  return {hold:independent>=2||(independent>=1&&reasons.length>independent),reasons};
 }
-async function safeLinkRiskAssessment(env,userId,advisory=false){
- try{return await linkRiskAssessment(env,userId,advisory);}
+async function safeLinkRiskAssessment(env,userId,advisory=false,attemptId=''){
+ try{return await linkRiskAssessment(env,userId,advisory,attemptId);}
  catch{return {hold:true,reasons:['Chưa kiểm tra được dữ liệu rủi ro']};}
 }
 // Opt-in additional challenge on risky NEW Link issuance only. No third-party
@@ -706,6 +707,7 @@ async function requireRiskChallenge(env,req,userId,taskId,body){
  // Local uniqueness closes concurrent token reuse independently of Siteverify propagation.
  const consumed=await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').bind(tokenKey,String(now()+86400000)).run();
  if(!consumed.meta?.changes)fail(403,'Xác minh đã được sử dụng. Vui lòng thử lại.',extra);
+ await event(env,req,'af4_challenge_verified',userId,taskId).catch(()=>{});
 }
 const linkRiskEvidence=risk=>risk.hold?' [LINK_RISK_HOLD_V1] Cần đối soát: '+risk.reasons.join('; ')+'.':'';
 // Audit thiết bị chỉ là mô tả User-Agent để Admin đối chiếu, không phải định danh cứng.
@@ -1830,7 +1832,7 @@ async function handler(req, env) {
       }catch{}
       sourceAudit='; Nguồn: '+sourceLink.id+'; Alias: '+sourceLink.alias+'; View API: '+(views===null?'Chưa xác nhận':views)+' (chờ đối soát doanh thu)';
     }
-    const risk=await safeLinkRiskAssessment(env,me.id,linkObservationTags(req,null).tags.length>0);
+    const risk=await safeLinkRiskAssessment(env,me.id,linkObservationTags(req,null).tags.length>0,attempt.id);
     const evidence='[LINK_RETURN_V1] Thành viên đã quay về và giải phép tính trên Trạm Có Lúa (không phải xác nhận lượt xem hoặc doanh thu của bên rút gọn). Phiên: ' +
       attempt.id + '; UTC: ' + new Date().toISOString() +
       (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần Admin đối soát.':'')+sourceAudit+linkRiskEvidence(risk);
@@ -1920,8 +1922,10 @@ async function handler(req, env) {
     if(task.category==='link')await takeLinkBudget(env,req,me.id,'start');
     // No new external URL or provider API call until the network check passes.
     // Resume of a previously returned confirmation is deliberately not a new issuance.
+    let startObservation=null;
     if(task.category==='link'&&settings.link_proxy_enabled==='1'){
       const check=await checkLinkProxy(env.IPAPI_API_KEY,clientIP(req));
+      startObservation=check;
       await recordLinkObservation(env,req,me.id,task.id,check);
       if(check.status!=='clear'){
         const blocked=check.status==='blocked';
@@ -1986,6 +1990,9 @@ async function handler(req, env) {
       await env.DB.prepare(`INSERT INTO task_attempts(id,user_id,task_id,captcha_a,captcha_b,available_at,expires_at,ip,device_code)
         VALUES(?,?,?,?,?,?,?,?,?)`).bind(...baseArgs).run();
     }
+    // Preserve the coarse advisory signal with this specific issued session, even if the member returns hours later.
+    if(task.category==='link'&&linkObservationTags(req,startObservation).tags.length)
+      await event(env,req,'af4_attempt_observation',me.id,'attempt:'+attempt).catch(()=>{});
     let assignedUrl=task.url;
     if(source){
       try{
@@ -2018,6 +2025,12 @@ async function handler(req, env) {
       }
     }
     await recordTaskDevice(env, req, me.id, attempt, 'start');
+    if(task.category==='link'&&browserDeviceId(req)){
+      // Record actual issuance as well as /me visits, without collecting a hardware fingerprint.
+      await env.DB.prepare(`INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code)
+        SELECT ?,?,'device_seen','browser_id',?,? WHERE NOT EXISTS(SELECT 1 FROM risk_events WHERE user_id=? AND event_type='device_seen' AND detail='browser_id' AND ip=? AND device_code=? AND created_at>=datetime('now','-1 day'))`)
+       .bind(id(),me.id,startIP,startCode,me.id,startIP,startCode).run().catch(()=>{});
+    }
     return json({ attempt_id: attempt, a, b, available_at: available, expires_in_seconds: attemptSeconds,
       review_mode: task.review_mode, category: task.category, task_url: assignedUrl,
       app_no_photo: await isColorSortReferralTask(env, task), app_simple_confirmation:await appSimpleConfirmation(env,task) });
@@ -2927,7 +2940,7 @@ async function retryPendingLinkViews(env){
    try{stats.checked++;views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{stats.errors++;}
    await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(JSON.stringify({last:now(),views,stopped:views!==null&&views>1}),key,stamp).run();
    if(!autoRewardEligible({views,baseline:snap.baseline,fastReturn:false,confirmed:autoRewardEnabled(env,source),unchanged:true}))continue;
-   const risk=await safeLinkRiskAssessment(env,row.user_id);
+   const risk=await safeLinkRiskAssessment(env,row.user_id,false,row.attempt_id);
    if(risk.hold){await env.DB.prepare("UPDATE task_completions SET evidence=evidence||? WHERE id=? AND status='pending' AND evidence=?").bind(linkRiskEvidence(risk),row.id,row.evidence).run();continue;}
    const approved=await env.DB.batch([
     env.DB.prepare(`UPDATE task_completions SET status='approved',reviewed_at=CURRENT_TIMESTAMP,

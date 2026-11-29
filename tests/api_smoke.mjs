@@ -2749,9 +2749,14 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.ok(['completed','partial'].includes(after.data.last_run.status));
  assert.ok(Number.isInteger(after.data.last_run.checked));
  assert.ok(!JSON.stringify(after.data).includes('test_setup_key'));
+ assert.equal(after.data.security.turnstile_enabled,false);assert.equal(after.data.security.turnstile_configured,false);
+ assert.ok(Number.isInteger(after.data.security.risk_holds));
+ env.AF4_TURNSTILE_SITE_KEY='test-ops-site';env.AF4_TURNSTILE_SECRET_KEY='test-ops-secret';env.AF4_TURNSTILE_ENABLED='1';
+ const configured=await call('/api/admin/operations','GET',undefined,admCookie);assert.equal(configured.data.security.turnstile_enabled,true);assert.equal(configured.data.security.turnstile_configured,true);assert.doesNotMatch(JSON.stringify(configured.data),/test-ops-(site|secret)/);
+ delete env.AF4_TURNSTILE_SITE_KEY;delete env.AF4_TURNSTILE_SECRET_KEY;delete env.AF4_TURNSTILE_ENABLED;
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const render=new Function('api','fmt','esc','heading',client.slice(client.indexOf('async function adminOperations(){'),client.indexOf('async function adminOverview(){'))+'\nreturn adminOperations;')(async()=>({...after.data,last_run:null}),String,String,()=>'<h2>Test</h2>');
- const html=await render();assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);
+ const html=await render();assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);assert.match(html,/Anti-Fraud 4.0/);
  console.log('PASS: Admin operations dashboard exposes real run heartbeat, source configuration status and safe queues.');
 }
 
