@@ -1707,7 +1707,7 @@ assert.doesNotMatch(rulesOverlay,/\/api\/tasks\//,
 assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(t\?\.category==='app'\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
  'Chỉ nhiệm vụ App mở trực tiếp; nhiệm vụ Link và các loại khác vẫn phải mở thông báo trước');
 assert.match(rulesSource,/if\(act==='confirm-task-rules'\)/);
-assert.match(rulesSource,/await startTask\(taskId\)/,
+assert.match(rulesSource,/await startTask\(taskId,true\)/,
  'Chỉ bắt đầu phiên nhiệm vụ khi thành viên xác nhận');
 assert.match(rulesSource,/if\(act==='cancel-task-rules'\)/);
 assert.match(rulesSource,/const autoOpenLink=data.category==='link'&&data.review_mode==='manual'/,
