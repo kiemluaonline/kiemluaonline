@@ -406,3 +406,36 @@
 
 .admin-workspace .admin-panel-fold>.card{border:0!important;box-shadow:none!important;padding:5px 0!important;margin:0!important}
 .admin-workspace .admin-panel-fold{margin-bottom:10px;min-width:0}
+
+/* Compact review cards; audit and raw evidence remain available on demand. */
+.layout .review-compact-list{display:grid;gap:8px}
+.layout .review-compact-item{display:grid;gap:6px;min-width:0;padding:10px;border:1px solid #cadbd0;border-radius:11px;background:var(--card,#fff);overflow-wrap:anywhere;font-size:13px;line-height:1.35}
+.layout .review-compact-item[hidden]{display:none!important}
+.layout .review-compact-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.layout .review-person,.layout .review-reward{display:flex;flex-direction:column;gap:2px;min-width:0}
+.layout .review-person strong{font-size:14px}
+.layout .review-person small,.layout .review-compact-meta span,.layout .review-return-line small,.layout .review-view-label small{font-size:11px;color:#536d60}
+.layout .review-reward{align-items:flex-end;flex-shrink:0;white-space:nowrap}
+.layout .review-reward strong{font-size:14px;color:#176b54}
+.layout .review-reward .chip{font-size:10px;padding:2px 7px;min-height:0}
+.layout .review-compact-meta{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.layout .review-return-line{display:flex;gap:3px 8px;flex-wrap:wrap;align-items:baseline}
+.layout .review-return-line strong{font-size:12px}
+.layout .review-view-compact{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;background:#fdf9ed;border:1px solid #e6d8a8;border-radius:8px;padding:6px 8px;color:#5d4a15;min-width:0}
+.layout .review-view-label{display:flex;flex-direction:column;gap:2px;min-width:0}
+.layout .review-view-label strong{font-size:12px}
+.layout .review-view-code{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.layout .review-view-code code{overflow-wrap:anywhere;white-space:normal;font-size:13px}
+.layout .review-view-code .btn{min-height:36px;padding:4px 8px;font-size:11px;white-space:nowrap}
+.layout .review-more{border-top:1px solid #e1e9e3;min-width:0}
+.layout .review-more>summary{cursor:pointer;padding:7px 0;font-size:12px;font-weight:650;color:#176b54;min-height:34px}
+.layout .review-more .admin-task-audit{min-width:0}
+.layout .review-proof-full{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #e1e9e3;padding-top:6px}
+.layout .review-proof-full p{margin:4px 0}
+.layout .review-fast-warning{font-size:12px;font-weight:650;color:#a43c2c;margin:0}
+.layout .review-compact-actions:empty{display:none}
+.layout .review-compact-actions .btn-row{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.layout .review-compact-actions .btn{min-height:44px;padding:6px 10px;font-size:12px;white-space:normal;flex:1 1 auto}
+.layout .review-photo-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.layout .review-photo-line .btn{min-height:36px;padding:4px 8px;font-size:12px}
+@media(min-width:950px){.layout .review-compact-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
