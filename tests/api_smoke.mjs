@@ -818,7 +818,7 @@ assert.equal((await claimFor(user3.cookie,pendingTask2.data.id,pendingIP,user3De
 const pendingRecord=sqlite.prepare('SELECT id FROM task_completions WHERE user_id=(SELECT user_id FROM task_completions WHERE task_id=? LIMIT 1) AND task_id=? ORDER BY created_at DESC LIMIT 1').get(pendingTask.data.id,pendingTask.data.id);
 const rejection=await call('/api/admin/reviews/'+pendingRecord.id,'POST',{status:'rejected'},admCookie);
 assert.equal(rejection.status,200);
-assert.equal((await call('/api/tasks/'+pendingTask.data.id+'/start','POST',{},user3.cookie,pendingIP,user3Device)).status,200);
+assert.equal((await call('/api/tasks/'+pendingTask.data.id+'/start','POST',{},user3.cookie,pendingIP,user3Device)).status,429,'A recorded CAPTCHA arrival keeps IP ownership even if the submission is rejected');
 // Kiểm thử Admin đặt một nhiệm vụ link cho cùng tài khoản làm 2 lần trong ngày Việt Nam.
 assert.equal((await call('/api/admin/settings','PUT',{quota_link_tasks_ip_24h:'4'},admCookie)).status,200);
 const twice=await call('/api/admin/tasks','POST',{
@@ -1064,21 +1064,21 @@ for(let i=0;i<10;i++){
  const t=await call('/api/admin/tasks','POST',{title:'Shared network task '+i,category:'link',url:'https://example.com/'+i,reward:1,review_mode:'auto',repeat_policy:'daily',link_24h_limit:i===0?2:1,is_active:true},admCookie);
  assert.equal(t.status,201);ten.push(t.data.id);
 }
-// Reserve before any provider URL is returned: the other account cannot start.
+// A shared network can start the same task until the first recorded return/completion.
 const preopened=await call('/api/tasks/'+ten[0]+'/start','POST',{},firstPhone.cookie,sharedIP,phone1);
 assert.equal(preopened.status,200,JSON.stringify(preopened));
 const earlyBlocked=await call('/api/tasks/'+ten[0]+'/start','POST',{},secondPhone.cookie,sharedIP,phone2);
-assert.equal(earlyBlocked.status,429,JSON.stringify(earlyBlocked));
-assert.equal(earlyBlocked.data.quota_scope,'link_reserved_ip');
-assert.equal(earlyBlocked.data.task_url,undefined);
+assert.equal(earlyBlocked.status,200,JSON.stringify(earlyBlocked));
+assert.notEqual(earlyBlocked.data.attempt_id,preopened.data.attempt_id);
 assert.equal((await call('/api/tasks','GET',undefined,secondPhone.cookie,sharedIP,phone2)).data.tasks.find(t=>t.id===ten[0]).url,'','Member listing must not expose provider URL before start');
 const earlyDeviceBlocked=await call('/api/tasks/'+ten[1]+'/start','POST',{},secondPhone.cookie,'203.0.113.241',phone1);
 assert.equal(earlyDeviceBlocked.status,429,JSON.stringify(earlyDeviceBlocked));
 assert.equal(earlyDeviceBlocked.data.quota_scope,'link_reserved_browser');
 assert.equal(earlyDeviceBlocked.data.task_url,undefined);
 const earlyAlerts=await call('/api/admin/risk-events','GET',undefined,admCookie);
-assert.ok(earlyAlerts.data.link_alerts.some(r=>r.stage==='start'&&r.reason==='link_reserved_ip'&&r.reserved_email==='phoneone@example.com'&&r.related_attempt_id===preopened.data.attempt_id));
+assert.ok(!earlyAlerts.data.link_alerts.some(r=>r.stage==='start'&&r.reason==='link_reserved_ip'&&r.related_attempt_id===preopened.data.attempt_id));
 assert.equal((await call('/api/tasks/'+ten[0]+'/submit','POST',{attempt_id:preopened.data.attempt_id,answer:preopened.data.a+preopened.data.b},firstPhone.cookie,sharedIP,phone1)).status,200);
+assert.equal((await call('/api/tasks/'+ten[0]+'/submit','POST',{attempt_id:earlyBlocked.data.attempt_id,answer:earlyBlocked.data.a+earlyBlocked.data.b},secondPhone.cookie,sharedIP,phone2)).status,429);
 assert.equal((await call('/api/me','GET',undefined,secondPhone.cookie,sharedIP,phone2)).data.balance,0);
 const blocked=await call('/api/tasks/'+ten[0]+'/start','POST',{},secondPhone.cookie,sharedIP,phone2);
 assert.equal(blocked.status,429);assert.equal(blocked.data.quota_scope,'link_owner');
