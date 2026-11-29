@@ -1,5 +1,5 @@
 // Configurable GET/JSON link providers. Credentials stay in Cloudflare secrets.
-const slugPattern=/^[a-z][a-z0-9_]{1,31}$/;
+const slugPattern=/^[a-z0-9][a-z0-9_]{1,31}$/;
 const aliasPattern=/^[A-Za-z0-9_-]{1,128}$/;
 const pathPattern=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const forbidden=new Set(['__proto__','prototype','constructor']);
@@ -65,7 +65,7 @@ function authOptions(b,kind,url){
 function isTextCreate(source){return source.create_format==='text'||(source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url);}
 export function normalizeSource(b){
   const id=readText(b.id,32).toLowerCase();
-  if(!slugPattern.test(id))throw Error('Mã nguồn: 2–32 chữ thường, số hoặc gạch dưới');
+  if(!slugPattern.test(id))throw Error('Mã nguồn: 2–32 ký tự, bắt đầu bằng chữ thường hoặc số; chỉ dùng chữ thường, số và gạch dưới');
   const name=readText(b.name,80);
   if(name.length<2)throw Error('Nhập tên nhà cung cấp');
   const host=domain(readText(b.host,253)),short_host=domain(readText(b.short_host,253)||host);
