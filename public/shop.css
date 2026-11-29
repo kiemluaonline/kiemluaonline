@@ -1,5 +1,5 @@
 
-/* Trạm Có Lúa – khu mua sắm TikTok Shop. Tách riêng để không ảnh hưởng trang cũ. */
+/* Trạm Có Bắp – khu mua sắm TikTok Shop. Tách riêng để không ảnh hưởng trang cũ. */
 .shop-page{--sh-green:#124d3c;--sh-deep:#082e27;--sh-gold:#f0c56c;--sh-line:#e4eee7;color:#183d31;max-width:1240px;margin:auto}
 .shop-hero{display:grid;grid-template-columns:1.1fr .9fr;min-height:350px;overflow:hidden;position:relative;border-radius:28px;background:linear-gradient(115deg,#08372e 0%,#0b5743 63%,#187859 100%);color:#fff;box-shadow:0 22px 64px #063a2b22}
 .shop-hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 87% 1%,#bbdb8555,transparent 38%),radial-gradient(circle at 18% 110%,#e7b96522,transparent 40%)}
@@ -122,7 +122,7 @@
 .shop-quick-hint{font-size:12px;color:#a06520;background:#fff8e7;border:1px solid #f1e2c4;border-radius:10px;padding:10px 12px;line-height:1.55}
 @media(max-width:570px){.shop-quick-form{padding:12px}.shop-quick-form .shop-quick-submit{font-size:12px}}
 
-/* Nút Xem & mua ngay – Tích Lúa: vùng chạm lớn, nổi bật trên iPhone. */
+/* Nút Xem & mua ngay – Tích Bắp: vùng chạm lớn, nổi bật trên iPhone. */
 .shop-product-bottom>.shop-cta-shop{
  display:flex;align-items:center;justify-content:center;gap:9px;
  width:100%;min-height:52px;box-sizing:border-box;
@@ -162,7 +162,7 @@
  .shop-product-bottom>.shop-cta-shop .shop-cta-arrow{font-size:16px;flex-basis:14px;}
 }
 
-/* Điều kiện xét Lúa khi mua từ trang trưng bày / liên kết của Admin. */
+/* Điều kiện xét Bắp khi mua từ trang trưng bày / liên kết của Admin. */
 .shop-origin-policy{
  display:flex;align-items:flex-start;gap:13px;
  margin:16px 0 23px;padding:19px 20px;
