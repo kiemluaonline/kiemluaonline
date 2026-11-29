@@ -1,3 +1,4 @@
+import { operationsStatus,recordLinkRun } from './admin-operations.js';
 import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-rules.js';
 import { checkLinkProxy } from './link-proxy.js';
 import { shopAPI } from './shop.js';
@@ -2087,6 +2088,7 @@ async function handler(req, env) {
   // -------------------- KHU VỰC ADMIN --------------------
   if (isPath(p, '/api/admin/')) {
     const admin = await auth(req, env, 'admin');
+    if(m==='GET'&&p==='/api/admin/operations')return json(await operationsStatus(env,await getSettings(env)));
     if(m==='GET'&&p==='/api/admin/member-rules')return json({rules:await readMemberRules(env)});
     if(m==='PUT'&&p==='/api/admin/member-rules'){
       const body=await readBody(req,90000);
@@ -2772,6 +2774,7 @@ async function handler(req, env) {
 // Read-only provider reconciliation of previously submitted, eligible link attempts.
 // Never create a link, reopen a rejected completion, or infer a paid view from an error.
 async function retryPendingLinkViews(env){
+ const stats={selected:0,checked:0,approved:0,errors:0};
  const rows=await env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.evidence,a.id AS attempt_id, snap.value AS snapshot,
     ts.value AS task_config, retry.value AS retry_state
   FROM task_completions c JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id AND a.task_id=c.task_id
@@ -2793,6 +2796,7 @@ async function retryPendingLinkViews(env){
     AND COALESCE(json_extract(retry.value,'$.last'),0)<=?
     AND NOT EXISTS(SELECT 1 FROM risk_events e WHERE e.user_id=c.user_id AND e.event_type='link_return_too_fast' AND e.detail='attempt:'||a.id)
   ORDER BY COALESCE(json_extract(retry.value,'$.last'),0),c.created_at,c.id LIMIT 5`).bind(now()-14*60*1000).all();
+ stats.selected=rows.results.length;
  for(const row of rows.results){
   try{
    const snap=JSON.parse(row.snapshot),source=await getSource(env,snap.id,snap.profile||'');
@@ -2805,7 +2809,7 @@ async function retryPendingLinkViews(env){
    // Rotate unavailable sources too, so one disabled provider cannot starve the queue.
    if(!autoRewardEnabled(env,source)||sourceConfigKey(source)!==(snap.source_key||SOURCE_PREFIX+snap.id)||JSON.stringify(source)!==snap.config)continue;
    let views=null;
-   try{views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{}
+   try{stats.checked++;views=await checkSourceView(source,snap.alias,sourceToken(env,source,'view'));}catch{stats.errors++;}
    await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(JSON.stringify({last:now(),views,stopped:views!==null&&views>1}),key,stamp).run();
    if(!autoRewardEligible({views,baseline:snap.baseline,fastReturn:false,confirmed:autoRewardEnabled(env,source),unchanged:true}))continue;
    const approved=await env.DB.batch([
@@ -2825,13 +2829,19 @@ async function retryPendingLinkViews(env){
       SELECT ?,user_id,reward,'Tự động xác minh nguồn link','task',id FROM task_completions WHERE id=? AND status='approved' AND instr(evidence,'[API_AUTO_V1]')>0
       ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),row.id)
    ]);
-   if(approved[0].meta?.changes)await giveReferral(env,row.user_id,await getSettings(env));
-  }catch(error){console.error('Link reconciliation failed:',error?.name||'Error');}
+   if(approved[0].meta?.changes){stats.approved++;await giveReferral(env,row.user_id,await getSettings(env));}
+  }catch(error){stats.errors++;console.error('Link reconciliation failed:',error?.name||'Error');}
  }
+ return stats;
 }
 export default {
   async scheduled(event, env) {
-    if(event.cron==='*/15 * * * *'){await retryPendingLinkViews(env);return;}
+    if(event.cron==='*/15 * * * *'){
+      const started_at=new Date().toISOString();
+      try{const stats=await retryPendingLinkViews(env);await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:stats.errors?'partial':'completed',...stats}).catch(()=>{});}
+      catch(error){await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:'failed'}).catch(()=>{});throw error;}
+      return;
+    }
     // Chỉ dọn dữ liệu tạm, không xóa lịch sử Lúa hay giao dịch ngân hàng.
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
