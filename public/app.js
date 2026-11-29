@@ -2160,6 +2160,36 @@ function renderTaskStartProgress(taskId){
  root.querySelector('.task-start-modal')?.focus({preventScroll:true});
 }
 
+let af4TurnstileLoad=null;
+function loadAf4Turnstile(){
+ if(window.turnstile?.render)return Promise.resolve(window.turnstile);
+ if(af4TurnstileLoad)return af4TurnstileLoad;
+ af4TurnstileLoad=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+  const timer=setTimeout(()=>{script.remove();reject(new Error('Chưa tải được xác minh bảo mật.'));},12000);
+  script.onload=()=>{clearTimeout(timer);if(window.turnstile?.render)resolve(window.turnstile);else reject(new Error('Chưa tải được xác minh bảo mật.'));};
+  script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('Chưa tải được xác minh bảo mật.'));};
+  document.head.append(script);
+ }).catch(err=>{af4TurnstileLoad=null;throw err;});
+ return af4TurnstileLoad;
+}
+async function solveAf4Challenge(error){
+ const turnstile=await loadAf4Turnstile(),root=document.getElementById('modal-root');
+ if(!root)throw new Error('Không mở được xác minh bảo mật.');
+ root.innerHTML='<div class="modal-cover task-start-cover"><section class="modal" role="dialog" aria-modal="true"><h3>Xác minh bảo mật</h3><p class="note">Hoàn thành bước kiểm tra để tiếp tục nhiệm vụ. Chưa tính lượt.</p><div id="af4-challenge-widget"></div><button type="button" class="btn alt" id="af4-challenge-cancel">Hủy</button></section></div>';
+ return new Promise((resolve,reject)=>{
+  let widget=null,done=false,timer=null;
+  const finish=(err,token)=>{
+   if(done)return;done=true;clearTimeout(timer);
+   if(widget!==null)try{turnstile.remove(widget);}catch{}
+   if(err)reject(err);else resolve(token);
+  };
+  timer=setTimeout(()=>finish(new Error('Xác minh quá thời hạn. Vui lòng thử lại.')),180000);
+  root.querySelector('#af4-challenge-cancel').onclick=()=>finish(new Error('Đã hủy xác minh. Chưa tính lượt.'));
+  try{widget=turnstile.render('#af4-challenge-widget',{sitekey:error.challenge_site_key,action:'link_start',cData:error.challenge_context,size:'flexible',callback:token=>finish(null,token),'error-callback':()=>finish(new Error('Không hoàn thành được xác minh. Vui lòng thử lại.')),'expired-callback':()=>finish(new Error('Xác minh đã hết hạn. Vui lòng thử lại.'))});}
+  catch(err){finish(err);}
+ });
+}
 async function startTask(taskId,restartUnreturned=false){
  // Ignore duplicate taps while the same start request is being processed.
  if(state.taskStartInFlight)return;
@@ -2175,7 +2205,15 @@ async function startTask(taskId,restartUnreturned=false){
     linkSignals=[signals.automation,signals.emulator,signals.virtualGraphics].map(v=>v===true?'1':v===false?'0':'?').join('');
    }catch{}
   }
-  const data=await api(`/api/tasks/${encodeURIComponent(taskId)}/start`,'POST',restartUnreturned?{restart_unreturned:true}:{},linkSignals);
+  const path=`/api/tasks/${encodeURIComponent(taskId)}/start`,body=restartUnreturned?{restart_unreturned:true}:{};
+  let data;
+  try{data=await api(path,'POST',body,linkSignals);}
+  catch(error){
+   if(!error.challenge_required||!error.challenge_site_key||!error.challenge_context)throw error;
+   const token=await solveAf4Challenge(error);
+   renderTaskStartProgress(taskId);
+   data=await api(path,'POST',{...body,turnstile_token:token},linkSignals);
+  }
   if(!data?.attempt_id)throw new Error('Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.');
   const autoOpenLink=data.category==='link'&&data.review_mode==='manual';
   const url=autoOpenLink?String(data.task_url||''):'';

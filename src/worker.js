@@ -681,6 +681,32 @@ async function safeLinkRiskAssessment(env,userId,advisory=false){
  try{return await linkRiskAssessment(env,userId,advisory);}
  catch{return {hold:true,reasons:['Chưa kiểm tra được dữ liệu rủi ro']};}
 }
+// Opt-in additional challenge on risky NEW Link issuance only. No third-party
+// script or verification request is used when the feature is disabled.
+async function requireRiskChallenge(env,req,userId,taskId,body){
+ if(env.AF4_TURNSTILE_ENABLED!=='1')return;
+ const risk=await safeLinkRiskAssessment(env,userId,linkObservationTags(req,null).tags.length>0);
+ if(!risk.hold)return;
+ const siteKey=str(env.AF4_TURNSTILE_SITE_KEY,200),secret=str(env.AF4_TURNSTILE_SECRET_KEY,300);
+ if(!siteKey||!secret)fail(503,'Chưa thể xác minh bảo mật. Vui lòng thử lại sau.');
+ const context=(await hash('af4:'+userId+':'+taskId+':'+await deviceCode(req,env))).slice(0,40);
+ const token=typeof body.turnstile_token==='string'?body.turnstile_token.trim():'';
+ const extra={challenge_required:true,challenge_site_key:siteKey,challenge_context:context};
+ if(!token||token.length>2048)fail(403,'Vui lòng xác minh bảo mật trước khi mở nhiệm vụ.',extra);
+ const tokenKey='af4_turnstile_used:'+await hash(token);
+ if(await env.DB.prepare('SELECT key FROM settings WHERE key=?').bind(tokenKey).first())fail(403,'Xác minh đã được sử dụng. Vui lòng thử lại.',extra);
+ let timer,result;
+ try{
+  const controller=new AbortController();timer=setTimeout(()=>controller.abort(),5000);
+  const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',redirect:'error',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({secret,response:token,remoteip:clientIP(req)})});
+  if(response.ok)result=await response.json();
+ }catch{}finally{clearTimeout(timer);}
+ if(result?.success!==true||result.hostname!==new URL(req.url).hostname||result.action!=='link_start'||result.cdata!==context)
+  fail(403,'Chưa xác minh được bảo mật. Vui lòng thử lại.',extra);
+ // Local uniqueness closes concurrent token reuse independently of Siteverify propagation.
+ const consumed=await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').bind(tokenKey,String(now()+86400000)).run();
+ if(!consumed.meta?.changes)fail(403,'Xác minh đã được sử dụng. Vui lòng thử lại.',extra);
+}
 const linkRiskEvidence=risk=>risk.hold?' [LINK_RISK_HOLD_V1] Cần đối soát: '+risk.reasons.join('; ')+'.':'';
 // Audit thiết bị chỉ là mô tả User-Agent để Admin đối chiếu, không phải định danh cứng.
 // Ghi nhật ký vào risk_events đang có: không cần migration, không ảnh hưởng Lúa.
@@ -1906,7 +1932,8 @@ async function handler(req, env) {
     }
     if(task.category==='link'&&settings.link_proxy_enabled!=='1')await recordLinkObservation(env,req,me.id,task.id,null);
     let replaceAttempt=null;
-    const restartUnreturned=task.category==='link'&&(await readBody(req)).restart_unreturned===true;
+    const startBody=task.category==='link'?await readBody(req):{};
+    const restartUnreturned=startBody.restart_unreturned===true;
     if(task.category==='link'){
       const ongoing=await env.DB.prepare('SELECT * FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND available_at>=0 AND expires_at>? ORDER BY created_at DESC,id DESC LIMIT 1').bind(me.id,task.id,now()).first();
       if(ongoing){
@@ -1925,6 +1952,7 @@ async function handler(req, env) {
         }
       }
     }
+    if(task.category==='link')await requireRiskChallenge(env,req,me.id,task.id,startBody);
     const startedNow=now();
     const a = rand(), b = rand(), attempt = id(), available = startedNow + (task.category === 'video' ? task.min_seconds * 1000 : 0);
     // Khách có thể tìm mã trên Google lâu: Link được phép quay về trong 24 giờ.
@@ -2935,6 +2963,7 @@ export default {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_budget:%' AND CAST(json_extract(value,'$.until') AS INTEGER)<?").bind(now()),
+      env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_turnstile_used:%' AND CAST(value AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM login_attempts WHERE created_at<datetime('now','-30 days')"),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'link_view_retry:%' AND NOT EXISTS(SELECT 1 FROM task_completions c WHERE c.id=substr(settings.key,17) AND c.status='pending' AND c.created_at>=datetime('now','-72 hours'))"),
       env.DB.prepare("DELETE FROM task_attempts WHERE created_at<datetime('now','-7 days') AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id=task_attempts.task_id AND t.category='link')"),
