@@ -646,20 +646,23 @@ function noticeDate(s){
 async function collectHeaderNotices(){
  const items=[],isAdmin=state.me?.user?.role==='admin';
  if(isAdmin){
-  const [withdrawals,reviews,priority]=await Promise.all([
-   api('/api/admin/withdrawals'),api('/api/admin/reviews').catch(()=>({reviews:[]})),api('/api/admin/fraud-priority').catch(()=>null)
+  const [summary,priority]=await Promise.all([
+   api('/api/admin/overview'),api('/api/admin/fraud-priority').catch(()=>null)
   ]);
   if(priority?.count>0)items.push({id:'admin-fraud-priority:'+priority.signature,title:'⚠️ Ưu tiên đối soát trước khi khóa',
    body:fmt(priority.active_accounts)+' tài khoản có cùng mã trình duyệt và cùng nơi nhận tiền • Chưa kết luận vi phạm',go:'admin-security',at:null,priority:true});
-  for(const w of (withdrawals.withdrawals||[]).filter(w=>['pending','approved'].includes(w.status)).slice(0,15)){
-   items.push({id:'admin-withdraw-'+w.id+':'+w.status,
-    title:w.status==='approved'?'Có khoản rút đang chờ chuyển tiền':'Có yêu cầu rút đang chờ duyệt',
-    body:fmt(w.vnd_amount)+'đ • Mã '+withdrawalCode(w.id),at:w.created_at,go:'admin-withdrawals'});
+  const work=[
+   ['admin-reviews','Nhiệm vụ chờ duyệt',summary.pending_evidence],
+   ['admin-withdrawals','Rút tiền cần xử lý',summary.withdrawals_to_process??summary.pending_withdrawals],
+   ['admin-shop-orders','Đơn TikTok cần xử lý',summary.shop_orders_to_process],
+   ['admin-cards','Thẻ cào cần xử lý',summary.cards_to_process]
+  ];
+  for(const [go,title,n] of work){
+   if(n===null||n===undefined)continue;
+   if(Number(n)>0)items.push({id:'admin-work:'+go,title,body:fmt(n)+' yêu cầu · Mở danh sách để xử lý',go,at:null,serverUnread:true});
   }
-  for(const r of (reviews.reviews||[]).filter(r=>r.status==='pending').slice(0,10)){
-   items.push({id:'admin-review-'+r.id,title:'Có bằng chứng nhiệm vụ chờ duyệt',
-    body:'Mở danh sách bằng chứng để kiểm tra.',at:r.created_at,go:'admin-reviews'});
-  }
+  const missing=work.filter(([, ,n])=>n===null||n===undefined).length;
+  if(missing||!priority)items.push({id:'admin-work-unavailable',title:'Chưa tải đủ trạng thái',body:'Mở tổng quan hoặc chống gian lận để kiểm tra lại.',go:'admin-overview',at:null});
  }else{
   const [history,shop,orders]=await Promise.all([
    api('/api/history'),api('/api/shop/alerts').catch(()=>({unread:0})),
@@ -1523,10 +1526,14 @@ async function adminOverview(){
  const d=await api('/api/admin/overview');
  const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple']];
  const showCount=n=>n===null||n===undefined?'—':fmt(n);
+ const knownQueues=queues.filter(([, , ,n])=>n!==null&&n!==undefined);
+ const activeQueues=knownQueues.filter(([, , ,n])=>Number(n)>0);
+ const workTotal=knownQueues.reduce((sum,[, , ,n])=>sum+Number(n),0);
+ const workSummary=knownQueues.length!==queues.length?'Đã ghi nhận '+fmt(workTotal)+' yêu cầu · Chưa tải đủ số liệu':workTotal>0?fmt(workTotal)+' yêu cầu trong '+fmt(activeQueues.length)+' nhóm cần xử lý':'Không có yêu cầu chờ xử lý';
  return `<section class="admin-hero"><div class="admin-hero-top"><span>TRẠM CÓ LÚA · ADMIN</span><button type="button" class="admin-hero-refresh" data-go="admin-overview" aria-label="Tải lại tổng quan">↻</button></div><div class="admin-hero-label">Tổng Lúa đã phát hành</div><strong class="admin-hero-value">${fmt(d.total_issued_lua)} <small>Lúa</small></strong><p>Ghi nhận Lúa phát hành, không phải tiền đã chuyển.</p><div class="admin-hero-stats"><button type="button" data-go="admin-users"><span>Thành viên</span><b>${fmt(d.members)}</b></button><button type="button" data-go="admin-tasks"><span>Nhiệm vụ đang mở</span><b>${fmt(d.tasks)}</b></button></div></section>
- <section class="admin-home-section"><h2>Trung tâm xử lý</h2><div class="admin-queue-grid">${queues.map(([go,icon,label,n,tone])=>`<button type="button" class="admin-queue-card tone-${tone}" data-action="admin-queue" data-view="${go}"><div class="admin-queue-top"><span class="admin-queue-icon" aria-hidden="true">${icon}</span><b>${showCount(n)}</b></div><strong>${label}</strong><small>${n===null||n===undefined?'Chưa tải được số lượng':'Cần xử lý'}</small></button>`).join('')}</div></section>
+ <section class="admin-home-section"><h2>Trung tâm xử lý</h2><p class="note" role="status">${workSummary}</p><div class="admin-queue-grid">${queues.map(([go,icon,label,n,tone])=>`<button type="button" class="admin-queue-card tone-${tone}" data-action="admin-queue" data-view="${go}"><div class="admin-queue-top"><span class="admin-queue-icon" aria-hidden="true">${icon}</span><b>${showCount(n)}</b></div><strong>${label}</strong><small>${n===null||n===undefined?'Chưa tải được số lượng':Number(n)>0?'Cần xử lý':'Không có việc'}</small></button>`).join('')}</div></section>
  <button class="admin-security-shortcut" type="button" data-go="admin-operations"><span class="admin-shortcut-icon" aria-hidden="true">⚡</span><span><strong>Sức khỏe hệ thống</strong><small>Kiểm tra cấu hình và lỗi đối soát</small></span><b aria-hidden="true">›</b></button>
- <button class="admin-security-shortcut" type="button" data-go="admin-security"><span class="admin-shortcut-icon" aria-hidden="true">♙</span><span><strong>Bảo vệ hệ thống</strong><small>${fmt(d.risk_events_today)} sự kiện hôm nay · IP / VPN / thiết bị</small></span><b aria-hidden="true">›</b></button>
+ <button class="admin-security-shortcut" type="button" data-go="admin-security"><span class="admin-shortcut-icon" aria-hidden="true">♙</span><span><strong>Bảo vệ hệ thống</strong><small>Xem tài khoản cần ưu tiên đối soát</small></span><b aria-hidden="true">›</b></button>
  <section class="admin-home-section"><h2>Quản lý nhanh</h2><div class="admin-shortcut-list">${[['admin-users','☻','Thành viên'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-sources','↗','Nguồn API','sources'],['admin-shop','▣','Quản lý mua sắm'],['admin-settings','⚙','Cài đặt hệ thống']].map(([go,icon,label,anchor])=>`<button type="button" ${anchor?'data-action="admin-open-sources"':`data-go="${go}"`}><span class="admin-shortcut-icon" aria-hidden="true">${icon}</span><strong>${label}</strong><b aria-hidden="true">›</b></button>`).join('')}</div></section>`;
 }
 async function shrinkAppLogo(file){
