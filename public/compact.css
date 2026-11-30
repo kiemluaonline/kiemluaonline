@@ -466,3 +466,11 @@
 .layout .review-view-result{flex-basis:100%;font-size:12px;overflow-wrap:anywhere;color:#176b54}
 .layout .review-view-result:empty{display:none}
 .layout .review-view-code .btn{min-height:40px}
+
+/* Keep Admin queue icon and text in separate grid tracks; do not mix flex with grid placement. */
+.admin-workspace .admin-queue-grid>.admin-queue-card[class*="tone-"]{grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto auto;align-content:center;gap:3px 8px;min-height:90px;padding:10px;white-space:normal}
+.admin-workspace .admin-queue-grid>.admin-queue-card[class*="tone-"]>.admin-queue-top{display:contents}
+.admin-workspace .admin-queue-card[class*="tone-"] .admin-queue-icon{grid-column:1;grid-row:1 / 4;width:34px;height:34px;align-self:center}
+.admin-workspace .admin-queue-card[class*="tone-"]>strong{grid-column:2;grid-row:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+.admin-workspace .admin-queue-card[class*="tone-"] .admin-queue-top>b{grid-column:2;grid-row:2;min-width:0;line-height:1.2;margin:0;overflow-wrap:anywhere}
+.admin-workspace .admin-queue-card[class*="tone-"]>small{grid-column:2;grid-row:3;min-width:0;line-height:1.3;overflow-wrap:anywhere}
