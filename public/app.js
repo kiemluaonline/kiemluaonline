@@ -2924,7 +2924,10 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
      if(!await localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Lúa để gửi yêu cầu mới.'))return;
    }else if(el.dataset.status==='held'){note=await localizedPrompt('Nhập lý do tạm giữ (bắt buộc):','')||'';if(!note.trim())return;}
    else if(el.dataset.status==='resume'){if(!await localizedConfirm('Bỏ tạm giữ và tiếp tục xử lý yêu cầu?'))return;}
-   else{note=await localizedPrompt('Nhập lý do từ chối (bắt buộc):','')||'';if(!note.trim())return;}
+   else if(el.dataset.status==='rejected'){
+     if(!await localizedConfirm('Từ chối yêu cầu rút tiền này? Toàn bộ Lúa và phí sẽ được hoàn lại cho thành viên.'))return;
+     note='Admin đã từ chối yêu cầu rút tiền.';
+   }else{return;}
    await api('/api/admin/withdrawals/'+encodeURIComponent(el.dataset.id),'POST',{status:el.dataset.status,admin_note:note,risk_override_note:riskOverride});toast('Đã xử lý yêu cầu rút tiền.');await afterAction('admin-withdrawals');return;
   }
  }catch(err){toast(err.message,true);}
