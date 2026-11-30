@@ -1906,9 +1906,10 @@ const outcomeCode=outcomeClient.slice(
  outcomeClient.indexOf('async function api(',outcomeClient.indexOf('function closeTaskResultModal(){'))
 );
 assert.ok(outcomeCode.length>1500,'Task result modal renderer must exist');
+const outcomeCover={};
 const outcomeRoot={
  innerHTML:'',
- querySelector(selector){return selector==='.task-result-primary'?{focus(){}}:selector==='.task-result-cover'?{}:null;}
+ querySelector(selector){return selector==='.task-result-primary'?{focus(){}}:selector==='.task-result-cover'&&this.innerHTML?outcomeCover:null;}
 };
 const outcomeClasses=new Set();
 const outcomeDocument={
@@ -1919,15 +1920,15 @@ const outcomeDocument={
  }}
 };
 let overviewResumeCalls=0;
-const outcomeFns=new Function('document','fmt','showOverviewNotice',outcomeCode+
+const outcomeFns=new Function('document','fmt','showOverviewNotice','window',outcomeCode+
  '\nreturn {renderTaskResultModal,closeTaskResultModal};')(
- outcomeDocument,n=>String(n),()=>{overviewResumeCalls++;}
+ outcomeDocument,n=>String(n),()=>{overviewResumeCalls++;},{matchMedia:()=>({matches:true})}
 );
 outcomeFns.renderTaskResultModal({status:'approved',reward:400});
 assert.match(outcomeRoot.innerHTML,/task-result-success/);
 assert.match(outcomeRoot.innerHTML,/Hoàn thành nhiệm vụ!/);
 assert.match(outcomeRoot.innerHTML,/Bạn vừa nhận được/);
-assert.match(outcomeRoot.innerHTML,/\+400 Lúa/);
+assert.match(outcomeRoot.innerHTML,/\+<span class="tl-reward-number">400<\/span> Lúa/);
 assert.match(outcomeRoot.innerHTML,/Đã cộng Lúa/);
 assert.doesNotMatch(outcomeRoot.innerHTML,/Chờ Admin duyệt/);
 assert.ok(outcomeClasses.has('task-result-open'));
@@ -2133,7 +2134,7 @@ console.log('PASS: unified compact responsive UI loaded last for tasks, payout, 
 
 // Kiểm thử vuốt quay lại từ link nhiệm vụ: BFCache không được giữ popup cũ.
 const swipeGuardStart=frontendForWelcome.indexOf('let taskPageWasLeft=false;');
-const swipeGuardEnd=frontendForWelcome.indexOf('async function shrinkAppProof(file) {',swipeGuardStart);
+const swipeGuardEnd=frontendForWelcome.indexOf('// Refresh only a pending Telegram link on return;',swipeGuardStart);
 assert.ok(swipeGuardStart>0&&swipeGuardEnd>swipeGuardStart,
  'Task page must register mobile history return handlers');
 const swipeGuardSource=frontendForWelcome.slice(swipeGuardStart,swipeGuardEnd);
@@ -2635,12 +2636,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const helpers=client.slice(client.indexOf('function menuKey('),client.indexOf('function overviewNoticeKey('));
  const saved=new Map(),state={me:{user:{id:'a',role:'member'}},taskFilter:'app'};
  const sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
- const menus=new Function('state','sessionStorage','NAV','ADMIN_NAV',helpers+'\nreturn {rememberMenu,restoreMenu};')(state,sessionStorage,[['overview'],['tasks'],['withdrawals']],[['admin-overview'],['admin-reviews']]);
+ const location={search:'',href:'https://nhiemvu.click/'};
+ const history={state:null,replaceState(_state,_title,url){location.href=String(url);location.search=new URL(url).search;}};
+ const menus=new Function('state','sessionStorage','NAV','ADMIN_NAV','location','history',helpers+'\nreturn {rememberMenu,restoreMenu};')(state,sessionStorage,[['overview'],['tasks'],['withdrawals']],[['admin-overview'],['admin-reviews']],location,history);
  menus.rememberMenu('withdrawals');assert.equal(menus.restoreMenu(),'withdrawals');
  menus.rememberMenu('tasks');state.taskFilter='link';assert.equal(menus.restoreMenu(),'tasks');assert.equal(state.taskFilter,'app');
  state.me.user.id='b';assert.equal(menus.restoreMenu(),'overview');
  state.me.user={id:'a',role:'admin'};assert.equal(menus.restoreMenu(),'admin-overview');
  menus.rememberMenu('tasks');assert.equal(menus.restoreMenu(),'admin-overview');
+ state.me.user={id:'a',role:'member'};location.href='https://nhiemvu.click/?telegram=cards';location.search='?telegram=cards';
+ assert.equal(menus.restoreMenu(),'withdrawals');assert.equal(state.payoutMethod,'card');assert.equal(location.search,'');
  assert.match(client,/state\.view=restoreMenu\(\)/);
  assert.match(client,/view==='overview'&&user\.role==='member'/);
  assert.match(client,/cache:'no-store'/);
@@ -2779,11 +2784,12 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 
 {
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
+ const code=client.slice(client.indexOf('function renderLinkReviewStatus('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'test-id',name:'Test Member',email:'test@example.com',title:'BBMKTS',category:'link',status:'pending',reward:300,started_ip:'2001:db8::1',ip:'2001:db8::2',evidence:'[LINK_RETURN_V1] [LINK_RETURN_FAST_V1]; Nguồn: bbmkts; Alias: example; View API: 0 (chờ đối soát doanh thu)'};
  const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async()=>({reviews:[row],total:1}),{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,()=> 'test date',()=>'<span>Pending</span>',()=>'',()=> '');
  const html=await render();
  assert.match(html,/class="review-compact-item"/);
+ assert.match(html,/Cần Admin đối soát · phiên đặc biệt/);
  assert.match(html,/<details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng<\/summary>/);
  assert.ok(html.indexOf('data-action="copy-check-view"')<html.indexOf('class="review-more"'));
  assert.ok(html.indexOf('data-action="copy-ip"')>html.indexOf('class="review-more"'));
@@ -2810,7 +2816,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 
 {
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
+ const code=client.slice(client.indexOf('function renderLinkReviewStatus('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'r1',name:'Test',email:'test@example.com',title:'Generic',category:'link',status:'pending',reward:10,evidence:'[LINK_RETURN_V1]; Nguồn: other_source; Alias: abc; View API: 0 (chờ đối soát doanh thu)'};
  const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async path=>{assert.match(path,/^\/api\/admin\/reviews\?/);return {reviews:[row],total:1};},{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,String,String,()=>'',()=> '');
  const html=await render();
