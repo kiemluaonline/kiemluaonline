@@ -2345,3 +2345,14 @@ body.task-result-open{overflow:hidden}
 .admin-queue-card .admin-queue-top>b{grid-column:2;grid-row:2;font-size:21px;line-height:1.2}
 .admin-queue-card>small{grid-column:2;grid-row:3;font-size:10px;line-height:1.25}
 @media(max-width:650px){.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Compact statistic cards v3: explicit layout, no fixed height clipping. */
+.member-overview .member-overview-stats{gap:6px}
+.member-overview .member-overview-stats>.member-overview-stat{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto;align-items:center;justify-content:start;min-height:0;height:auto;padding:6px 8px;gap:7px;border-radius:11px}
+.member-overview .member-overview-stats>.member-overview-stat>i{grid-column:1;grid-row:1;position:static;order:0;width:30px;height:30px;border-radius:9px;font-size:16px}
+.member-overview .member-overview-stats>.member-overview-stat>div{grid-column:2;grid-row:1;order:1;min-width:0}
+.member-overview .member-overview-stats>.member-overview-stat span{display:block;font-size:11px;line-height:1.2}
+.member-overview .member-overview-stats>.member-overview-stat strong{font-size:19px;line-height:1.1;margin:2px 0 0}
+:is(.task-stats,.ops-metrics,.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid){gap:6px}
+:is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi,.admin-queue-grid>.admin-queue-card){padding:6px 8px;min-height:0;height:auto;border-radius:11px;row-gap:2px;column-gap:7px}
+:is(.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpi)>:is(strong,b){font-size:18px;line-height:1.1}
