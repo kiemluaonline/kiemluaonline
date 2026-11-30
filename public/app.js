@@ -170,7 +170,7 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
  const reward=Number(result?.reward);
  const hasReward=Number.isSafeInteger(reward)&&reward>0;
  const icon=approved?
-  '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true"><circle cx="48" cy="48" r="40" stroke="currentColor" stroke-width="4"/><path d="M26 49 41 64 71 33" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>':
+  '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-reward-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':
   '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true"><circle cx="48" cy="48" r="40" stroke="currentColor" stroke-width="4"/><path d="M48 25v25l16 11" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="48" r="3" fill="currentColor"/></svg>';
  const heading=approved?'Hoàn thành nhiệm vụ!':'Đã gửi nhiệm vụ thành công!';
  const description=approved?'Lúa đã được cộng vào ví của bạn.':
@@ -187,7 +187,7 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
    <p class="task-result-description" id="task-result-description">${description}</p>
    <div class="task-result-reward-block">
     <span class="task-result-reward-label">${rewardLabel}</span>
-    ${hasReward?`<strong class="task-result-reward-amount">+${fmt(reward)} Lúa</strong>`:'<strong class="task-result-reward-amount">🌾 Trạm Có Lúa</strong>'}
+    ${hasReward?`<strong class="task-result-reward-amount">+<span class="tl-reward-number">${fmt(reward)}</span> Lúa</strong>`:'<strong class="task-result-reward-amount">🌾 Trạm Có Lúa</strong>'}
     <span class="task-result-status"><span class="task-result-status-dot"></span>${statusLabel}</span>
    </div>
    ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Lúa trong ví hoặc lịch sử nhận thưởng.</p>':
@@ -197,6 +197,11 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
   </section>
  </div>`;
  document.body.classList.add('task-result-open');
+ if(approved&&hasReward&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const number=root.querySelector('.tl-reward-number');
+  if(number){number.textContent=fmt(0);const start=performance.now()+550;
+   const tick=now=>{if(!number.isConnected)return;const p=Math.max(0,Math.min(1,(now-start)/1100));number.textContent=fmt(Math.round(reward*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(tick);};requestAnimationFrame(tick);}
+ }
  root.querySelector('.task-result-primary')?.focus({preventScroll:true});
 }
 async function api(path, method='GET', body=null, linkSignals=''){
