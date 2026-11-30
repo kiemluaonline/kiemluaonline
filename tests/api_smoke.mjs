@@ -2784,11 +2784,12 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 
 {
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
+ const code=client.slice(client.indexOf('function renderLinkReviewStatus('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'test-id',name:'Test Member',email:'test@example.com',title:'BBMKTS',category:'link',status:'pending',reward:300,started_ip:'2001:db8::1',ip:'2001:db8::2',evidence:'[LINK_RETURN_V1] [LINK_RETURN_FAST_V1]; Nguồn: bbmkts; Alias: example; View API: 0 (chờ đối soát doanh thu)'};
  const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async()=>({reviews:[row],total:1}),{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,()=> 'test date',()=>'<span>Pending</span>',()=>'',()=> '');
  const html=await render();
  assert.match(html,/class="review-compact-item"/);
+ assert.match(html,/Cần Admin đối soát · phiên đặc biệt/);
  assert.match(html,/<details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng<\/summary>/);
  assert.ok(html.indexOf('data-action="copy-check-view"')<html.indexOf('class="review-more"'));
  assert.ok(html.indexOf('data-action="copy-ip"')>html.indexOf('class="review-more"'));
@@ -2815,7 +2816,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 
 {
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=client.slice(client.indexOf('function renderReviewCheckView('),client.indexOf('async function adminWithdrawals(){'));
+ const code=client.slice(client.indexOf('function renderLinkReviewStatus('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'r1',name:'Test',email:'test@example.com',title:'Generic',category:'link',status:'pending',reward:10,evidence:'[LINK_RETURN_V1]; Nguồn: other_source; Alias: abc; View API: 0 (chờ đối soát doanh thu)'};
  const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async path=>{assert.match(path,/^\/api\/admin\/reviews\?/);return {reviews:[row],total:1};},{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,String,String,()=>'',()=> '');
  const html=await render();
