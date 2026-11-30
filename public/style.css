@@ -2282,8 +2282,8 @@ body.task-result-open{overflow:hidden}
 /* Approved compact reference layout, fixed shell and moving content only. */
 #paid-rotation.task-payment{box-sizing:border-box;background:linear-gradient(110deg,#dff5eb,#f0f8f5);border:1px solid #78cbb0;border-left:5px solid #0eb681;border-radius:13px;padding:11px 12px;min-height:0;overflow:hidden;color:#205440;box-shadow:0 4px 12px #15865c0c}
 #paid-rotation .paid-rotation-slides{min-height:82px;overflow:hidden}
-#paid-rotation .paid-slide{min-height:82px;animation:tl-paid-ref-in .37s cubic-bezier(.22,1,.36,1) both}
-#paid-rotation .paid-slide.paid-ref-exit{animation:tl-paid-ref-out .18s ease-in both}
+#paid-rotation .paid-slide{min-height:82px;animation:tl-paid-ref-in .19s cubic-bezier(.22,1,.36,1) both}
+#paid-rotation .paid-slide.paid-ref-exit{animation:tl-paid-ref-out .09s ease-in both}
 #paid-rotation .paid-slide[hidden]{display:none!important}
 .paid-ref-head{display:flex;align-items:center;gap:9px;margin-bottom:8px}
 .paid-ref-head strong{font-size:14px;color:#087b54;line-height:1.3}
