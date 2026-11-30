@@ -2396,3 +2396,8 @@ body.task-result-open{overflow:hidden}
 .admin-withdrawals-panel .payout-record[data-payout-kind="card"] .cards-item-top::before{content:"🎁 Thẻ cào";color:var(--payout-ink);font-size:.8rem}
 .payout-kind-filter{width:100%;min-height:44px}
 .payout-record[hidden]{display:none!important}
+
+.layout .payout-list .payout-record,.layout .admin-withdrawals-panel .payout-record,
+.layout:not(.admin-workspace) .payout-list .payout-record{border:1px solid color-mix(in srgb,var(--payout-ink) 30%,white);border-inline-start:5px solid var(--payout-ink);background:var(--payout-bg)}
+.layout .payout-record :is(.chip,.cards-status){color:var(--payout-ink);background:transparent;border-color:currentColor}
+.layout .payout-record .admin-record-value{white-space:normal;max-width:48%}
