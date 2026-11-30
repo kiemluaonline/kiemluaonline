@@ -80,6 +80,25 @@ const rotationLogic=frontendForWelcome.slice(frontendForWelcome.indexOf('functio
  frontendForWelcome.indexOf('const BANK_LIST',frontendForWelcome.indexOf('function startPaidRotation(')));
 assert.doesNotMatch(rotationLogic,/state\.view!=='tasks'/,'Payment rotation must continue on Overview, Shop and Profile');
 assert.match(frontendForWelcome,/async function collectHeaderNotices\(\)/);
+{
+ const vm=await import('node:vm');
+ const begin=frontendForWelcome.indexOf('function adminWorkReadStoreKey('),end=frontendForWelcome.indexOf('function noticeDate(',begin);
+ const {adminWorkUnread,rememberAdminWork}=vm.runInNewContext(frontendForWelcome.slice(begin,end)+'\n;({adminWorkUnread,rememberAdminWork})');
+ const read={},notice=(count,revision)=>({id:'admin-work:admin-reviews',workCount:count,workRevision:revision});
+ assert.equal(adminWorkUnread(notice(3,12),read),true);
+ rememberAdminWork(notice(3,12),read);
+ assert.equal(adminWorkUnread(notice(3,12),read),false);
+ assert.equal(adminWorkUnread(notice(2,11),read),false);
+ rememberAdminWork(notice(2,11),read);
+ assert.equal(adminWorkUnread(notice(2,13),read),true);
+ assert.equal(adminWorkUnread(notice(3,12),read),true);
+ rememberAdminWork(notice(0,0),read);
+ assert.equal(adminWorkUnread(notice(1,14),read),true);
+ assert.match(frontendForWelcome,/n\.workCount!==0/);
+ assert.match(frontendForWelcome,/Đã đọc/);
+ console.log('PASS: Admin bell separates unread work from pending requests and re-alerts for new work.');
+}
+
 assert.match(frontendForWelcome,/api\('\/api\/history'\)/);
 assert.match(frontendForWelcome,/state\.me\?\.user\?\.id/);
 
