@@ -88,7 +88,10 @@ export async function cardRedemptionsAPI(req,env,H){
          safe.card_details={serial:details.serial,pin:details.pin};
        }catch{safe.delivery_error='Không mở được mã thẻ. Vui lòng liên hệ Admin.';}
      }
-     items.push(presentCard(safe));
+     // Only the explicit member-facing hold reason is newly disclosed; retain privacy of old Admin notes.
+     const item=presentCard(safe);
+     if(item.status!=='held')delete item.admin_note;
+     items.push(item);
    }
    return json({enabled,rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,
      denominations,carriers,catalog_expanded:expanded,
