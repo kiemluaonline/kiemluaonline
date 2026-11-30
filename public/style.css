@@ -2163,3 +2163,19 @@ body.task-result-open{overflow:hidden}
 @keyframes tl-reward-pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
 @media(max-width:350px),(max-height:430px){.task-result-success .task-result-modal.modal{aspect-ratio:auto;border-radius:36px;max-height:90dvh;overflow:auto;padding:18px 24px}.task-result-success .task-result-modal .task-result-close{top:5px;right:8px}}
 @media(prefers-reduced-motion:reduce){.task-result-success .task-result-modal.modal,.task-result-success .task-result-modal::before,.task-result-success .task-result-modal::after,.task-result-success .task-result-icon,.task-result-success .task-result-reward-amount{animation:none}}
+
+/* Compositor-friendly reward entrance and exit; avoid animating blur or layout. */
+.task-result-cover.modal-cover{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(7,30,25,.72);animation:tl-cover-enter .24s ease-out both}
+.task-result-success .task-result-modal.modal{animation:tl-premium-enter .48s .12s cubic-bezier(.16,1,.3,1) both;flex-shrink:0}
+.task-result-success .task-result-icon-wrap{animation:tl-content-enter .38s .30s cubic-bezier(.16,1,.3,1) both}
+.task-result-success .task-result-reward-amount{animation:tl-content-enter .42s .40s cubic-bezier(.16,1,.3,1) both}
+.task-result-success .task-result-modal::before{animation:tl-ring-spin 12s .8s linear 2}
+.task-result-success .task-result-modal::after{animation:tl-spark 1.8s .8s ease-in-out 2}
+.task-result-cover.tl-result-closing{pointer-events:none;animation:tl-cover-exit .22s ease-in both}
+.task-result-cover.tl-result-closing .task-result-modal.modal{animation:tl-premium-exit .22s cubic-bezier(.4,0,1,1) both}
+@keyframes tl-cover-enter{from{opacity:0}to{opacity:1}}
+@keyframes tl-cover-exit{to{opacity:0}}
+@keyframes tl-premium-enter{from{opacity:0;transform:translate3d(0,12px,0) scale(.90)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes tl-content-enter{from{opacity:0;transform:translate3d(0,7px,0) scale(.96)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes tl-premium-exit{to{opacity:0;transform:translate3d(0,6px,0) scale(.96)}}
+@media(prefers-reduced-motion:reduce){.task-result-cover.modal-cover,.task-result-success .task-result-modal.modal,.task-result-success .task-result-icon-wrap,.task-result-success .task-result-reward-amount,.task-result-success .task-result-modal::before,.task-result-success .task-result-modal::after,.task-result-cover.tl-result-closing,.task-result-cover.tl-result-closing .task-result-modal.modal{animation:none}}
