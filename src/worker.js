@@ -8,7 +8,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,resolveSharedSecret,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -2265,7 +2265,7 @@ async function handler(req, env) {
       const profileMap=new Map(profileRows.results.map(row=>[row.key,row.value]));
       const identityRows=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_identity:%'").all();
       const identities=new Map(identityRows.results.map(row=>[row.key,JSON.parse(row.value)]));
-      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),config_name:source.name,code:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.code||source.id,name:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.name||source.name,profiles:Object.fromEntries(SOURCE_PROFILES.flatMap(method=>{const stored=profileMap.get(SOURCE_PROFILE_PREFIX+source.id+':'+method);return stored?[[method,presentSource(env,profileSource(normalizeSource(JSON.parse(stored)),method),method)]]:[];})),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
+      return json({sources:await Promise.all([...sources.values()].map(async source=>({...presentSource(env,await resolveSharedSecret(env,source,sources),methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),config_name:source.name,code:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.code||source.id,name:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.name||source.name,profiles:Object.fromEntries((await Promise.all(SOURCE_PROFILES.map(async method=>{const stored=profileMap.get(SOURCE_PROFILE_PREFIX+source.id+':'+method);return stored?[method,presentSource(env,await resolveSharedSecret(env,profileSource(normalizeSource(JSON.parse(stored)),method),sources),method)]:null;}))).filter(Boolean)),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))) });
     }
     if(m==='POST'&&p==='/api/admin/link-sources/identity'){
       const body=await readBody(req),source=await getSource(env,String(body.id||''));
@@ -2282,13 +2282,22 @@ async function handler(req, env) {
     }
     if(m==='POST'&&p==='/api/admin/link-sources'){
       const body=await readBody(req);
+      // Keep an existing shared choice when an older cached client omits the field.
+      if(!Object.hasOwn(body,'shared_secret_id')){
+        const key=body.profile_method?SOURCE_PROFILE_PREFIX+String(body.id||'').toLowerCase()+':'+body.profile_method:SOURCE_PREFIX+String(body.id||'').toLowerCase();
+        const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+        if(old)body.shared_secret_id=JSON.parse(old.value).shared_secret_id||'';
+      }
+      const validateShared=async source=>{await resolveSharedSecret(env,source);if(source.shared_secret_id&&source.shared_secret_valid!==true)fail(400,'Chọn nguồn Secret riêng đã lưu, cùng tên miền API; không dùng chung qua nguồn trung gian.');};
       if(body.profile_method){
         let source;try{source=profileSource(normalizeSource(body),body.profile_method);}catch(error){fail(400,error.message);}
+        await validateShared(source);
         if(!await getSource(env,source.id))fail(400,'Lưu thông tin nguồn trước khi thêm cấu hình API.');
         await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(sourceConfigKey(source),JSON.stringify(source)).run();
         return json({ok:true,source:presentSource(env,source,body.profile_method)});
       }
       let source,method;try{source=normalizeSource(body);const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+source.id).first();method=normalizeCreationMethod(Object.hasOwn(body,'create_method')?body.create_method:old?.value||(source.id==='azlink'?'quick':'auto'));}catch(error){fail(400,error.message);}
+      await validateShared(source);
       const sourceKey=SOURCE_PREFIX+source.id;
       const writes=await env.DB.batch([
         env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key LIKE 'link_source_identity:%' AND key<>? AND json_extract(value,'$.code')=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(sourceKey,JSON.stringify(source),SOURCE_IDENTITY_PREFIX+source.id,source.id),
@@ -2312,8 +2321,8 @@ async function handler(req, env) {
       const result=await env.DB.prepare(`DELETE FROM settings WHERE key=? AND NOT EXISTS (
         SELECT 1 FROM settings AS s WHERE (s.key LIKE 'link_source_task:%' OR s.key LIKE 'link_source_attempt:%')
         AND json_valid(s.value) AND json_extract(s.value,'$.id')=?
-      )`).bind(SOURCE_PREFIX+source.id,source.id).run();
-      if(!result.meta?.changes)fail(409,'Nguồn đang được dùng hoặc có lịch sử. Hãy bỏ liên kết nhiệm vụ trước; dữ liệu phiên cũ được bảo vệ.');
+      ) AND NOT EXISTS (SELECT 1 FROM settings AS s WHERE (s.key LIKE 'link_source_config:%' OR s.key LIKE 'link_source_profile:%') AND json_valid(s.value) AND json_extract(s.value,'$.shared_secret_id')=?)`).bind(SOURCE_PREFIX+source.id,source.id,source.id).run();
+      if(!result.meta?.changes)fail(409,'Nguồn đang được dùng, có lịch sử hoặc được nguồn khác dùng chung Secret. Hãy bỏ liên kết trước; dữ liệu phiên cũ được bảo vệ.');
       await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?)").bind(SOURCE_METHOD_PREFIX+source.id,SOURCE_IDENTITY_PREFIX+source.id,...SOURCE_PROFILES.map(method=>SOURCE_PROFILE_PREFIX+source.id+':'+method)).run();
       return json({ok:true});
     }

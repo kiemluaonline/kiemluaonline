@@ -2877,3 +2877,21 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.ok(client.includes('panel.hidden=false;'));
  console.log('PASS: one shared source-add action and no separate provider card.');
 }
+
+{
+ const owner={id:'share_owner',name:'Shared owner',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?token={token}&url={destination}',short_path:'url'};
+ env.LINK_PROVIDER_TOKEN_SHARE_OWNER='fixture-shared-only';
+ assert.equal((await call('/api/admin/link-sources','POST',owner,admCookie)).status,200);
+ const consumer={...owner,id:'share_user',name:'Shared user',shared_secret_id:owner.id};
+ assert.equal((await call('/api/admin/link-sources','POST',consumer,admCookie)).status,200);
+ const list=(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources;
+ const item=list.find(s=>s.id===consumer.id);assert.equal(item.secret_name,'LINK_PROVIDER_TOKEN_SHARE_OWNER');assert.equal(item.create_ready,true);assert.ok(!JSON.stringify(item).includes('fixture-shared-only'));
+ assert.equal((await call('/api/admin/link-sources','POST',{...consumer,id:'bad_host',host:'other.example.org',short_host:'other.example.org',create_url:'https://other.example.org/create?token={token}&url={destination}'},admCookie)).status,400);
+ assert.equal((await call('/api/admin/link-sources','POST',{...consumer,id:'bad_chain',shared_secret_id:consumer.id},admCookie)).status,400);
+ assert.equal((await call('/api/admin/link-sources','POST',{...owner,profile_method:'developer',shared_secret_id:owner.id},admCookie)).status,200);
+ assert.equal((await call('/api/admin/link-sources/remove','POST',{id:owner.id},admCookie)).status,409);
+ const oldClient={...consumer};delete oldClient.shared_secret_id;
+ assert.equal((await call('/api/admin/link-sources','POST',oldClient,admCookie)).data.source.secret_name,'LINK_PROVIDER_TOKEN_SHARE_OWNER');
+ assert.equal((await call('/api/admin/link-sources','POST',{...consumer,shared_secret_id:''},admCookie)).data.source.secret_name,'LINK_PROVIDER_TOKEN_SHARE_USER');
+ console.log('PASS: shared Secret settings, protected owner, backwards compatibility and independent source IDs.');
+}

@@ -167,3 +167,26 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:'api_auto'},'link'),/Admin đối soát/);
  console.log('PASS: separate PCS .rv Developer format, strict endpoint matching, manual review only.');
 }
+
+{
+ const {getSource,profileSource,resolveSharedSecret,presentSource}=await import('../src/link-sources.js');
+ const owner=normalizeSource({...source,id:'secret_owner'}),consumer=normalizeSource({...source,id:'secret_user',shared_secret_id:'secret_owner'});
+ const rows=new Map([['link_source_config:secret_owner',owner],['link_source_config:secret_user',consumer]]);
+ const env={LINK_PROVIDER_TOKEN_SECRET_OWNER:'fixture-shared',LINK_PROVIDER_TOKEN_SECRET_USER:'fixture-own',LINK_PROVIDER_TOKEN_SECRET_USER_VIEW:'fixture-view',DB:{prepare:()=>({bind:key=>({first:async()=>rows.has(key)?{value:JSON.stringify(rows.get(key))}:null})})}};
+ assert.equal(sourceToken(env,consumer),'','unresolved sharing fails closed');
+ const resolved=await getSource(env,'secret_user');assert.equal(sourceToken(env,resolved),'fixture-shared');
+ assert.equal(presentSource(env,resolved).secret_name,'LINK_PROVIDER_TOKEN_SECRET_OWNER');
+ assert.equal(sourceToken(env,resolved,'view'),'fixture-shared');
+ const header=await resolveSharedSecret(env,normalizeSource({...consumer,view_auth:'header',view_header:'X-API-Key'}));assert.equal(sourceToken(env,header,'view'),'fixture-view');
+ assert.equal(sourceToken(env,await resolveSharedSecret(env,profileSource(normalizeSource({...owner,shared_secret_id:owner.id}),'developer'))),'fixture-shared');
+ assert.equal(sourceToken(env,await resolveSharedSecret(env,normalizeSource({...owner,shared_secret_id:owner.id}))), '');
+ assert.equal(JSON.stringify(resolved),JSON.stringify(consumer),'runtime validation not serialized into attempt snapshots');
+ rows.set('link_source_config:secret_owner',{...owner,host:'other.example.org',short_host:'other.example.org',create_url:'https://other.example.org/create?url={destination}',view_url:''});
+ assert.equal(sourceToken(env,await getSource(env,'secret_user')),'');
+ rows.set('link_source_config:secret_owner',{...owner,shared_secret_id:'third'});
+ assert.equal(sourceToken(env,await getSource(env,'secret_user')),'');
+ rows.delete('link_source_config:secret_owner');
+ assert.equal(sourceToken(env,await getSource(env,'secret_user')),'');
+ assert.equal(sourceToken(env,normalizeSource({...consumer,shared_secret_id:''})),'fixture-own');
+ console.log('PASS: explicit shared base credentials, same-host only, no chains, separate view headers, fail closed.');
+}
