@@ -218,8 +218,8 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
  const hasReward=Number.isSafeInteger(reward)&&reward>0;
  const icon=approved?
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-reward-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':
-  '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true"><circle cx="48" cy="48" r="40" stroke="currentColor" stroke-width="4"/><path d="M48 25v25l16 11" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="48" r="3" fill="currentColor"/></svg>';
- const heading=approved?'Hoàn thành nhiệm vụ!':'Đã gửi nhiệm vụ thành công!';
+  '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-pending-clock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v7l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+ const heading=approved?'Hoàn thành nhiệm vụ!':'Đang chờ duyệt!';
  const description=approved?'Lúa đã được cộng vào ví của bạn.':
   linkReturn?'Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.':
   'Nhiệm vụ của bạn đang chờ Admin duyệt.';
@@ -234,7 +234,7 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
    <p class="task-result-description" id="task-result-description">${description}</p>
    <div class="task-result-reward-block">
     <span class="task-result-reward-label">${rewardLabel}</span>
-    ${hasReward?`<strong class="task-result-reward-amount">+<span class="tl-reward-number">${fmt(reward)}</span> Lúa</strong>`:'<strong class="task-result-reward-amount">🌾 Trạm Có Lúa</strong>'}
+    ${hasReward?`<strong class="task-result-reward-amount">${approved?'+':''}<span class="tl-reward-number">${fmt(reward)}</span> Lúa</strong>`:'<strong class="task-result-reward-amount">🌾 Trạm Có Lúa</strong>'}
     <span class="task-result-status"><span class="task-result-status-dot"></span>${statusLabel}</span>
    </div>
    ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Lúa trong ví hoặc lịch sử nhận thưởng.</p>':
