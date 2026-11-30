@@ -1,9 +1,10 @@
 // Admin dashboard rendering. Dependencies are supplied by the main UI; no global application state.
+const formatOptionalCount=(n,fmt)=>n===null||n===undefined?'—':fmt(n);
 export async function adminOperationsPage({api,fmt,esc,heading}){
  const started=performance.now();
  const d=await api('/api/admin/operations'),last=d.last_run;
  const elapsed=Math.round(performance.now()-started);
- const show=n=>n===undefined||n===null?'—':fmt(n);
+ const show=n=>formatOptionalCount(n,fmt);
  const labels={auto_configured:'Đủ cấu hình tự động',view_manual:'Tra cứu View · Admin duyệt',manual:'Admin đối soát',missing_create:'Thiếu cấu hình tạo Link',missing_view:'Thiếu API View',missing_confirmation:'Chưa xác nhận lượt tính tiền'};
  const broken=d.tasks.filter(t=>t.status.startsWith('missing_'));
  const automatic=d.tasks.filter(t=>t.status==='auto_configured');
@@ -41,7 +42,7 @@ export async function adminOperationsPage({api,fmt,esc,heading}){
 export async function adminOverviewPage({api,fmt}){
  const d=await api('/api/admin/overview');
  const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple']];
- const showCount=n=>n===null||n===undefined?'—':fmt(n);
+ const showCount=n=>formatOptionalCount(n,fmt);
  const knownQueues=queues.filter(([, , ,n])=>n!==null&&n!==undefined);
  const activeQueues=knownQueues.filter(([, , ,n])=>Number(n)>0);
  const workTotal=knownQueues.reduce((sum,[, , ,n])=>sum+Number(n),0);
