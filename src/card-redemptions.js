@@ -1,4 +1,4 @@
-import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram} from './telegram-cards.js';
+import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram} from './telegram-cards.js';
 // Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
 export const CARD_DENOMINATIONS=Object.freeze([10000,20000,50000,100000,200000,500000]);
@@ -114,7 +114,9 @@ export async function cardRedemptionsAPI(req,env,H){
    const results=await db.batch([...inserts,...holds]);
    if(results.some(r=>!r.meta?.changes))
      fail(400,'Số dư Lúa không đủ cho thẻ cào và phí xử lý hoặc yêu cầu chưa được lưu.');
-   return json({ok:true,id:rid,ids,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
+   // Best effort, after the request and wallet hold have both been saved.
+   const telegram=await sendCardRequestTelegram(env,me.id,{ids,carrier,denomination,quantity,totalLua:grandTotal}).catch(()=> 'failed');
+   return json({ok:true,telegram,id:rid,ids,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
      message:'Đã gửi yêu cầu đổi thẻ. Tổng Lúa gồm giá thẻ và phí đã được giữ tạm, chờ Admin duyệt.'},201);
  }
  if(!isAdmin)fail(405,'Phương thức không hỗ trợ.');

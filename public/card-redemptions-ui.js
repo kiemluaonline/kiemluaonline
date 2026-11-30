@@ -1,5 +1,6 @@
 // Trang đổi thẻ cào: mã thẻ chỉ hiển thị cho thành viên đã được phát thẻ.
 const cardStatus={pending:'Chờ duyệt',approved:'Đã duyệt – Chờ phát thẻ',delivered:'Đã nhận thẻ',rejected:'Từ chối – Hoàn Lúa'};
+const cardCode=id=>'#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
 const money=v=>Number(v||0).toLocaleString('vi-VN');
 const ask=msg=>window.tlConfirm(window.TramI18n?.translateLabel?.(msg)??msg);
 export async function cardRedemptionsPage(ctx){
@@ -49,7 +50,7 @@ export async function cardRedemptionsPage(ctx){
   </div>
   <div class="cards-section-head"><h3>Lịch sử đổi thẻ cào</h3><span>${items.length} yêu cầu</span></div>
   ${items.length?`<div class="cards-history">${items.map(i=>`<article class="cards-item"><div class="cards-item-top"><strong>🎁 ${esc(i.carrier)} • ${money(i.denomination_vnd)}đ</strong><span class="cards-status cards-status-${esc(i.status)}">${cardStatus[i.status]||'Đang xử lý'}</span></div>
-    <div class="cards-meta"><span>🌾 Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
+    <div class="cards-note">Mã lệnh: <b>${esc(cardCode(i.id))}</b></div><div class="cards-meta"><span>🌾 Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
     ${i.status==='delivered'&&i.card_details?`<details class="cards-secret"><summary>🔐 Xem seri và mã thẻ đã nhận</summary><div class="cards-secret-panel">
       <div><small>Seri thẻ</small><code>${esc(i.card_details.serial)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.serial)}">Sao chép seri</button></div>
       <div><small>Mã nạp thẻ</small><code>${esc(i.card_details.pin)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.pin)}">Sao chép mã thẻ</button></div>
@@ -97,7 +98,7 @@ export async function adminCardRedemptionsPage(ctx){
   ${items.length?`<div class="cards-history">${items.map(i=>`<article class="card cards-admin-item" data-admin-status="${esc(i.status)}">
    <div class="cards-item-top"><strong>${esc(i.carrier)} • ${money(i.denomination_vnd)}đ</strong><span class="cards-status cards-status-${esc(i.status)}">${cardStatus[i.status]||'Đang xử lý'}</span></div>
    <p><strong>${esc(i.name)}</strong> <span class="cards-light">(${esc(i.email)})</span></p>
-   <div class="cards-meta"><span>Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
+   <div class="cards-note">Mã lệnh: <b>${esc(cardCode(i.id))}</b></div><div class="cards-meta"><span>Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
    ${i.account_status!=='active'&&['pending','approved'].includes(i.status)?'<p class="cards-warning">Tài khoản tạm khóa, không thể duyệt hoặc phát thẻ.</p>':''}
    ${i.status==='pending'?`<div class="cards-admin-actions"><button type="button" class="btn" data-action="card-admin-approve" data-id="${esc(i.id)}" ${i.account_status==='active'?'':'disabled'}>✓ Duyệt yêu cầu</button><button type="button" class="btn danger" data-action="card-admin-reject" data-id="${esc(i.id)}">Từ chối, hoàn Lúa</button></div>`:''}
    ${i.status==='approved'?`<form data-form="card-deliver" class="cards-deliver-form">

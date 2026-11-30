@@ -43,6 +43,7 @@ assert.equal((await telegramMemberStatus(env,'u2')).linked,false);
 assert.equal(await sendCardTelegram(env,{id:'r1',user_id:'u2'},'TESTSERIAL','TESTPIN'),'not_linked');
 assert.equal(await sendCardTelegram(env,{id:'r1',user_id:'u1',carrier:'TEST',denomination_vnd:10000},'TESTSERIAL','TESTPIN'),'sent');
 assert.equal(messages.at(-1).chat_id,'123');
+assert.match(messages.at(-1).text,/Mã lệnh: #R1/);
 failSend=true;
 assert.equal(await sendCardTelegram(env,{id:'r2',user_id:'u1',carrier:'TEST',denomination_vnd:10000},'TESTSERIAL','TESTPIN'),'failed');
 assert.equal(db.prepare("SELECT status FROM telegram_card_deliveries WHERE redemption_id='r2'").get().status,'failed');

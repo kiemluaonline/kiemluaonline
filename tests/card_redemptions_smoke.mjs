@@ -107,10 +107,12 @@ const viewCtx={esc:safeText,heading:(title,sub)=>'<h1>'+title+'</h1><p>'+sub+'</
 const memberHTML=await cardRedemptionsPage({...viewCtx,api:async()=>issued.data});
 assert.match(memberHTML,/Đổi Lúa, nhận thẻ cào/);
 assert.match(memberHTML,/Sao chép mã thẻ/);
+assert.ok(memberHTML.includes('#'+id.replace(/-/g,'').slice(0,12).toUpperCase()));
 assert.match(memberHTML,/PIN1234567890/,'Recipient can view their own delivered PIN');
 const adminLatest=await call('/api/admin/card-redemptions','GET',undefined,'admin');
 const adminHTML=await adminCardRedemptionsPage({...viewCtx,api:async()=>adminLatest.data});
 assert.match(adminHTML,/Quản lý đổi thẻ cào/);
+assert.ok(adminHTML.includes('#'+id.replace(/-/g,'').slice(0,12).toUpperCase()));
 assert.match(adminHTML,/CARD_VOUCHER_SECRET/);
 assert.doesNotMatch(adminHTML,/PIN1234567890|SERIAL123456/,'Admin UI must never receive previously issued card codes');
 assert.match(adminHTML,/card-generate-key/,'iPhone Admin can generate voucher encryption key locally');
@@ -225,3 +227,36 @@ for(const rid of freeCard.data.ids){
 }
 assert.equal(balance(),beforeFree);
 console.log('PASS: free threshold, stale fee rejection and fee-free multi-card refund.');
+
+// Telegram receipt integration: mock only, no real Bot or wallet.
+sqlite.exec(readFileSync(new URL('../migrations/0009_telegram_cards.sql',import.meta.url),'utf8'));
+env.TELEGRAM_BOT_TOKEN='123456:FAKE_TEST_TOKEN_NOT_REAL_12345';
+sqlite.prepare("INSERT INTO settings(key,value) VALUES('telegram_card_enabled','1')").run();
+sqlite.prepare("INSERT INTO telegram_card_links(user_id,chat_id) VALUES('user1','123')").run();
+const receiptMessages=[];let telegramFail=false;
+globalThis.fetch=async(url,opts)=>{
+ assert.equal(url.split('/').at(-1),'sendMessage');
+ receiptMessages.push(JSON.parse(opts.body));
+ return Response.json({ok:!telegramFail,result:{}});
+};
+const beforeTelegram=balance();
+assert.equal((await call('/api/card-redemptions','POST',{carrier:'Viettel',denomination_vnd:10000,quantity:6,expected_fee_lua:2000})).status,400);
+assert.equal(receiptMessages.length,0);
+const receipt=await call('/api/card-redemptions','POST',{carrier:'Viettel',denomination_vnd:10000,quantity:2,expected_fee_lua:2000});
+assert.equal(receipt.status,201);assert.equal(receipt.data.telegram,'sent');assert.equal(receiptMessages.length,1);
+assert.equal(receiptMessages[0].chat_id,'123');
+assert.match(receiptMessages[0].text,/Đang chờ duyệt/);
+assert.match(receiptMessages[0].text,/2 thẻ/);
+assert.match(receiptMessages[0].text,/24\.000 Lúa/);
+for(const rid of receipt.data.ids)assert.ok(receiptMessages[0].text.includes('#'+rid.replace(/-/g,'').slice(0,12).toUpperCase()));
+assert.equal(balance(),beforeTelegram-24000);
+telegramFail=true;
+const failedNotice=await call('/api/card-redemptions','POST',{carrier:'Viettel',denomination_vnd:10000,expected_fee_lua:2000});
+assert.equal(failedNotice.status,201);assert.equal(failedNotice.data.telegram,'failed');
+assert.equal(balance(),beforeTelegram-36000);
+assert.equal(sqlite.prepare("SELECT status FROM card_redemptions WHERE id=?").get(failedNotice.data.id).status,'pending');
+sqlite.prepare("DELETE FROM telegram_card_links WHERE user_id='user1'").run();
+const noLink=await call('/api/card-redemptions','POST',{carrier:'Viettel',denomination_vnd:10000,expected_fee_lua:2000});
+assert.equal(noLink.status,201);assert.equal(noLink.data.telegram,'not_linked');assert.equal(receiptMessages.length,2);
+assert.equal(balance(),beforeTelegram-48000);
+console.log('PASS: Telegram pending receipt only after saved request, matching card references, one per batch, failure and unlinked fallback (mock only).');

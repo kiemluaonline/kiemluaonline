@@ -1,4 +1,5 @@
 // Opt-in Telegram card delivery. Never log tokens, codes or API URLs.
+const cardCode=id=>'#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
 const BOT='TramCoLuaBot', WEBHOOK='https://nhiemvu.click/api/telegram/card-webhook';
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 const ready=e=>/^\d+:[A-Za-z0-9_-]{20,}$/.test(String(e.TELEGRAM_BOT_TOKEN||''));
@@ -84,8 +85,21 @@ export async function sendCardTelegram(e,row,serial,pin){
  if(!link)return 'not_linked';
  let status='failed';
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n✅ Đổi thẻ cào thành công!\nNhà mạng: '+row.carrier+'\nMệnh giá: '+Number(row.denomination_vnd).toLocaleString('vi-VN')+'đ\nMã thẻ: '+pin+'\nSerial: '+serial+'\nGiữ bí mật mã thẻ. Thẻ vẫn có trên website.',protect_content:true});status='sent';
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n✅ Đổi thẻ cào thành công!\nMã lệnh: '+cardCode(row.id)+'\nNhà mạng: '+row.carrier+'\nMệnh giá: '+Number(row.denomination_vnd).toLocaleString('vi-VN')+'đ\nMã thẻ: '+pin+'\nSerial: '+serial+'\nGiữ bí mật mã thẻ. Thẻ vẫn có trên website.',protect_content:true});status='sent';
  }catch{}
  try{await e.DB.prepare('INSERT INTO telegram_card_deliveries(redemption_id,status) VALUES(?,?) ON CONFLICT(redemption_id) DO NOTHING').bind(row.id,status).run();}catch{}
  return status;
+}
+
+// Send a single receipt after the request batch is committed; no financial side effects.
+export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination,quantity,totalLua}){
+ if(!await enabled(e))return 'not_linked';
+ const link=await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(userId).first();
+ if(!link)return 'not_linked';
+ const money=n=>Number(n).toLocaleString('vi-VN');
+ const codes=ids.map(cardCode).join('\n');
+ try{
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt\nBot sẽ gửi mã thẻ khi Admin phát thẻ thành công.',reply_markup:{inline_keyboard:[[{text:'Xem yêu cầu trên website',url:'https://nhiemvu.click/?telegram=cards'}]]},protect_content:true});
+  return 'sent';
+ }catch{return 'failed';}
 }
