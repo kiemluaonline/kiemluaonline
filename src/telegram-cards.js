@@ -99,7 +99,7 @@ export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination
  const money=n=>Number(n).toLocaleString('vi-VN');
  const codes=ids.map(cardCode).join('\n');
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt\nBot sẽ gửi mã thẻ khi Admin phát thẻ thành công.',reply_markup:{inline_keyboard:[[{text:'Xem yêu cầu trên website',url:'https://nhiemvu.click/?telegram=cards'}]]},protect_content:true});
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt',reply_markup:{inline_keyboard:[[{text:'Xem yêu cầu trên website',url:'https://nhiemvu.click/?telegram=cards'}]]},protect_content:true});
   return 'sent';
  }catch{return 'failed';}
 }
