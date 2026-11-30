@@ -2867,3 +2867,13 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.doesNotMatch(html,/Check View mọi nguồn|review-source-lookup/);assert.match(html,/data-action="review-check-view" data-id="r1"/);assert.match(html,/OTHER_SOURCE/);assert.match(html,/data-action="copy-check-view"/);assert.match(client,/data-form="link-source-test"/);
  console.log('PASS: simplified review page keeps generic direct per-record check and source diagnostics.');
 }
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const page=client.slice(client.indexOf('async function adminSources()'),client.indexOf('function reopenSource('));
+ assert.equal((page.match(/data-action="add-link-source"/g)||[]).length,1);
+ assert.ok(!client.includes('preset-phienchoso-keyword'));
+ assert.ok(client.includes('id="new-link-source" hidden'));
+ assert.ok(client.includes('panel.hidden=false;'));
+ console.log('PASS: one shared source-add action and no separate provider card.');
+}
