@@ -37,7 +37,6 @@ export async function telegramCardsAPI(req,e,H){
   if(msg?.chat?.type!=='private'||!Number.isSafeInteger(msg.chat.id)||msg.chat.id!==msg.from?.id)return json({ok:true});
   const chat=String(msg.chat.id),match=String(msg.text||'').match(/^\/start(?:@TramCoLuaBot)?(?: ([a-f0-9]{48}))?$/i);
   if(!match)return json({ok:true});
-  const go={inline_keyboard:[[{text:'Quay lại Trạm Có Lúa',url:'https://nhiemvu.click/?telegram=cards'}]]};
   let text='🌾 Trạm Có Lúa\nHãy mở mục Đổi thẻ cào trên website và bấm Liên kết Telegram để tạo liên kết mới.';
   if(match[1]){
    const now=Date.now(),challenge=match[1].toLowerCase();
@@ -47,7 +46,7 @@ export async function telegramCardsAPI(req,e,H){
    else text='🌾 Trạm Có Lúa\nLiên kết đã hết hạn, đã được sử dụng hoặc Telegram này đã liên kết tài khoản khác. Hãy quay lại website để kiểm tra.';
   }
   // A failed acknowledgement must not undo a successfully saved link.
-  await bot(e,'sendMessage',{chat_id:chat,text,reply_markup:go,protect_content:true}).catch(()=>{});
+  await bot(e,'sendMessage',{chat_id:chat,text,protect_content:true}).catch(()=>{});
   return json({ok:true});
  }
  if(p==='/api/admin/telegram/cards'){
@@ -99,7 +98,7 @@ export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination
  const money=n=>Number(n).toLocaleString('vi-VN');
  const codes=ids.map(cardCode).join('\n');
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt',reply_markup:{inline_keyboard:[[{text:'Xem yêu cầu trên website',url:'https://nhiemvu.click/?telegram=cards'}]]},protect_content:true});
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt',protect_content:true});
   return 'sent';
  }catch{return 'failed';}
 }
