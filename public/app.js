@@ -56,7 +56,7 @@ function displayPaidRotation(index){
  const next=((index%slides.length)+slides.length)%slides.length;
  const old=slides.find(x=>!x.hidden);
  const show=()=>{if(!box.isConnected||!slides[next].isConnected)return;slides.forEach((slide,i)=>{slide.classList.remove('paid-ref-exit');slide.hidden=i!==next;});box.dataset.active=String(next);};
- if(old&&old!==slides[next]&&!matchMedia('(prefers-reduced-motion: reduce)').matches){old.classList.add('paid-ref-exit');setTimeout(show,280);}else show();
+ if(old&&old!==slides[next]&&!matchMedia('(prefers-reduced-motion: reduce)').matches){old.classList.add('paid-ref-exit');setTimeout(show,180);}else show();
 }
 function paidAnnouncementSignature(records){
  return records.map(p=>[p.id||'',p.vnd_amount||'',p.at||''].join(':')).join('|');
