@@ -190,3 +190,10 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  assert.equal(sourceToken(env,normalizeSource({...consumer,shared_secret_id:''})),'fixture-own');
  console.log('PASS: explicit shared base credentials, same-host only, no chains, separate view headers, fail closed.');
 }
+
+{
+ const pcs=normalizeSource({id:'pcs_diag',name:'PCS test',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url'});
+ await assert.rejects(createSourceLink(pcs,'https://nhiemvu.click/','fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/abc.rv'})),/trả link \.rv nhưng API đã chọn yêu cầu \.tk/);
+ await assert.rejects(createSourceLink(pcs,'https://nhiemvu.click/','fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/abc.tk?foo=private-value'})),e=>e.message.includes('query')&&!e.message.includes('private-value'));
+ console.log('PASS: specific safe PCS format diagnostic; mismatches still rejected.');
+}
