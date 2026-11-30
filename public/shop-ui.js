@@ -1,7 +1,7 @@
 // Native browser confirmation uses the currently selected language.
 function askShopConfirm(message){
  const label=window.TramI18n?.translateLabel?.(message)??message;
- return window.confirm(label);
+ return window.tlConfirm(label);
 }
 
 const shopPhotoCache=new WeakMap();
@@ -310,13 +310,13 @@ export async function handleShopAction(action,el,ctx){
   if(action==='shop-reset-product'){state.shopEdit=null;await navigate('admin-shop');return true;}
   if(action==='shop-guide-image-remove'){
    const type=el.dataset.guideType;
-   if(!['showcase','catalog','request'].includes(type)||!askShopConfirm('Xóa ảnh hướng dẫn này? Nội dung hướng dẫn chữ vẫn giữ nguyên.'))return true;
+   if(!['showcase','catalog','request'].includes(type)||!await askShopConfirm('Xóa ảnh hướng dẫn này? Nội dung hướng dẫn chữ vẫn giữ nguyên.'))return true;
    await api('/api/admin/shop/guide-images/'+type,'PUT',{image_data:''});
    toast('Đã xóa ảnh hướng dẫn.');await navigate('admin-shop');return true;
   }
   if(action==='shop-remove-image'){
    const pid=el.dataset.id;
-   if(!pid||!askShopConfirm('Xóa ảnh sản phẩm hiện tại? Sản phẩm và đơn hàng vẫn được giữ nguyên.'))return true;
+   if(!pid||!await askShopConfirm('Xóa ảnh sản phẩm hiện tại? Sản phẩm và đơn hàng vẫn được giữ nguyên.'))return true;
    await api('/api/admin/shop/products/'+encodeURIComponent(pid)+'/image','PUT',{image_data:''});
    toast('Đã xóa ảnh sản phẩm.');await navigate('admin-shop');return true;
   }
@@ -349,12 +349,12 @@ export async function handleShopAction(action,el,ctx){
   if(action==='shop-request-ready'){
     const id=el.dataset.id, sel=document.querySelector('[data-shop-product-for="'+id+'"]');
     if(!sel?.value)throw new Error('Hãy chọn sản phẩm đã bật công khai.');
-    if(!askShopConfirm('Xác nhận đã có đúng sản phẩm khách yêu cầu? Hệ thống sẽ thông báo trên website của khách.'))return true;
+    if(!await askShopConfirm('Xác nhận đã có đúng sản phẩm khách yêu cầu? Hệ thống sẽ thông báo trên website của khách.'))return true;
     await api('/api/admin/shop/requests/'+encodeURIComponent(id),'POST',{status:'ready',product_id:sel.value});
     toast('Đã có sản phẩm! Website sẽ thông báo cho khách.');await navigate('admin-shop');return true;
   }
   if(action==='shop-request-reject'){
-    if(!askShopConfirm('Đánh dấu không tìm thấy sản phẩm này?'))return true;
+    if(!await askShopConfirm('Đánh dấu không tìm thấy sản phẩm này?'))return true;
     await api('/api/admin/shop/requests/'+encodeURIComponent(el.dataset.id),'POST',{status:'rejected'});
     toast('Đã cập nhật yêu cầu.');await navigate('admin-shop');return true;
   }
@@ -394,7 +394,7 @@ export async function handleShopSubmit(kind,b,ctx){
   if(kind==='shop-fulfill'){
     if(!b.request_id)throw new Error('Chưa xác định được mã yêu cầu cần xử lý.');
     const imageData=b['shop-quick-photo']?.size?await shopPhotoData(b['shop-quick-photo']):'';
-    if(!askShopConfirm('Đã kiểm tra đúng sản phẩm, đúng link sản phẩm và mã yêu cầu của khách? Website sẽ thông báo tự động.'))return true;
+    if(!await askShopConfirm('Đã kiểm tra đúng sản phẩm, đúng link sản phẩm và mã yêu cầu của khách? Website sẽ thông báo tự động.'))return true;
     const result=await api('/api/admin/shop/requests/'+encodeURIComponent(b.request_id),'POST',{
       status:'ready_new',title:b.title,link:b.link,category:b.category||'other',description:''
     });
