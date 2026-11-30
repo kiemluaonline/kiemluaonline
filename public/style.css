@@ -2306,16 +2306,7 @@ body.task-result-open{overflow:hidden}
 .member-overview-panel{padding:13px;border-radius:12px}
 .member-overview-goal h2{margin:7px 0;font-size:26px}
 .member-overview-progress{height:6px;margin:8px 0 5px}
-.member-overview .member-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.member-overview .member-overview-stat{justify-content:flex-start;align-items:center;gap:8px;padding:10px 8px;border-radius:12px;min-height:0}
-.member-overview-stat>div{min-width:0}
-.member-overview-stat span{font-size:12px;line-height:1.3}
-.member-overview .member-overview-stat strong{font-size:22px;margin:3px 0 0;line-height:1.15}
 .member-overview-stat .tl-stat-detail{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.member-overview .member-overview-stat i{width:34px;height:34px;border-radius:10px;background:#298fd2;color:white;font-size:19px}
-.member-overview .member-overview-stat.success i{background:#20965f;color:white}
-.member-overview .member-overview-stat.pending i{background:#dba127;color:white}
-.member-overview .member-overview-stat.active i{background:#269c8b;color:white}
 .member-overview .member-overview-income-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .member-overview-income-stats>div{padding:8px;border-radius:8px}
 .member-overview-income-stats span{font-size:11px}
@@ -2329,15 +2320,15 @@ body.task-result-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.member-overview-wallet h2,.member-overview-goal h2,.member-overview-stat strong{animation:none}}
 
 /* Compact existing statistics only; preserve labels, values and actions. */
-.member-overview .member-overview-stat,.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi,.admin-queue-grid>.admin-queue-card{box-sizing:border-box;min-width:0;min-height:0;padding:9px 10px;border-radius:12px;gap:3px;box-shadow:0 2px 6px #244c350a}
-.member-overview-stats,.task-stats,.ops-metrics,.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid{gap:8px}
+.member-overview .member-overview-stat,.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi,.admin-queue-grid>.admin-queue-card{box-sizing:border-box;min-width:0;min-height:0;padding:6px 8px;border-radius:11px;gap:2px 7px;box-shadow:0 2px 6px #244c350a}
+.member-overview-stats,.task-stats,.ops-metrics,.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid{gap:6px}
 .task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;column-gap:8px}
 :is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi)::before{content:"▤";grid-column:1;grid-row:1 / 3;width:30px;height:30px;display:grid;place-items:center;background:#258ed8;color:white;border-radius:9px;font-size:17px}
 :is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi):nth-child(4n+2)::before{background:#16ad72;content:"✓"}
 :is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi):nth-child(4n+3)::before{background:#dba127;content:"◷"}
 :is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi):nth-child(4n+4)::before{background:#9862cb;content:"↻"}
 :is(.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpi)>:is(span,small){grid-column:2;grid-row:1;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
-:is(.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpi)>:is(strong,b){grid-column:2;grid-row:2;font-size:19px;line-height:1.2;margin:0;overflow-wrap:anywhere}
+:is(.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpi)>:is(strong,b){grid-column:2;grid-row:2;font-size:18px;line-height:1.1;margin:0;overflow-wrap:anywhere}
 .admin-queue-grid>.admin-queue-card{display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto auto;text-align:left;column-gap:8px}
 .admin-queue-card .admin-queue-top{display:contents}
 .admin-queue-card .admin-queue-icon{grid-column:1;grid-row:1 / 4;width:34px;height:34px;align-self:center;border-radius:10px}
@@ -2346,13 +2337,3 @@ body.task-result-open{overflow:hidden}
 .admin-queue-card>small{grid-column:2;grid-row:3;font-size:10px;line-height:1.25}
 @media(max-width:650px){.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* Compact statistic cards v3: explicit layout, no fixed height clipping. */
-.member-overview .member-overview-stats{gap:6px}
-.member-overview .member-overview-stats>.member-overview-stat{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto;align-items:center;justify-content:start;min-height:0;height:auto;padding:6px 8px;gap:7px;border-radius:11px}
-.member-overview .member-overview-stats>.member-overview-stat>i{grid-column:1;grid-row:1;position:static;order:0;width:30px;height:30px;border-radius:9px;font-size:16px}
-.member-overview .member-overview-stats>.member-overview-stat>div{grid-column:2;grid-row:1;order:1;min-width:0}
-.member-overview .member-overview-stats>.member-overview-stat span{display:block;font-size:11px;line-height:1.2}
-.member-overview .member-overview-stats>.member-overview-stat strong{font-size:19px;line-height:1.1;margin:2px 0 0}
-:is(.task-stats,.ops-metrics,.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid){gap:6px}
-:is(.task-stats>.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpis>.fraud-kpi,.admin-queue-grid>.admin-queue-card){padding:6px 8px;min-height:0;height:auto;border-radius:11px;row-gap:2px;column-gap:7px}
-:is(.task-stat,.ops-metrics>div,.fraud-detail-stats>div,.fraud-member-stats>div,.fraud-kpi)>:is(strong,b){font-size:18px;line-height:1.1}
