@@ -168,7 +168,10 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
     throw diagnostic('API trả tên miền khác tên miền link rút gọn đã cấu hình.');
   }
   if(plain&&(u.search||!u.pathname.split('/').filter(Boolean).length||u.pathname==='/st'))throw diagnostic('API trả URL không phải link rút gọn trực tiếp.');
-  const pcsAlias=pcsType&&!u.search&&/^\/([A-Za-z0-9_-]{1,128})\.(tk|rv)$/.exec(u.pathname);
+  // Keyword Developer can return an empty site parameter; preserve the original URL.
+  // Do not accept arbitrary query parameters or relax Review/other providers.
+  const pcsQueryAllowed=!u.search||(pcsType==='tk'&&u.search==='?site=');
+  const pcsAlias=pcsType&&pcsQueryAllowed&&/^\/([A-Za-z0-9_-]{1,128})\.(tk|rv)$/.exec(u.pathname);
   if(pcsType&&(!pcsAlias||pcsAlias[2]!==pcsType)){
     if(pcsAlias)throw diagnostic('Phiên Chợ Số trả link .'+pcsAlias[2]+' nhưng API đã chọn yêu cầu .'+pcsType+'. Kiểm tra loại nhiệm vụ với nhà cung cấp.');
     const shape=u.search?'link có tham số query':u.pathname.endsWith('/')?'link có dấu / cuối':u.pathname.split('/').filter(Boolean).length!==1?'đường dẫn không có một bí danh duy nhất':/\.(tk|rv)$/i.test(u.pathname)?'bí danh hoặc chữ hoa/thường không đúng định dạng':'link không có đuôi .tk hoặc .rv hợp lệ';

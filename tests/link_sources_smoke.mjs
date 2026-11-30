@@ -197,3 +197,17 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await assert.rejects(createSourceLink(pcs,'https://nhiemvu.click/','fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/abc.tk?foo=private-value'})),e=>e.message.includes('query')&&!e.message.includes('private-value'));
  console.log('PASS: specific safe PCS format diagnostic; mismatches still rejected.');
 }
+
+{
+ const keyword=normalizeSource({id:'pcs_site_fixture',name:'PCS keyword fixture',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url'});
+ const destination='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
+ const shortUrl='https://phienchoso.com/fixture123.tk?site=';
+ assert.deepEqual(await createSourceLink(keyword,destination,'fixture-secret',async(url,options)=>{
+   const u=new URL(url);assert.equal(u.searchParams.get('url'),destination);assert.equal(u.searchParams.get('url_duphong'),'https://nhiemvu.click/');assert.equal(options.redirect,'manual');
+   return response({status:'success',url:shortUrl});
+ }),{alias:'fixture123',shortUrl});
+ for(const url of ['https://phienchoso.com/fixture123.tk?site=evil','https://phienchoso.com/fixture123.tk?site=&site=','https://phienchoso.com/fixture123.tk?site=&x=1','https://phienchoso.com/fixture123.rv?site=','https://evil.org/fixture123.tk?site=','https://phienchoso.com/fixture123.tk?site=#x'])await assert.rejects(createSourceLink(keyword,destination,'fixture-secret',async()=>response({status:'success',url})));
+ const review=normalizeSource({...keyword,create_url:keyword.create_url.replace('tukhoa-dev.php','review-dev.php')});
+ await assert.rejects(createSourceLink(review,destination,'fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/fixture123.rv?site='})));
+ console.log('PASS: observed empty keyword site parameter preserved; alias and provider restrictions unchanged.');
+}
