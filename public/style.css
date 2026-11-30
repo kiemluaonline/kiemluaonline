@@ -2195,3 +2195,26 @@ body.task-result-open{overflow:hidden}
 @keyframes tl-auth-button{to{background-position:260% 0}}
 @keyframes tl-auth-enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.auth-page-login .auth-card,.auth-page-login .auth-card::before,.auth-page-login .auth-logo-line img,.auth-page-login .auth-submit:not(:disabled),.auth-page-login .auth-card h2,.auth-page-login .auth-form-kicker{animation:none!important;transition:none!important}}
+
+/* Approved fluid reward design; pending rewards keep their original presentation. */
+@property --tl-reward-angle{syntax:"<angle>";initial-value:0deg;inherits:false}
+.task-result-success .task-result-modal.modal{isolation:isolate;--tl-size:min(330px,88vw);width:var(--tl-size);height:var(--tl-size);border:4px solid transparent;background:linear-gradient(155deg,#faffef,#dbf7de 55%,#a5e3b9) padding-box,conic-gradient(from var(--tl-reward-angle),#24996a,#9cf3b5,#ffe993,#e6b83b,#4ddba0,#24996a) border-box;animation:tl-premium-enter .65s cubic-bezier(.16,1,.3,1) both,tl-reward-orbit 5s linear infinite;gap:4px}
+.task-result-success .task-result-modal::before{inset:48% -40% -60%;border:0;border-radius:43%;background:linear-gradient(140deg,#f7df7980,#45c99555);z-index:-1;animation:tl-reward-wave 5s ease-in-out infinite}
+.task-result-success .task-result-modal::after{content:none}
+.task-result-success .task-result-icon-wrap{width:80px;height:76px;animation:tl-reward-text .65s .15s both}
+.task-result-success .task-result-icon{width:70px;height:70px;animation:none;position:relative}
+.tl-reward-rice{font-size:54px;line-height:1.2;display:block;animation:tl-auth-logo 3s ease-in-out infinite}
+.tl-reward-check{position:absolute;right:-4px;bottom:0;width:29px;height:29px;border:3px solid #e8f9df;border-radius:50%;background:#1ca46b;display:grid;place-items:center}
+.task-result-success .tl-reward-check svg{width:22px;height:22px}
+.tl-reward-check path{stroke-dasharray:40;stroke-dashoffset:40;animation:tl-reward-draw .65s .4s ease-out forwards}
+.task-result-success .task-result-eyebrow,.task-result-success .task-result-reward-label,.task-result-success .task-result-description{display:none}
+.task-result-success .task-result-modal h3#task-result-title{animation:tl-reward-text .65s .4s both}
+.task-result-success .task-result-reward-amount{display:block;font-variant-numeric:tabular-nums;white-space:nowrap;animation:tl-reward-text .65s .55s both}
+.task-result-success .task-result-status{animation:tl-reward-text .65s .95s both}
+.task-result-success .task-result-primary{animation:tl-reward-text .65s 1.1s both}
+@keyframes tl-reward-orbit{to{--tl-reward-angle:360deg}}
+@keyframes tl-reward-wave{50%{transform:translate(9%,-9%) rotate(14deg)}}
+@keyframes tl-reward-draw{to{stroke-dashoffset:0}}
+@keyframes tl-reward-text{from{opacity:0;transform:translate3d(0,9px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@media(max-width:350px),(max-height:430px){.task-result-success .task-result-modal.modal{height:auto;min-height:0;aspect-ratio:auto;border-radius:36px;max-height:90dvh;overflow:auto}}
+@media(prefers-reduced-motion:reduce){.task-result-success .task-result-modal.modal,.task-result-success .task-result-modal::before,.task-result-success .task-result-icon-wrap,.tl-reward-rice,.tl-reward-check path,.task-result-success .task-result-modal h3#task-result-title,.task-result-success .task-result-reward-amount,.task-result-success .task-result-status,.task-result-success .task-result-primary{animation:none!important}.tl-reward-check path{stroke-dashoffset:0}}
