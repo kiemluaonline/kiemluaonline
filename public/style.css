@@ -2265,3 +2265,16 @@ body.task-result-open{overflow:hidden}
 @keyframes tl-paid-reveal{from{opacity:0;transform:translate3d(0,110%,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 @keyframes tl-paid-draw{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){.task-payment .paid-slide,.paid-reveal>strong,.paid-reveal>.paid-highlight,.paid-compact-meta,.paid-compact-icon path{animation:none!important}}
+
+#paid-rotation.task-payment{padding:10px 12px!important;border:1px solid #8bd5b7!important;border-left:4px solid #16a574!important;border-radius:13px;background:linear-gradient(110deg,#e1f5eb,#f1f8f5)!important;min-height:0!important}
+#paid-rotation .paid-slide{min-height:0;animation:tl-paid-content-in .55s cubic-bezier(.22,.61,.36,1) both}
+#paid-rotation .paid-compact-head{gap:8px;align-items:center;font-size:13px;color:#08734e}
+#paid-rotation .paid-compact-icon{box-shadow:0 2px 7px #15956a22}
+#paid-rotation .paid-compact-icon path{animation:none}
+#paid-rotation .paid-compact-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;font-size:11px;line-height:1.5;animation:none;color:#355d50}
+#paid-rotation .paid-details{display:grid;gap:1px;min-width:0}
+#paid-rotation .paid-details b{font-size:13px;color:#244d3d}
+#paid-rotation .paid-details .paid-money{color:#08734e;font-weight:800}
+#paid-rotation time{font-size:10px;text-align:right;max-width:45%;overflow-wrap:anywhere}
+@keyframes tl-paid-content-in{from{opacity:0;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@media(prefers-reduced-motion:reduce){#paid-rotation .paid-slide{animation:none}}
