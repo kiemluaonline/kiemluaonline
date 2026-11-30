@@ -1,0 +1,19 @@
+# Quy chuẩn phát triển Trạm Có Lúa
+
+Áp dụng cho mọi thay đổi, kể cả chức năng mới, ở trang thành viên và Admin.
+
+## Giao diện và phản hồi
+- Giữ thương hiệu Trạm Có Lúa, biểu tượng 🌾, màu xanh vàng; giao diện gọn, dễ dùng trên iPhone và Android.
+- Thông báo kết quả, lỗi, cảnh báo xuất hiện ngay tại chức năng đang thao tác, cạnh nút hoặc trường liên quan. Dùng hệ thống inlineToast/toast dùng chung với ngữ cảnh thao tác; không dùng toast nổi đầu/cuối màn hình, không có thanh đếm thời gian.
+- Xanh cho thành công, đỏ cho lỗi, vàng cho cảnh báo. Có nút đóng; chuyển động nhẹ, hỗ trợ prefers-reduced-motion.
+- Không gọi alert, confirm, prompt mặc định của trình duyệt. Dùng xác nhận/nhập thông tin tại chỗ (tlConfirm/tlPrompt hoặc helper dùng chung tương đương), chờ kết quả bằng await; hủy phải dừng thao tác.
+- Kiểm tra điều kiện trước khi hỏi xác nhận (ví dụ số dư không đủ); máy chủ vẫn phải kiểm tra lại. Không bỏ bước xác nhận thao tác tài chính, xóa dữ liệu, khóa tài khoản.
+- Giữ thông báo nhận Lúa hình tròn riêng: 🌾, dấu tích vẽ dần, viền xanh vàng, số thưởng tăng dần chỉ để hiển thị số đã được máy chủ xác nhận. Không hiện thành công khi đang chờ duyệt.
+- Giữ hiệu ứng đăng nhập/đăng ký xanh vàng đã duyệt, không làm giật lag hay cản nhập liệu.
+
+## An toàn và tương thích
+- Giữ dữ liệu, tài khoản, chức năng, lịch sử và số dư hiện có. Không tự ý thay đổi quy tắc thưởng, thanh toán hoặc chống gian lận.
+- Không đưa bí mật/API token vào mã nguồn hoặc log. Không dùng dữ liệu/giao dịch thật để thử nghiệm.
+- Khi tải lại, giữ menu hiện tại; không tự chuyển về Tổng quan.
+- Kiểm tra các luồng thành viên và Admin, cả thành công, lỗi, hủy, thao tác lặp, chuyển trang và màn hình nhỏ. Chạy kiểm tra tự động hiện có trước khi kết luận hoàn tất.
+- Khi sửa hệ thống dùng chung, rà soát các module và nơi gọi riêng; không khẳng định bao phủ 100% nếu chưa kiểm tra. Phân biệt đã commit, đã triển khai và đã kiểm thử thực tế.
