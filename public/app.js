@@ -156,9 +156,12 @@ function toast(msg,bad=false){ const t=document.getElementById('toast');t.textCo
 // Popup kết quả nhiệm vụ: chỉ tin trạng thái server, tuyệt đối không tự cộng Lúa ở giao diện.
 function closeTaskResultModal(){
  const root=document.getElementById('modal-root');
- if(root?.querySelector('.task-result-cover'))root.innerHTML='';
- document.body.classList.remove('task-result-open');
- showOverviewNotice();
+ const cover=root?.querySelector('.task-result-cover');
+ const finish=()=>{if(cover&&root?.querySelector('.task-result-cover')!==cover)return;if(cover)root.innerHTML='';document.body.classList.remove('task-result-open');showOverviewNotice();};
+ if(!cover||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+ if(cover.classList.contains('tl-result-closing'))return;
+ cover.classList.add('tl-result-closing');
+ setTimeout(finish,240);
 }
 function renderTaskResultModal(result,{linkReturn=false}={}){
  const root=document.getElementById('modal-root');
