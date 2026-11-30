@@ -2378,3 +2378,21 @@ body.task-result-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  .task-result-pending .task-result-modal.modal,.task-result-pending .task-result-modal::before,.task-result-pending .task-result-icon-wrap,.task-result-pending .task-result-modal h3#task-result-title,.task-result-pending .task-result-reward-block,.task-result-pending .task-result-primary,.task-result-cover.task-result-pending.tl-result-closing .task-result-modal.modal{animation:none!important}
 }
+
+
+/* Sample 2: status colors scoped to payout records only. */
+.payout-list,.admin-withdrawals-panel .admin-record-list{display:grid;gap:10px}
+.payout-record{--payout-ink:#475569;--payout-bg:#f8fafc}
+.payout-record[data-payout-status="pending"]{--payout-ink:#946400;--payout-bg:#fff9e8}
+.payout-record[data-payout-status="approved"]{--payout-ink:#205ca9;--payout-bg:#edf5ff}
+.payout-record[data-payout-status="held"]{--payout-ink:#b45309;--payout-bg:#fff3e6}
+.payout-record[data-payout-status="rejected"]{--payout-ink:#b91c32;--payout-bg:#fff0f0}
+.payout-record[data-payout-status="invalid_account"]{--payout-ink:#7834a5;--payout-bg:#f7efff}
+.payout-record:is([data-payout-status="paid"],[data-payout-status="delivered"]){--payout-ink:#167044;--payout-bg:#eaf8ee}
+.payout-list .payout-record,.admin-withdrawals-panel .payout-record{border-inline-start:5px solid var(--payout-ink);background:var(--payout-bg);color:#263b30;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.payout-record :is(.chip,.cards-status){color:var(--payout-ink);background:transparent;border:1px solid currentColor;font-weight:700;white-space:normal}
+.payout-record .withdraw-history-head strong,.payout-record .cards-item-top strong,.payout-record .admin-record-value strong{color:var(--payout-ink)}
+.payout-record[data-payout-kind="bank"] :is(.withdraw-history-head,.admin-record-meta)::before{content:"🏦 Ngân hàng · ";color:var(--payout-ink);font-size:.8rem}
+.admin-withdrawals-panel .payout-record[data-payout-kind="card"] .cards-item-top::before{content:"🎁 Thẻ cào";color:var(--payout-ink);font-size:.8rem}
+.payout-kind-filter{width:100%;min-height:44px}
+.payout-record[hidden]{display:none!important}
