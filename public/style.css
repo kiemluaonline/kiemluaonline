@@ -2378,3 +2378,19 @@ body.task-result-open{overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  .task-result-pending .task-result-modal.modal,.task-result-pending .task-result-modal::before,.task-result-pending .task-result-icon-wrap,.task-result-pending .task-result-modal h3#task-result-title,.task-result-pending .task-result-reward-block,.task-result-pending .task-result-primary,.task-result-cover.task-result-pending.tl-result-closing .task-result-modal.modal{animation:none!important}
 }
+
+
+/* Payout history, sample 2: status color and side accent on both member and Admin records. */
+[data-payout-status]{--payout-color:#66776e;--payout-bg:#f3f5f4}
+[data-payout-status="pending"]{--payout-color:#8c6500;--payout-bg:#fff8df}
+[data-payout-status="approved"]{--payout-color:#2362ac;--payout-bg:#edf5ff}
+[data-payout-status="held"]{--payout-color:#a64d0b;--payout-bg:#fff0e0}
+[data-payout-status="rejected"]{--payout-color:#b52d38;--payout-bg:#fff0f0}
+[data-payout-status="invalid_account"]{--payout-color:#783ca3;--payout-bg:#f6eeff}
+[data-payout-status="paid"],[data-payout-status="delivered"]{--payout-color:#1d7646;--payout-bg:#eaf8ee}
+.payout-list{display:grid;gap:10px}
+.payout-record[data-payout-status],.admin-record[data-payout-status],.cards-admin-item[data-payout-status]{border-inline-start:5px solid var(--payout-color);background:var(--payout-bg);color:#233b30;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.payout-record .payout-state,.payout-record .cards-status,.admin-record[data-payout-status] .payout-state,.cards-admin-item[data-payout-status] .cards-status{color:var(--payout-color);background:transparent;font-weight:800;border:0;white-space:normal}
+.payout-record .withdraw-history-value,.payout-record .cards-item-top strong,.admin-record[data-payout-status] .admin-record-value>strong{color:var(--payout-color)}
+.payout-record .cards-note,.payout-record .withdraw-history-meta{color:#52665b}
+.admin-record[data-payout-status][hidden]{display:none!important}
