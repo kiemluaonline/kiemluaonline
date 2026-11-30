@@ -2218,3 +2218,13 @@ body.task-result-open{overflow:hidden}
 @keyframes tl-reward-text{from{opacity:0;transform:translate3d(0,9px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 @media(max-width:350px),(max-height:430px){.task-result-success .task-result-modal.modal{height:auto;min-height:0;aspect-ratio:auto;border-radius:36px;max-height:90dvh;overflow:auto}}
 @media(prefers-reduced-motion:reduce){.task-result-success .task-result-modal.modal,.task-result-success .task-result-modal::before,.task-result-success .task-result-icon-wrap,.tl-reward-rice,.tl-reward-check path,.task-result-success .task-result-modal h3#task-result-title,.task-result-success .task-result-reward-amount,.task-result-success .task-result-status,.task-result-success .task-result-primary{animation:none!important}.tl-reward-check path{stroke-dashoffset:0}}
+
+/* Shared in-flow feedback, never a floating toast or countdown. */
+.tl-inline-notice{box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;width:100%;min-width:0;flex:1 0 100%;grid-column:1/-1;margin:10px 0;padding:12px;border:1px solid #b8dfc5;border-radius:12px;background:#effaf2;color:#205c3b;font-size:13px;line-height:1.55;overflow-wrap:anywhere;animation:tl-inline-enter .32s cubic-bezier(.16,1,.3,1) both}
+.tl-inline-notice.bad{background:#fff2f1;border-color:#efc5c1;color:#a12f32}
+.tl-inline-icon{flex:0 0 24px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#d3efdc;color:#217a48;font-weight:800}
+.tl-inline-notice.bad .tl-inline-icon{background:#fbdcda;color:#b53639}
+.tl-inline-notice>span:nth-child(2){flex:1;min-width:0}
+.tl-inline-close{flex:0 0 28px;min-height:28px;border:0;background:transparent;color:inherit;font-size:20px;padding:0;line-height:1;cursor:pointer}
+@keyframes tl-inline-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.tl-inline-notice{animation:none}}
