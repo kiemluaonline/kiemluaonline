@@ -38,19 +38,25 @@ function stopPaidRotation(){
  if(paidRotationTimer!==null){clearInterval(paidRotationTimer);paidRotationTimer=null;}
  if(paidRefreshTimer!==null){clearInterval(paidRefreshTimer);paidRefreshTimer=null;}
 }
+function paidRelativeTime(at){
+ const t=new Date(at).getTime();if(!Number.isFinite(t))return dt(at);
+ const m=Math.max(0,Math.floor((Date.now()-t)/60000));
+ return m<1?'Vừa xong':m<60?m+' phút trước':Math.floor(m/60)+' giờ trước';
+}
 function paymentSlides(payments){
  return payments.map((p,i)=>`<div class="paid-slide" data-payment-index="${i}" ${i?'hidden':''}>
-  <div class="paid-compact-head"><span class="paid-compact-icon" aria-hidden="true" style="display:inline-grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:#15956a"><svg width="20" height="20" style="width:20px;height:20px;max-width:20px;max-height:20px" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>Rút tiền thành công</strong></div>
-  <div class="paid-compact-meta"><div class="paid-details"><span>Tài khoản <b>${esc(p.masked_account)}</b></span><span>Số tiền <b class="paid-money">${fmt(p.vnd_amount)} đ</b></span></div><time>${esc(dt(p.at))}</time></div>
+ <div class="paid-ref-head"><span class="paid-ref-icon" aria-hidden="true" style="display:inline-grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#0bb680"><svg width="23" height="23" style="width:23px;height:23px;max-width:23px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="white" stroke-width="1.5"/><path d="M7 12l4 4 8-9" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>Rút tiền thành công</strong><span class="paid-ref-rice">🌾</span></div>
+ <div class="paid-ref-meta"><span>Tài khoản <b>${esc(p.masked_account)}</b></span><time title="${esc(dt(p.at))}">${esc(paidRelativeTime(p.at))}</time></div>
+ <div class="paid-ref-amount">Số tiền <b>${fmt(p.vnd_amount)} đ</b></div>
  </div>`).join('');
 }
 function displayPaidRotation(index){
  const box=document.getElementById('paid-rotation');if(!box)return;
- const slides=[...box.querySelectorAll('.paid-slide')];
- if(!slides.length)return;
+ const slides=[...box.querySelectorAll('.paid-slide')];if(!slides.length)return;
  const next=((index%slides.length)+slides.length)%slides.length;
- slides.forEach((slide,i)=>{slide.hidden=i!==next;});
- box.dataset.active=String(next);
+ const old=slides.find(x=>!x.hidden);
+ const show=()=>{if(!box.isConnected||!slides[next].isConnected)return;slides.forEach((slide,i)=>{slide.classList.remove('paid-ref-exit');slide.hidden=i!==next;});box.dataset.active=String(next);};
+ if(old&&old!==slides[next]&&!matchMedia('(prefers-reduced-motion: reduce)').matches){old.classList.add('paid-ref-exit');setTimeout(show,280);}else show();
 }
 function paidAnnouncementSignature(records){
  return records.map(p=>[p.id||'',p.vnd_amount||'',p.at||''].join(':')).join('|');
