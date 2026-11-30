@@ -1957,7 +1957,10 @@ assert.equal(outcomeRoot.innerHTML,'');
 assert.ok(!outcomeClasses.has('task-result-open'));
 outcomeFns.renderTaskResultModal({status:'pending',reward:400});
 assert.match(outcomeRoot.innerHTML,/task-result-pending/);
-assert.match(outcomeRoot.innerHTML,/Đã gửi nhiệm vụ thành công!/);
+assert.match(outcomeRoot.innerHTML,/Đang chờ duyệt!/);
+assert.match(outcomeRoot.innerHTML,/tl-pending-clock/);
+assert.match(outcomeRoot.innerHTML,/>\s*<span class="tl-reward-number">400<\/span> Lúa/);
+assert.doesNotMatch(outcomeRoot.innerHTML,/\+<span class="tl-reward-number">|tl-reward-check/);
 assert.match(outcomeRoot.innerHTML,/Phần thưởng dự kiến/);
 assert.match(outcomeRoot.innerHTML,/Chờ Admin duyệt/);
 assert.match(outcomeRoot.innerHTML,/Lúa chỉ được cộng sau khi Admin xác nhận/);
@@ -1977,11 +1980,15 @@ assert.match(outcomeClient,/e\.target\.classList\?\.contains\('task-result-cover
 const outcomeCss=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
 assert.match(outcomeCss,/\.task-result-success/);
 assert.match(outcomeCss,/\.task-result-pending/);
+assert.match(outcomeCss,/\.task-result-pending \.task-result-modal\.modal\{[^}]*border-radius:50%/);
+assert.match(outcomeCss,/\.task-result-pending \.task-result-modal \.task-result-primary\.btn\{[^}]*min-height:44px/);
+assert.match(outcomeCss,/\.task-result-pending \.tl-pending-clock/);
 assert.match(outcomeCss,/min-height:58px/,'Result button must have a large mobile tap target');
 assert.match(outcomeCss,/@media\(prefers-reduced-motion:reduce\)/);
 const outcomeI18n=readFileSync(new URL('../public/i18n-extra.js',import.meta.url),'utf8');
 assert.match(outcomeI18n,/"Hoàn thành nhiệm vụ!":/);
 assert.match(outcomeI18n,/"Đã gửi nhiệm vụ thành công!":/);
+assert.match(outcomeI18n,/"Đang chờ duyệt!":/);
 assert.match(outcomeI18n,/"Chờ Admin duyệt":/);
 console.log('PASS: styled task outcome dialog selects green only for approved with real reward, amber for Admin pending, mobile controls and Hmoob.');
 

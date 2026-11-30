@@ -880,6 +880,7 @@ window.TramExtraTranslations = {
   "Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.": "Lub server tseem tsis tau lees tias pib txoj haujlwm lawm. Thov sim dua.",
   "Hoàn thành nhiệm vụ!": "Ua haujlwm tiav lawm!",
   "Đã gửi nhiệm vụ thành công!": "Xa qhov haujlwm tiav lawm!",
+  "Đang chờ duyệt!": "Tseem tos kev pom zoo!",
   "Lúa đã được cộng vào ví của bạn.": "Lúa twb ntxiv rau koj lub hnab lawm.",
   "Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.": "Twb sau tseg tias koj rov los lawm. Qhov haujlwm tseem tos Admin tshuaj xyuas.",
   "Nhiệm vụ của bạn đang chờ Admin duyệt.": "Koj qhov haujlwm tseem tos Admin pom zoo.",

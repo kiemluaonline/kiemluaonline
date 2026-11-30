@@ -2326,3 +2326,55 @@ body.task-result-open{overflow:hidden}
 .admin-queue-card>small{grid-column:2;grid-row:3;font-size:10px;line-height:1.25}
 @media(max-width:650px){.fraud-detail-stats,.fraud-member-stats,.fraud-kpis,.admin-queue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+
+/* Pending task receipt: same compact silhouette, distinct amber palette.
+   The existing approved design and server-side reward state are untouched. */
+.task-result-pending .task-result-modal.modal{
+ --tl-size:min(330px,88vw);--result-main:#c88a16;--result-deep:#89560c;
+ --result-soft:#ffe8a7;--result-border:#e8b94c;
+ box-sizing:border-box;isolation:isolate;flex-shrink:0;
+ width:var(--tl-size);height:var(--tl-size);aspect-ratio:1;min-height:0;max-height:none;
+ padding:24px 30px;border-radius:50%;overflow:hidden;
+ border:4px solid transparent;
+ background:linear-gradient(155deg,#fffdf0,#fff1c2 55%,#ffde88) padding-box,conic-gradient(from var(--tl-reward-angle),#d49a21,#ffe5a1,#fff4ce,#f5c14f,#b97a15,#d49a21) border-box;
+ box-shadow:0 0 0 7px #e9b74b33,0 18px 65px #092f2670;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+ animation:tl-premium-enter .65s cubic-bezier(.16,1,.3,1) both,tl-reward-orbit 5s linear infinite
+}
+.task-result-pending .task-result-modal::before{
+ content:"";position:absolute;inset:48% -40% -60%;border-radius:43%;
+ background:linear-gradient(140deg,#f7df7980,#e7a52d44);z-index:-1;pointer-events:none;
+ animation:tl-reward-wave 5s ease-in-out infinite
+}
+.task-result-pending .task-result-icon-wrap{width:80px;height:76px;margin:0;flex:none;animation:tl-reward-text .65s .15s both}
+.task-result-pending .task-result-icon{width:70px;height:70px;position:relative;border:0;background:transparent;box-shadow:none}
+.task-result-pending .task-result-glow{width:65px;height:65px;opacity:.55}
+.task-result-pending .tl-pending-clock{position:absolute;right:-4px;bottom:0;width:29px;height:29px;border:3px solid #fff4d0;border-radius:50%;background:#b77a13;display:grid;place-items:center}
+.task-result-pending .tl-pending-clock svg{width:22px;height:22px}
+.task-result-pending .task-result-eyebrow,.task-result-pending .task-result-accent{display:none}
+.task-result-pending .task-result-modal h3#task-result-title{font-size:clamp(15px,4.5vw,19px);margin:0;line-height:1.2;color:#89560c;animation:tl-reward-text .65s .4s both}
+.task-result-pending .task-result-description,.task-result-pending .task-result-note,.task-result-pending .task-result-status{
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0
+}
+.task-result-pending .task-result-reward-block{
+ box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:3px;
+ width:100%;max-width:230px;padding:6px 8px;margin:0;
+ background:#ffe3a0aa;border:1px solid #e4b34f;border-radius:15px;
+ box-shadow:none;animation:tl-reward-text .65s .55s both
+}
+.task-result-pending .task-result-reward-label{order:2;font-size:11px;line-height:1.3;color:#89560c;font-weight:750}
+.task-result-pending .task-result-reward-amount{order:1;display:block;font-size:clamp(23px,7vw,34px);line-height:1.1;color:#89560c;overflow-wrap:anywhere}
+.task-result-pending .task-result-modal .task-result-primary.btn{
+ width:auto;min-height:44px;padding:7px 24px;margin:3px 0 0;border-radius:24px;
+ font-size:13px;background:#89560c;color:white;border-color:#89560c;animation:tl-reward-text .65s .85s both
+}
+.task-result-pending .task-result-modal .task-result-close{top:16%;right:12%;z-index:2;width:44px;height:44px;min-height:44px;background:transparent}
+.task-result-cover.task-result-pending.tl-result-closing .task-result-modal.modal{animation:tl-premium-exit .22s cubic-bezier(.4,0,1,1) both}
+@media(max-width:350px),(max-height:430px){
+ .task-result-pending .task-result-modal.modal{height:auto;min-height:0;aspect-ratio:auto;border-radius:36px;max-height:90dvh;overflow:auto;padding:18px 24px}
+ .task-result-pending .task-result-modal .task-result-close{top:5px;right:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ .task-result-pending .task-result-modal.modal,.task-result-pending .task-result-modal::before,.task-result-pending .task-result-icon-wrap,.task-result-pending .task-result-modal h3#task-result-title,.task-result-pending .task-result-reward-block,.task-result-pending .task-result-primary,.task-result-cover.task-result-pending.tl-result-closing .task-result-modal.modal{animation:none!important}
+}
