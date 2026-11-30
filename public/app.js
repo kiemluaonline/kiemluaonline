@@ -1,7 +1,7 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
-import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-telegram-delivery';
+import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-payout-unified';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -131,7 +131,7 @@ const NAV = [
 const ADMIN_NAV = [
   ['admin-overview','◈','Tổng quan Admin'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-shop','🛍️','Quản lý mua sắm'],['admin-shop-orders','📦','Duyệt đơn TikTok'],
   ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],
-  ['admin-withdrawals','⇢','Yêu cầu rút tiền'],['admin-cards','🎁','Quản lý thẻ cào'],['admin-security','♙','Chống gian lận'],
+  ['admin-withdrawals','⇢','Quản lý thanh toán'],['admin-security','♙','Chống gian lận'],
   ['admin-sources','↗','Nguồn API'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -145,7 +145,7 @@ const maskDeviceCode = value => {
 };
 const dt = v => v ? new Date(String(v).replace(' ', 'T') + (String(v).includes('Z') ? '' : 'Z')).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
 const safeUrl = v => /^https:\/\//i.test(String(v || '')) ? esc(v) : '';
-const chip = v => `<span class="chip ${esc(v)}">${({approved:'Đã duyệt',pending:'Đang chờ',review:'Không nghiêm trọng',serious:'Nghiêm trọng',rejected:'Từ chối',invalid_account:'Số tài khoản không đúng',low:'Thấp',paid:'Đã thanh toán',active:'Hoạt động',suspended:'Tạm khóa'})[v] || esc(v)}</span>`;
+const chip = v => `<span class="chip ${esc(v)}">${({approved:'Đã duyệt',pending:'Đang chờ',held:'Tạm giữ',review:'Không nghiêm trọng',serious:'Nghiêm trọng',rejected:'Từ chối',invalid_account:'Số tài khoản không đúng',low:'Thấp',paid:'Đã thanh toán',active:'Hoạt động',suspended:'Tạm khóa'})[v] || esc(v)}</span>`;
 const field = (key, label, value='', attrs='') => `<div class="field"><label for="${esc(key)}">${esc(label)}</label><input id="${esc(key)}" name="${esc(key)}" value="${esc(value)}" ${attrs}></div>`;
 const AUTH_ICONS={
  username:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.7 20a7.3 7.3 0 0 1 14.6 0"/></svg>',
@@ -806,7 +806,7 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
@@ -921,6 +921,7 @@ function closeOverviewNotice(){
 }
 let navigationSequence=0;
 async function navigate(view,{checkedMe=false}={}){
+ if(view==='admin-cards')view='admin-withdrawals';
  const user=state.me?.user;if(!user)return;
  // Existing card actions and old menu links keep opening the correct method.
  if(user.role==='member'&&view==='cards')state.payoutMethod='card';
@@ -979,7 +980,7 @@ async function page(view){
  case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
- case 'admin-reviews':return adminReviews();case 'admin-withdrawals':return adminWithdrawals();case 'admin-cards':return adminCardRedemptionsPage({api,esc,heading,dt});
+ case 'admin-reviews':return adminReviews();case 'admin-withdrawals':return adminWithdrawals();case 'admin-cards':return adminWithdrawals();
  case 'admin-security':return adminSecurity();case 'admin-operations':return adminOperations();case 'admin-rules':return adminRulesPage();case 'admin-settings':return adminSettings();
  default:return empty('Trang chưa được cấu hình');
  }
@@ -1370,9 +1371,17 @@ async function memberPayoutPage(){
  const method=state.payoutMethod==='card'?'card':'bank';
  const options=[['bank','🏦 Chuyển khoản ngân hàng'],['card','🎁 Đổi thẻ cào']];
  const tabs=`<div role="group" aria-label="Rút tiền" class="section" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0">${options.map(([key,label])=>`<button type="button" class="btn ${method===key?'':'alt'}" style="min-height:48px;white-space:normal;line-height:1.3;padding:10px 6px" data-action="payout-method" data-method="${key}" aria-pressed="${method===key}">${esc(label)}</button>`).join('')}</div>`;
- const content=method==='card'?await cardRedemptionsPage({api,esc,heading,dt}):await withdrawals();
- return tabs+content;
+ const [bankHTML,cardHTML]=await Promise.all([withdrawals(),cardRedemptionsPage({api,esc,heading,dt})]);
+ const bank=parsePayoutMarkup(bankHTML),card=parsePayoutMarkup(cardHTML);
+ const bankHistory=bank.querySelector('[data-payout-history="bank"]'),cardHistory=card.querySelector('[data-payout-history="card"]');
+ const rows=sortedPayoutRecords([bankHistory,cardHistory]);
+ bankHistory?.remove();cardHistory?.remove();
+ const content=(method==='card'?card:bank).innerHTML;
+ const missing=(!bankHistory||!cardHistory)?'<p class="note" role="status">Một nguồn lịch sử chưa tải được. Vui lòng tải lại để xem đầy đủ.</p>':'';
+ return tabs+content+`<section class="section payout-history"><h3>🕘 Lịch sử giao dịch</h3>${missing}<div class="payout-list">${rows.length?rows.map(r=>r.outerHTML).join(''):empty('Chưa có giao dịch')}</div></section>`;
 }
+function parsePayoutMarkup(markup){const el=document.createElement('div');el.innerHTML=markup;return el;}
+function sortedPayoutRecords(sections){return sections.filter(Boolean).flatMap(el=>Array.from(el.querySelectorAll('.payout-record'))).sort((a,b)=>String(b.dataset.payoutDate||'').localeCompare(String(a.dataset.payoutDate||'')));}
 async function withdrawals(){
  const [data,accountsData,meta]=await Promise.all([api('/api/history'),api('/api/payout-accounts').catch(()=>({accounts:[],unavailable:true})),api('/api/meta')]);
  state.savedPayoutAccounts=accountsData.accounts||[];
@@ -1417,7 +1426,7 @@ async function withdrawals(){
  <label id="withdraw-save-account-line" class="saved-payout-check"><input type="checkbox" name="save_account_default" value="1" ${!meta.withdrawals_enabled?'disabled':''}> ✓ Lưu thông tin nhận tiền này làm mặc định cho lần rút sau</label>
  <button class="btn" type="submit" ${!meta.withdrawals_enabled?'disabled':''}>Gửi yêu cầu</button>
  <p class="note">Lúa sẽ được giữ ngay khi gửi để không bị rút trùng. Nếu Admin từ chối hoặc đánh dấu số tài khoản không đúng, hệ thống tự hoàn Lúa.</p></form>`;
- const withdrawalCards=data.withdrawals.map(w=>`<article class="withdraw-history-item">
+ const withdrawalCards=data.withdrawals.map(w=>`<article class="withdraw-history-item payout-record" data-payout-kind="bank" data-payout-date="${esc(w.created_at)}" data-payout-status="${esc(w.status)}">
   <div class="withdraw-history-head"><strong>Mã lệnh: ${esc(withdrawalCode(w.id))}</strong>${chip(w.status)}</div>
   <div class="withdraw-history-value">${fmt(w.amount)} Lúa <span>→ ${fmt(w.vnd_amount)}đ</span></div>
   <div class="withdraw-history-meta">${esc(w.payment_method==='zalopay'?'Ví ZaloPay (giao dịch cũ)':w.bank_name)} · ${dt(w.created_at)}</div>
@@ -1425,7 +1434,7 @@ async function withdrawals(){
   <p>${esc(w.admin_note|| (w.status==='paid'?'Tiền đã được Admin xác nhận chuyển.':w.status==='approved'?'Yêu cầu đã duyệt, đang chờ chuyển tiền.':w.status==='pending'?'Yêu cầu đang chờ Admin duyệt.':'—'))}</p>
  </article>`).join('');
  const manager=await payoutAccountsPage({api,esc,heading,bankList:BANK_LIST,embedded:true,initialData:accountsData});
- return t+info+`<section class="card section"><h3>📋 Quy định rút tiền</h3>${String(policy).split(/\r?\n/).filter(line=>line.trim()).map(line=>`<p style="overflow-wrap:anywhere">${esc(line)}</p>`).join('')}<p>🕒 Thời gian thanh toán: <strong style="overflow-wrap:anywhere">${esc(paymentTime)}</strong> kể từ khi gửi yêu cầu hợp lệ.</p></section><section class="grid two section">${form}<div class="card"><h3>Thông tin minh bạch</h3><p>Hệ thống không tự chuyển tiền. Admin duyệt yêu cầu trước, sau đó chuyển khoản ngân hàng ngoài website và đối chiếu giao dịch thực tế mới xác nhận <strong>Đã thanh toán</strong>.</p><p>Được duyệt không có nghĩa đã nhận tiền. Khách có thể theo dõi từng trạng thái trong lịch sử.</p></div></section><details class="card section withdraw-account-manager" ${state.savedManagerOpen?'open':''}><summary>⚙ Quản lý tài khoản nhận tiền đã lưu (nếu cần)</summary>${manager}</details><section class="section"><h3>🕘 Lịch sử yêu cầu rút</h3>${withdrawalCards?'<div class="withdraw-history-list">'+withdrawalCards+'</div>':empty('Chưa có yêu cầu rút','Yêu cầu rút mới sẽ hiển thị tại đây kèm mã lệnh.')}</section>`;
+ return t+info+`<section class="card section"><h3>📋 Quy định rút tiền</h3>${String(policy).split(/\r?\n/).filter(line=>line.trim()).map(line=>`<p style="overflow-wrap:anywhere">${esc(line)}</p>`).join('')}<p>🕒 Thời gian thanh toán: <strong style="overflow-wrap:anywhere">${esc(paymentTime)}</strong> kể từ khi gửi yêu cầu hợp lệ.</p></section><section class="grid two section">${form}<div class="card"><h3>Thông tin minh bạch</h3><p>Hệ thống không tự chuyển tiền. Admin duyệt yêu cầu trước, sau đó chuyển khoản ngân hàng ngoài website và đối chiếu giao dịch thực tế mới xác nhận <strong>Đã thanh toán</strong>.</p><p>Được duyệt không có nghĩa đã nhận tiền. Khách có thể theo dõi từng trạng thái trong lịch sử.</p></div></section><details class="card section withdraw-account-manager" ${state.savedManagerOpen?'open':''}><summary>⚙ Quản lý tài khoản nhận tiền đã lưu (nếu cần)</summary>${manager}</details><section class="section" data-payout-history="bank"><h3>🕘 Lịch sử yêu cầu rút</h3>${withdrawalCards?'<div class="withdraw-history-list">'+withdrawalCards+'</div>':empty('Chưa có yêu cầu rút','Yêu cầu rút mới sẽ hiển thị tại đây kèm mã lệnh.')}</section>`;
 }
 async function history(){
  const d=await api('/api/history');
@@ -1458,7 +1467,7 @@ function prepareAdminPage(root,view){
   fold(root.querySelector('form[data-form="shop-showcase"]'),'Trang trưng bày TikTok Shop');
   fold(root.querySelector('.shop-guide-admin'),'Ảnh hướng dẫn mua hàng');
  }
- if(view==='admin-cards'){
+ if(view==='admin-withdrawals'||view==='admin-cards'){
   fold(root.querySelector('.cards-admin-settings'),'Cấu hình dịch vụ đổi thẻ');
   root.querySelectorAll('.cards-admin-item .cards-deliver-form').forEach(form=>fold(form,'🎁 Nhập seri và mã thẻ'));
  }
@@ -1491,7 +1500,7 @@ function prepareAdminPage(root,view){
  // Add filters without recreating rows or losing typed form values.
  const configs={
   'admin-users':{selector:'.admin-users-panel .admin-record',labels:[['all','Tất cả'],['active','Hoạt động'],['suspended','Đã khóa']]},
-  'admin-withdrawals':{selector:'.admin-withdrawals-panel .admin-record',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['paid','Đã thanh toán'],['rejected','Từ chối'],['invalid_account','Sai tài khoản'],['all','Tất cả']]},
+  'admin-withdrawals':{selector:'.admin-withdrawals-panel .payout-record',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['held','Tạm giữ'],['paid','Đã thanh toán / Đã phát thẻ'],['rejected','Từ chối'],['invalid_account','Sai tài khoản'],['all','Tất cả']]},
   'admin-shop-orders':{selector:'.sorder-admin-card',labels:[['work','Cần xử lý'],['pending','Chờ xác minh'],['provisional','Chờ giải quyết'],['resolved','Đã giải quyết'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-cards':{selector:'.cards-admin-item',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Chờ phát thẻ'],['delivered','Đã phát'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
@@ -1501,22 +1510,26 @@ function prepareAdminPage(root,view){
  const container=rows[0]?.closest('.table-wrap,.sorder-admin-list,.cards-history,.admin-task-list,.admin-record-list')||null;
  if(!container)return;
  const statusOf=row=>row.dataset.adminStatus||'';
- const work=['pending','approved','provisional'];
+ const work=['pending','approved','provisional','held'];
  const matches=(row,value)=>value==='all'||(value==='work'?work.includes(statusOf(row)):statusOf(row)===value);
  const filters=document.createElement('section');
  filters.className='admin-local-filter';
  const selected=state.adminLocalFilters?.[view]||config.labels[0][0];
  filters.innerHTML=`<div class="admin-filter-tabs" role="group" aria-label="Lọc trạng thái">${config.labels.map(([value,label])=>`<button type="button" class="btn alt" data-admin-local-status="${value}" aria-pressed="${value===selected}">${esc(label)} <span>${rows.filter(row=>matches(row,value)).length}</span></button>`).join('')}</div><label class="admin-search-label">Tìm trong danh sách đã tải<input type="search" class="admin-local-search" placeholder="${view==='admin-tasks'?'Tìm tên nhiệm vụ hoặc nguồn...':'Nhập tên, email, mã hoặc nội dung...'}" autocomplete="off"></label><p class="small muted admin-local-count" role="status"></p>`;
+ if(view==='admin-withdrawals'){
+  const type=document.createElement('select');type.className='payout-kind-filter';type.setAttribute('aria-label','Loại giao dịch');type.innerHTML='<option value="all">Tất cả phương thức</option><option value="bank">Ngân hàng</option><option value="card">Thẻ cào</option>';filters.prepend(type);
+ }
  container.before(filters);
  let active=selected;
  function apply(){
   const needle=filters.querySelector('input').value.trim().toLocaleLowerCase('vi');
-  let count=0;for(const row of rows){row.hidden=!(matches(row,active)&&row.textContent.toLocaleLowerCase('vi').includes(needle));if(!row.hidden)count++;}
+  let count=0;for(const row of rows){row.hidden=!((!filters.querySelector('.payout-kind-filter')||filters.querySelector('.payout-kind-filter').value==='all'||row.dataset.payoutKind===filters.querySelector('.payout-kind-filter').value)&&matches(row,active)&&row.textContent.toLocaleLowerCase('vi').includes(needle));if(!row.hidden)count++;}
   filters.querySelector('.admin-local-count').textContent=count+'/'+rows.length+(view==='admin-tasks'?' nhiệm vụ':' hồ sơ trong danh sách đã tải');
   filters.querySelectorAll('[data-admin-local-status]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.adminLocalStatus===active)));
  }
  filters.addEventListener('click',event=>{const button=event.target.closest('[data-admin-local-status]');if(!button)return;active=button.dataset.adminLocalStatus;state.adminLocalFilters??={};state.adminLocalFilters[view]=active;apply();});
  filters.addEventListener('input',event=>{if(event.target.matches('input'))apply();});
+ filters.addEventListener('change',event=>{if(event.target.matches('.payout-kind-filter'))apply();});
  apply();
 }
 async function adminOperations(){return adminOperationsPage({api,fmt,esc,heading});}
@@ -1827,18 +1840,29 @@ async function adminReviews(){
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page-1}" ${page<=1?'disabled':''}>‹ Trang trước</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page+1}" ${page>=pages?'disabled':''}>Trang sau ›</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page}">↻ Tải lại</button></div></section>`;
 }
 async function adminWithdrawals(){
+ const [bankHTML,cardHTML]=await Promise.all([adminBankWithdrawals(),adminCardRedemptionsPage({api,esc,heading,dt})]);
+ const bank=parsePayoutMarkup(bankHTML),card=parsePayoutMarkup(cardHTML);
+ const list=bank.querySelector('.admin-record-list'),cardHistory=card.querySelector('[data-payout-admin-history]');
+ const rows=sortedPayoutRecords([list,cardHistory]);
+ list.innerHTML=rows.length?rows.map(r=>r.outerHTML).join(''):empty('Chưa có yêu cầu thanh toán');
+ cardHistory?.remove();
+ const settings=card.querySelector('.cards-admin-settings');
+ const notice=card.querySelector('.cards-warning[role="note"]');
+ return bank.innerHTML+(settings?.outerHTML||'')+(notice?.outerHTML||'')+(!cardHistory?'<p class="note" role="status">Chưa tải được danh sách thẻ cào, vui lòng tải lại.</p>':'');
+}
+async function adminBankWithdrawals(){
  const [d,riskData]=await Promise.all([api('/api/admin/withdrawals'),api('/api/admin/fraud-scores')]);
  const risks=new Map((riskData.profiles||[]).map(x=>[x.user_id,x]));
- return `${heading('Yêu cầu rút tiền','Duyệt → chuyển tiền thật → xác nhận đã thanh toán.')}
+ return `${heading('Quản lý thanh toán','Rút tiền ngân hàng và đổi thẻ cào trong cùng danh sách.')}
  <details class="card admin-record-detail"><summary>Quy trình thanh toán an toàn</summary><p class="note">Website chỉ ghi nhận yêu cầu và trạng thái. Chuyển tiền đúng thông tin, đối chiếu giao dịch thực tế rồi mới xác nhận đã thanh toán.</p></details>
- <section class="card section admin-withdrawals-panel"><div class="admin-record-list">${d.withdrawals.length?d.withdrawals.map(w=>`<article class="admin-record" data-admin-status="${esc(w.status)}">
+ <section class="card section admin-withdrawals-panel"><div class="admin-record-list">${d.withdrawals.length?d.withdrawals.map(w=>`<article class="admin-record payout-record" data-payout-kind="bank" data-payout-date="${esc(w.created_at)}" data-payout-status="${esc(w.status)}" data-admin-status="${esc(w.status)}">
  <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(w.name)}</strong><small>${esc(w.email)}</small></div><div class="admin-record-value"><strong>${fmt(w.vnd_amount)} ₫</strong>${chip(w.status)}</div></div>
  <div class="admin-record-meta">${dt(w.created_at)} · ${esc(withdrawalCode(w.id))}</div>
  <div class="admin-bank-line"><div><strong>${esc(w.payment_method==='zalopay'?'Ví ZaloPay':w.bank_name)}</strong><code>${esc(w.bank_account)}</code><small>${esc(w.bank_owner)}</small></div><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(w.bank_account)}">📋 Sao chép</button></div>
  ${risks.get(w.user_id)?.level==='serious'?`<div class="admin-record-alert">⚠ Cần đối chiếu trước khi thanh toán • ${fmt(risks.get(w.user_id).score)}/100</div>`:''}
  ${w.account_status==='suspended'&&['pending','approved'].includes(w.status)?'<div class="admin-record-alert">🔒 Tạm dừng chi trả để xác minh tài khoản</div>':''}
  <details class="admin-record-detail"><summary>Chi tiết Lúa, phí & ghi chú</summary><div class="admin-record-extra"><div>Số Lúa rút: ${fmt(w.amount)} · Phí: ${fmt(w.fee_lua)}</div><div>Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div><div>${esc(w.admin_note||'Không có ghi chú')}</div></div></details>
- <div class="admin-record-actions">${['pending','approved'].includes(w.status)?`<div class="btn-row">${w.status==='pending'?`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="approved" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã duyệt</button>`:`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="paid" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã thanh toán</button>`}<button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="invalid_account">Thông tin sai</button><button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="rejected">Từ chối</button></div>`:'—'}</div></article>`).join(''):empty('Chưa có yêu cầu rút tiền')}</div></section>`;
+ <div class="admin-record-actions">${['pending','approved','held'].includes(w.status)?`<div class="btn-row">${w.status!=='approved'?`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="approved" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã duyệt</button>`:`<button class="btn sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="paid" data-risk-level="${esc(risks.get(w.user_id)?.level||'low')}" ${w.account_status==='suspended'?'disabled title="Tài khoản tạm khóa"':''}>Đã thanh toán</button>`}${w.status!=='held'?`<button class="btn alt sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="held">Tạm giữ</button>`:''}<button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="invalid_account">Thông tin sai</button><button class="btn danger sm" data-action="withdraw-admin" data-id="${esc(w.id)}" data-status="rejected">Từ chối</button></div>`:'—'}</div></article>`).join(''):empty('Chưa có yêu cầu rút tiền')}</div></section>`;
 }
 // Chỉ Admin mới gọi được API chi tiết; các tài khoản thành viên khác
 // không thể đọc quan hệ mạng hay tài khoản của nhau.
@@ -2598,7 +2622,7 @@ app.addEventListener('click',async e=>{
    updateCardPreview(form);return;
   }
   if(act.startsWith('card-')){
-   const decision=act==='card-admin-approve'||act==='card-admin-reject';
+   const decision=['card-admin-approve','card-admin-reject','card-admin-hold'].includes(act);
    if(decision&&adminCardDecisionPending)return;
    if(decision)adminCardDecisionPending=true;
    try{
@@ -2864,7 +2888,9 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
     riskOverride=await localizedPrompt('⚠️ Tài khoản có nhiều tín hiệu rủi ro. Sau khi đối chiếu bằng chứng, nhập lý do cho phép duyệt/chi trả (ít nhất 20 ký tự):','')||'';
     if(riskOverride.trim().length<20)return;
    }
-   if(el.dataset.status==='approved'){
+   if(el.dataset.status==='held'){
+     note=await localizedPrompt('Nhập lý do tạm giữ yêu cầu (bắt buộc):','')||'';if(!note.trim())return;
+   }else if(el.dataset.status==='approved'){
      if(!await localizedConfirm('Duyệt yêu cầu rút tiền này? Yêu cầu sẽ chuyển sang Đã duyệt, chưa phải đã thanh toán.'))return;
    }else if(el.dataset.status==='paid'){
      if(!await localizedConfirm('Bạn đã CHUYỂN TIỀN THẬT đúng theo thông tin nhận và kiểm tra giao dịch thành công?'))return;
