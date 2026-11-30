@@ -2236,3 +2236,10 @@ body.task-result-open{overflow:hidden}
 .tl-dialog-actions button{min-height:42px;padding:9px 18px;border-radius:10px;border:1px solid #c4d8c9}
 .tl-dialog-actions button:not(.btn){background:white;color:#375a46}
 @media(prefers-reduced-motion:reduce){.tl-inline-dialog{animation:none}}
+
+/* Shared status labels — approved design 1. */
+.chip,.admin-tasks-panel .admin-task-top .chip{--status-bg:#eff2f3;--status-ink:#52636b;--status-border:#d4dce0;--status-icon:#687982;--status-mark:"○";display:inline-flex;align-items:center;gap:7px;border-radius:10px;padding:6px 10px;background:var(--status-bg);color:var(--status-ink);border:1px solid var(--status-border);font-size:12px;font-weight:750;line-height:1.4;white-space:normal;max-width:100%;box-sizing:border-box;vertical-align:middle}
+.chip::before{content:var(--status-mark);display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:var(--status-icon);color:white;font-size:13px;font-weight:800;line-height:1}
+.chip:is(.approved,.paid,.active,.completed,.received,.resolved,.success,.issued){--status-bg:#e7f7ec;--status-ink:#196f48;--status-border:#b7dfc6;--status-icon:#218754;--status-mark:"✓"}
+.chip:is(.pending,.review,.processing,.provisional,.waiting){--status-bg:#fff5dc;--status-ink:#805b15;--status-border:#ead5a1;--status-icon:#a6761c;--status-mark:"◷"}
+.chip:is(.rejected,.invalid_account,.serious,.suspended,.locked,.failed,.cancelled){--status-bg:#fdecea;--status-ink:#a33434;--status-border:#edc3bf;--status-icon:#b83e3e;--status-mark:"×"}
