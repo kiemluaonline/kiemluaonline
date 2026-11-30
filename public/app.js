@@ -1,3 +1,4 @@
+import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
 import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-telegram-delivery';
@@ -1497,59 +1498,8 @@ function prepareAdminPage(root,view){
  filters.addEventListener('input',event=>{if(event.target.matches('input'))apply();});
  apply();
 }
-async function adminOperations(){
- const started=performance.now();
- const d=await api('/api/admin/operations'),last=d.last_run;
- const elapsed=Math.round(performance.now()-started);
- const show=n=>n===undefined||n===null?'—':fmt(n);
- const labels={auto_configured:'Đủ cấu hình tự động',view_manual:'Tra cứu View · Admin duyệt',manual:'Admin đối soát',missing_create:'Thiếu cấu hình tạo Link',missing_view:'Thiếu API View',missing_confirmation:'Chưa xác nhận lượt tính tiền'};
- const broken=d.tasks.filter(t=>t.status.startsWith('missing_'));
- const automatic=d.tasks.filter(t=>t.status==='auto_configured');
- const rest=d.tasks.filter(t=>!t.status.startsWith('missing_')&&t.status!=='auto_configured');
- const finished=last?Date.parse(last.finished_at):NaN;
- const stale=last&&Number.isFinite(finished)&&Date.now()-finished>35*60*1000;
- const invalidRun=last&&(!Number.isFinite(finished)||finished>Date.now()+60000||!['failed','partial','completed'].includes(last.status));
- const status=!last?'Chưa có ghi nhận':invalidRun?'Chưa xác định trạng thái lần chạy':last.status==='failed'?'Lần chạy lỗi':stale?'Lần ghi nhận đã cũ':last.status==='partial'?'Có lỗi cần kiểm tra':'Đã hoàn tất lần kiểm tra';
- const health=Array.isArray(d.health)?d.health:null,probes=Array.isArray(d.probes)?d.probes:null;
- const missing=(health||[]).filter(h=>h.status==='missing');
- const failed=(probes||[]).filter(h=>h.status==='error');
- const diagnosticsUnknown=!health?.length||!probes?.length||health.some(h=>!['configured','missing','optional'].includes(h.status))||probes.some(h=>!['ok','error'].includes(h.status));
- const attention=[];
- if(failed.length)attention.push([fmt(failed.length)+' chức năng lỗi truy vấn','Đọc chi tiết kiểm tra dữ liệu phía dưới.']);
- if(missing.length)attention.push([fmt(missing.length)+' mục thiếu cấu hình','Xem biến cần bổ sung trong chi tiết kỹ thuật.']);
- if(broken.length)attention.push([fmt(broken.length)+' nhiệm vụ Link cần bổ sung cấu hình','Mở nhóm nhiệm vụ Link phía dưới.']);
- if(!last||invalidRun||stale||last.status!=='completed'||Number(last.errors)>0)attention.push(['Đối soát tự động: '+status,'Kiểm tra lần ghi nhận và lỗi gần nhất.']);
- if(diagnosticsUnknown)attention.push(['Chưa đủ dữ liệu kiểm tra','Không thể xác nhận toàn bộ kiểm tra nội bộ.']);
- const attentionHtml=attention.length?attention.map(([title,desc])=>'<div class="ops-task"><div><strong>'+esc(title)+'</strong><small>'+esc(desc)+'</small></div></div>').join(''):'<p class="note">Chưa phát hiện lỗi trong các kiểm tra nội bộ đã thực hiện.</p>';
- const groups=(title,items,open=false)=>`<details class="card ops-group" ${open?'open':''}><summary>${title}<b>${items.length}</b></summary>${items.length?items.map(t=>`<div class="ops-task"><div><strong>${esc(t.title)}</strong><small>${esc(t.source)} · ${esc(t.method||'API hiện tại / thủ công')}</small></div><span>${esc(labels[t.status]||'Chưa xác định')}</span></div>`).join(''):'<p class="note">Không có nhiệm vụ trong nhóm này.</p>'}<button type="button" class="btn alt sm" data-action="admin-open-sources">Quản lý nguồn</button></details>`;
- const security=d.security||{};
- const configs=[['Google đăng nhập',d.configuration.google?'Đã đặt cấu hình':'Chưa đặt cấu hình'],['Khóa nhận diện thiết bị',d.configuration.device_salt?'Đã đặt':'Chưa đặt'],['VPN / Proxy',d.configuration.proxy_enabled?(d.configuration.proxy_key?'Đã bật, có key':'Đã bật, thiếu key'):'Đang tắt']];
- return `${heading('Trung tâm vận hành','Theo dõi tự động hóa và những việc cần Admin xử lý.','<button type="button" class="btn alt sm" data-go="admin-operations">↻ Tải lại</button>')}
- <section class="card ops-status"><h3>Cần chú ý</h3><p class="note">${attention.length?fmt(attention.length)+' nhóm vấn đề cần xem':'Không có cảnh báo nội bộ hiện tại'}</p>${attentionHtml}<p class="small muted">Không xác nhận kết nối đối tác hoặc giao dịch thực tế.</p></section>
- <details class="card ops-group" ${failed.length||missing.length?'open':''}><summary>Chi tiết kiểm tra kỹ thuật <b>${fmt(failed.length+missing.length)}</b></summary><div class="ops-status"><h3>Sức khỏe hệ thống</h3><div class="ops-metrics">${[['D1 đọc thử',d.timing?.db_ms],['Nhóm truy vấn D1',d.timing?.queries_ms],['Xử lý vận hành',d.timing?.total_ms],['API từ thiết bị',elapsed]].map(([label,ms])=>`<div><small>${label}</small><b>${Number.isFinite(ms)?fmt(ms)+' ms':'—'}</b></div>`).join('')}</div><p class="note">Thời gian đo tại lần tải này; API từ thiết bị gồm mạng và xử lý máy chủ. Không đo kết nối đối tác.</p><p class="note">D1: đọc dữ liệu thành công. Kiểm tra chỉ đọc, không tạo link hoặc cộng Lúa. Có cấu hình không đồng nghĩa API hoạt động.</p><button type="button" class="btn alt" data-go="admin-operations">Kiểm tra toàn bộ hệ thống</button>${(d.health||[]).map(h=>`<div class="ops-task"><div><strong>${esc(h.label)}</strong><small style="overflow-wrap:anywhere">${esc(h.name)}</small></div><span>${h.status==='configured'?'🟢 Đã đặt':h.status==='missing'?'🔴 Thiếu / lỗi':'🟡 Tùy chọn'}</span></div>`).join('')}<h3>Kiểm tra dữ liệu chức năng</h3>${(d.probes||[]).map(h=>`<div class="ops-task"><strong>${esc(h.label)}</strong><span>${h.status==='ok'?'🟢 Đọc được':'🔴 Lỗi truy vấn'} · ${fmt(h.ms)} ms</span></div>`).join('')}<h3>Kiểm tra nghiệp vụ và đối tác</h3><p class="note">Chưa chạy thử đăng nhập Google, tạo link, Check View, cộng Lúa, giới hạn gian lận hoặc thanh toán thật. Kết quả đọc dữ liệu không chứng minh nghiệp vụ hoạt động.</p><p class="note">Nếu thiếu, kiểm tra tên biến trong Cloudflare → Settings → Variables and Secrets. Không tự đổi DEVICE_SALT. Không hiển thị giá trị bí mật.</p></div></details>
- <section class="card ops-status"><div class="eyebrow">ĐỐI SOÁT LINK TỰ ĐỘNG</div><h3>${esc(status)}</h3><p class="note">Lịch kiểm tra: mỗi 15 phút. ${last&&Number.isFinite(finished)?'Lần ghi nhận: '+esc(new Date(finished).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})):last?'Thời điểm ghi nhận chưa xác định.':'Chưa có dữ liệu kể từ bản cập nhật này.'}</p>
- <div class="ops-metrics">${[['Tự cộng hôm nay',d.auto_today.count],['Lúa tự cộng hôm nay',d.auto_today.lua],['Tra cứu lần cuối',last?.checked],['Lỗi lần cuối',last?.errors]].map(([label,value])=>`<div><small>${label}</small><b>${show(value)}</b></div>`).join('')}</div>
- <p class="note">Hoàn tất lần kiểm tra không có nghĩa tất cả hồ sơ đã được duyệt. Không cộng thưởng khi chưa đủ điều kiện.</p></section>
- <section class="admin-home-section"><h2>Việc cần xử lý</h2><div class="admin-queue-grid">${[['admin-reviews','Nhiệm vụ',d.queues.reviews],['admin-withdrawals','Rút tiền',d.queues.withdrawals],['admin-shop-orders','Đơn hàng',d.queues.shop],['admin-cards','Thẻ cào',d.queues.cards]].map(([go,label,n])=>`<button type="button" class="admin-queue-card" data-action="admin-queue" data-view="${go}"><b>${show(n)}</b><strong>${label}</strong></button>`).join('')}</div></section>
- <section class="admin-home-section"><h2>Tình trạng nhiệm vụ Link</h2><p class="note">Kiểm tra cấu hình nội bộ, không gọi API đối tác hoặc tạo Link thử.</p>${groups('Cần bổ sung cấu hình',broken,broken.length>0)}${groups('Đủ cấu hình tự động',automatic)}${groups('Cần Admin đối soát',rest)}</section>
- <details class="card ops-group"><summary>Anti-Fraud 4.0 · ${show(security.risk_holds)} hồ sơ cần đối soát</summary><div class="ops-task"><strong>Turnstile</strong><span>${security.turnstile_enabled?(security.turnstile_configured?'Đã bật · có khóa':'Đã bật · thiếu khóa'):(security.turnstile_configured?'Có khóa · đang tắt':'Chưa cấu hình')}</span></div><div class="ops-task"><strong>Cảnh báo giới hạn yêu cầu hôm nay</strong><span>${show(security.throttle_events)}</span></div><div class="ops-task"><strong>Phiên đã xác minh Turnstile hôm nay</strong><span>${show(security.challenge_verified)}</span></div><p class="note">Số liệu máy chủ ghi nhận, không phải số người gian lận. Có khóa không chứng minh dịch vụ đã kết nối.</p><button type="button" class="btn alt sm" data-go="admin-reviews">Duyệt nhiệm vụ</button></details>
- <details class="card ops-group"><summary>Cấu hình hệ thống</summary>${configs.map(([label,value])=>`<div class="ops-task"><strong>${label}</strong><span>${value}</span></div>`).join('')}<p class="note">Chỉ phản ánh cấu hình đã đặt, không xác nhận kết nối thực tế.</p><button type="button" class="btn alt sm" data-go="admin-settings">Cài đặt hệ thống</button></details>
- <p class="note">Dữ liệu kiểm tra lúc ${esc(new Date(d.checked_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}))}.</p>`;
-}
-async function adminOverview(){
- const d=await api('/api/admin/overview');
- const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple']];
- const showCount=n=>n===null||n===undefined?'—':fmt(n);
- const knownQueues=queues.filter(([, , ,n])=>n!==null&&n!==undefined);
- const activeQueues=knownQueues.filter(([, , ,n])=>Number(n)>0);
- const workTotal=knownQueues.reduce((sum,[, , ,n])=>sum+Number(n),0);
- const workSummary=knownQueues.length!==queues.length?'Đã ghi nhận '+fmt(workTotal)+' yêu cầu · Chưa tải đủ số liệu':workTotal>0?fmt(workTotal)+' yêu cầu trong '+fmt(activeQueues.length)+' nhóm cần xử lý':'Không có yêu cầu chờ xử lý';
- return `<section class="admin-hero"><div class="admin-hero-top"><span>TRẠM CÓ LÚA · ADMIN</span><button type="button" class="admin-hero-refresh" data-go="admin-overview" aria-label="Tải lại tổng quan">↻</button></div><div class="admin-hero-label">Tổng Lúa đã phát hành</div><strong class="admin-hero-value">${fmt(d.total_issued_lua)} <small>Lúa</small></strong><p>Ghi nhận Lúa phát hành, không phải tiền đã chuyển.</p><div class="admin-hero-stats"><button type="button" data-go="admin-users"><span>Thành viên</span><b>${fmt(d.members)}</b></button><button type="button" data-go="admin-tasks"><span>Nhiệm vụ đang mở</span><b>${fmt(d.tasks)}</b></button></div></section>
- <section class="admin-home-section"><h2>Trung tâm xử lý</h2><p class="note" role="status">${workSummary}</p><div class="admin-queue-grid">${queues.map(([go,icon,label,n,tone])=>`<button type="button" class="admin-queue-card tone-${tone}" data-action="admin-queue" data-view="${go}"><div class="admin-queue-top"><span class="admin-queue-icon" aria-hidden="true">${icon}</span><b>${showCount(n)}</b></div><strong>${label}</strong><small>${n===null||n===undefined?'Chưa tải được số lượng':Number(n)>0?'Cần xử lý':'Không có việc'}</small></button>`).join('')}</div></section>
- <button class="admin-security-shortcut" type="button" data-go="admin-operations"><span class="admin-shortcut-icon" aria-hidden="true">⚡</span><span><strong>Sức khỏe hệ thống</strong><small>Kiểm tra cấu hình và lỗi đối soát</small></span><b aria-hidden="true">›</b></button>
- <button class="admin-security-shortcut" type="button" data-go="admin-security"><span class="admin-shortcut-icon" aria-hidden="true">♙</span><span><strong>Bảo vệ hệ thống</strong><small>Xem tài khoản cần ưu tiên đối soát</small></span><b aria-hidden="true">›</b></button>
- <section class="admin-home-section"><h2>Quản lý nhanh</h2><div class="admin-shortcut-list">${[['admin-users','☻','Thành viên'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-sources','↗','Nguồn API','sources'],['admin-shop','▣','Quản lý mua sắm'],['admin-settings','⚙','Cài đặt hệ thống']].map(([go,icon,label,anchor])=>`<button type="button" ${anchor?'data-action="admin-open-sources"':`data-go="${go}"`}><span class="admin-shortcut-icon" aria-hidden="true">${icon}</span><strong>${label}</strong><b aria-hidden="true">›</b></button>`).join('')}</div></section>`;
-}
+async function adminOperations(){return adminOperationsPage({api,fmt,esc,heading});}
+async function adminOverview(){return adminOverviewPage({api,fmt});}
 async function shrinkAppLogo(file){
  if(!file || !file.type.startsWith('image/'))throw new Error('Vui lòng chọn ảnh logo.');
  if(file.size>12*1024*1024)throw new Error('Ảnh logo gốc tối đa 12 MB.');
