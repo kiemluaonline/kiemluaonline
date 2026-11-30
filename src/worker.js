@@ -660,20 +660,21 @@ async function takeLinkBudget(env,req,userId,kind){
 async function linkRiskAssessment(env,userId,advisory=false,attemptId=''){
  const [attempts,events,sessionSignal]=await Promise.all([
   env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN created_at>=datetime('now','-1 day') THEN device_code END) AS devices,
-    COALESCE(SUM(created_at>=datetime('now','-15 minutes')),0) AS starts
-    FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-1 day')`).bind(userId).first(),
+    COALESCE(SUM(CASE WHEN available_at<0 AND -available_at>=? AND -available_at<=? THEN 1 ELSE 0 END),0) AS returns
+    FROM task_attempts WHERE user_id=? AND (created_at>=datetime('now','-1 day') OR (available_at<0 AND -available_at>=?))`).bind(now()-15*60000,now(),userId,now()-15*60000).first(),
   env.DB.prepare(`SELECT COALESCE(SUM(event_type='captcha_wrong'),0) AS wrong,
     COALESCE(MAX(event_type='link_preflight_observation'),0) AS advisory,
-    COALESCE(MAX(event_type='link_request_limited'),0) AS limited
+    COALESCE(MAX(event_type='link_request_limited' AND detail='answer'),0) AS limited
     FROM risk_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')
       AND event_type IN ('captcha_wrong','link_preflight_observation','link_request_limited')`).bind(userId).first(),
   attemptId?env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND event_type='af4_attempt_observation' AND detail=? LIMIT 1").bind(userId,'attempt:'+attemptId).first():Promise.resolve(null)
  ]);
  const reasons=[];
  if(Number(attempts?.devices)>=3)reasons.push('Nhiều mã trình duyệt trong lịch sử nhiệm vụ');
- if(Number(attempts?.starts)>=12)reasons.push('Tần suất mở nhiệm vụ bất thường');
+ // Only recorded Link returns count, not repeated starts before returning.
+ if(Number(attempts?.returns)>=12)reasons.push('Nhiều lượt quay về Link trong thời gian ngắn');
  if(Number(events?.wrong)>=5)reasons.push('Nhiều phép tính sai trong thời gian ngắn');
- // A rate-limit event overlaps the start/CAPTCHA signal; do not double-count it.
+ // Answer rate limits overlap CAPTCHA signals; legacy start limits are audit-only.
  if(Number(events?.limited)&&!reasons.length)reasons.push('Yêu cầu vượt giới hạn');
  const independent=reasons.length;
  if(advisory||sessionSignal||Number(events?.advisory))reasons.push('Dấu hiệu trình duyệt hoặc mạng cần kiểm tra');
