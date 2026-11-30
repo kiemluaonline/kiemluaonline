@@ -879,6 +879,8 @@ function showOverviewNotice(){
   <label class="overview-notice-option"><input type="checkbox" id="overview-notice-snooze"><span>Không hiển thị lại trong 12 giờ</span></label>
   <button type="button" class="btn overview-notice-action" data-action="ack-overview-notice">Đã hiểu, bắt đầu kiếm Lúa →</button>
  </section></div>`;
+ const cover=root.querySelector('.overview-notice-cover');
+ cover?.addEventListener('click',event=>{if(event.target===cover)closeOverviewNotice();});
  root.querySelector('[data-action="ack-overview-notice"]')?.focus({preventScroll:true});
 }
 function closeOverviewNotice(){
