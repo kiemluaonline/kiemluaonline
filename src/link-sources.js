@@ -18,7 +18,8 @@ export const SOURCE_PROFILE_PREFIX='link_source_profile:';
 export const SOURCE_PROFILES=['developer','quick','other'];
 export function profileSource(source,method){if(!SOURCE_PROFILES.includes(method))throw Error('Hình thức tạo link không hợp lệ.');return Object.defineProperty(source,'profile_method',{value:method});}
 export function sourceConfigKey(source){return source.profile_method?SOURCE_PROFILE_PREFIX+source.id+':'+source.profile_method:SOURCE_PREFIX+source.id;}
-function creationSecret(source){return secretName(source.id)+(source.profile_method?'_'+source.profile_method.toUpperCase():'');}
+function ownCreationSecret(source){return secretName(source.id)+(source.profile_method?'_'+source.profile_method.toUpperCase():'');}
+function creationSecret(source){return source.shared_secret_id?secretName(source.shared_secret_id):ownCreationSecret(source);}
 export function normalizeCreationMethod(value){
  const method=value||'auto';
  if(!['auto','developer','quick','other'].includes(method))throw Error('Hình thức tạo link không hợp lệ.');
@@ -88,6 +89,8 @@ export function normalizeSource(b){
   const textCreate=format==='text'||legacyText;
   if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
   const createAuth=authOptions(b,'create',create_url),viewAuth=authOptions(b,'view',view_url);
+  const shared=typeof b.shared_secret_id==='string'?b.shared_secret_id.trim().toLowerCase():'';
+  if(shared&&!slugPattern.test(shared))throw Error('Nguồn dùng chung Secret không hợp lệ.');
   const pcsType=phienChoSoType({create_url});
   if(pcsType){
     if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Phiên Chợ Số cần API JSON đúng tên miền, trường url và Admin đối soát.');
@@ -97,7 +100,7 @@ export function normalizeSource(b){
   if(create_url&&!short_path&&!textCreate)throw Error('Nhập trường JSON chứa link rút gọn');
   if(view_url.includes('{destination}')||create_url.includes('{alias}'))throw Error('Biến API không đúng loại');
   // The diagnostic never approves rewards. Paid semantics still need independent reconciliation.
-  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(textCreate&&!legacyText?{create_format:'text'}:{}),...createAuth,...viewAuth};
+  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(textCreate&&!legacyText?{create_format:'text'}:{}),...createAuth,...viewAuth,...(shared?{shared_secret_id:shared}:{})};
 }
 export function valueAt(data,path){
   if(!path)return undefined;
@@ -197,18 +200,34 @@ export async function settingValue(env,key){
   const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
   return row?JSON.parse(row.value):null;
 }
+// A shared credential may only come from a direct base source at the same API host.
+// Resolve on each read; fail closed if the owner was removed or changed host.
+export async function resolveSharedSecret(env,source,owners){
+ if(!source?.shared_secret_id)return source;
+ const id=source.shared_secret_id;
+ let owner=null;
+ if(id!==source.id||source.profile_method){
+  if(owners)owner=owners.get(id)||null;
+  else {const stored=await settingValue(env,SOURCE_PREFIX+id);owner=stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;}
+ }
+ const valid=Boolean(owner&&owner.id===id&&owner.host===source.host&&!owner.shared_secret_id);
+ return Object.defineProperty(source,'shared_secret_valid',{value:valid,configurable:true});
+}
 export async function getSource(env,id,method=''){
   if(!slugPattern.test(id)||method&&!SOURCE_PROFILES.includes(method))return null;
   const stored=await settingValue(env,SOURCE_PREFIX+id);
   const base=stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;
-  if(!base||!method)return base;
+  if(!base||!method)return resolveSharedSecret(env,base);
   const profile=await settingValue(env,SOURCE_PROFILE_PREFIX+id+':'+method);
-  if(profile)return profileSource(normalizeSource(profile),method);
+  if(profile)return resolveSharedSecret(env,profileSource(normalizeSource(profile),method));
   const label=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+id).first();
-  return (label?.value||(id==='azlink'?'quick':'auto'))===method?base:null;
+  return (label?.value||(id==='azlink'?'quick':'auto'))===method?resolveSharedSecret(env,base):null;
 }
-export function viewSecretName(source){return creationSecret(source)+(source.view_auth?'_VIEW':'');}
-export function sourceToken(env,source,kind='create'){const key=kind==='view'?viewSecretName(source):creationSecret(source);return typeof env[key]==='string'?env[key].trim():'';}
+export function viewSecretName(source){return source.view_auth?ownCreationSecret(source)+'_VIEW':creationSecret(source);}
+export function sourceToken(env,source,kind='create'){
+ if(source.shared_secret_id&&!(kind==='view'&&source.view_auth)&&source.shared_secret_valid!==true)return '';
+ const key=kind==='view'?viewSecretName(source):creationSecret(source);return typeof env[key]==='string'?env[key].trim():'';
+}
 export function viewReady(env,source){return Boolean(source?.view_url&&source.view_path&&(!(source.view_auth||source.view_url.includes('{token}'))||sourceToken(env,source,'view')));}
 export function sourceReady(env,source){
   const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
