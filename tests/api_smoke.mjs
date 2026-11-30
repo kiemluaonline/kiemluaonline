@@ -2895,3 +2895,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal((await call('/api/admin/link-sources','POST',{...consumer,shared_secret_id:''},admCookie)).data.source.secret_name,'LINK_PROVIDER_TOKEN_SHARE_USER');
  console.log('PASS: shared Secret settings, protected owner, backwards compatibility and independent source IDs.');
 }
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=client.slice(client.indexOf('function sourceApiLabel('),client.indexOf('function sourceProfileForm('));
+ const sourceMethods=[['developer','Developer API'],['quick','Quick Link'],['other','API khác']];
+ const choices=new Function('sourceMethods',code+'\nreturn sourceTestChoices;')(sourceMethods);
+ const source={create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}',profiles:{developer:{create_url:'https://api.phienchoso.com/review-dev.php?token={token}'}}};
+ assert.deepEqual(choices(source).map(([method,title])=>[method,title]),[['','API chính · Từ Khóa (.tk)'],['developer','Developer API riêng · Review (.rv)']]);
+ const forms=client.slice(client.indexOf('function sourceProfileForm('),client.indexOf('async function adminSources('));
+ assert.equal((forms.match(/data-form="link-source-test"/g)||[]).length,1);
+ assert.match(forms,/Cấu hình API và Secret/);assert.doesNotMatch(forms,/Thêm \/ sửa các hình thức tạo link/);
+ console.log('PASS: single API settings group and explicit saved-profile test choice.');
+}
