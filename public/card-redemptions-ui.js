@@ -15,7 +15,7 @@ export async function cardRedemptionsPage(ctx){
  const freeFrom=Number(data.free_from_vnd)||Infinity,initialFee=Number(data.denominations?.[0]||0)>=freeFrom?0:fee;
  const choices=(name,values,label)=>values.map((v,i)=>`<label class="cards-choice"><input type="radio" name="${name}" value="${esc(v)}" required ${i===0?'checked':''} ${data.enabled?'':'disabled'}><span>${esc(label(v))}</span></label>`).join('');
  return `<div class="cards-page">
-  ${heading('🎁 Đổi Lúa lấy thẻ cào','Đổi Lúa thành thẻ cào điện thoại. Mã thẻ chỉ hiện cho tài khoản đã được phát thẻ.')}
+  ${heading('🎁 Đổi Lúa lấy thẻ cào','Đổi Lúa thành thẻ cào điện thoại. Mã thẻ được gửi qua Telegram hoặc hiển thị trong lịch sử của bạn.')}
   <div class="cards-hero"><div><span class="cards-hero-kicker">TRẠM CÓ LÚA • THẺ ĐIỆN THOẠI</span><h2>Đổi Lúa, nhận thẻ cào 🌾</h2>
     <p>Chọn nhà mạng và mệnh giá. Admin kiểm tra và phát mã thẻ thật; website không tự tạo mã thẻ.</p></div>
     <div class="cards-hero-icon" aria-hidden="true">🎁</div></div>
@@ -39,12 +39,12 @@ export async function cardRedemptionsPage(ctx){
       </div>
      <p class="cards-note">Tỷ giá đổi hiện tại: ${rate?money(rate)+' Lúa = 1 VNĐ':'Chưa thiết lập'}. Số Lúa cần đổi được tính theo mệnh giá và tỷ giá hiện hành. Khi gửi yêu cầu, Lúa được giữ tạm để tránh đổi trùng.</p>
      <button class="btn cards-primary" type="submit" ${data.enabled?'':'disabled'}>🎁 Gửi yêu cầu đổi thẻ</button>
-     <p class="cards-note">Chỉ nhập yêu cầu khi bạn muốn đổi thật. Nếu Admin từ chối, hệ thống hoàn đủ Lúa về ví. Mã thẻ chỉ được hiển thị sau khi phát thành công.</p>
+     <p class="cards-note">Chỉ nhập yêu cầu khi bạn muốn đổi thật. Nếu Admin từ chối, hệ thống hoàn đủ Lúa về ví. Mã thẻ chỉ được cung cấp sau khi phát thành công.</p>
    </form>
    <section class="card cards-howto"><h3>Quy trình nhận thẻ</h3>
      <ol><li><b>Gửi yêu cầu</b><span>Chọn nhà mạng và mệnh giá phù hợp với số Lúa.</span></li>
       <li><b>Admin duyệt</b><span>Yêu cầu được kiểm tra; Lúa đã được giữ tạm.</span></li>
-      <li><b>Nhận mã thẻ</b><span>Khi Admin phát thẻ thật, bạn xem seri và mã nạp ở lịch sử bên dưới.</span></li></ol>
+      <li><b>Nhận mã thẻ</b><span>Khi Admin phát thẻ thật, bạn nhận mã qua Telegram nếu đã liên kết; nếu chưa liên kết hoặc gửi không thành công, xem tại lịch sử bên dưới.</span></li></ol>
      <p class="cards-note">Không chia sẻ mã thẻ hoặc seri với người khác. Website không tự nạp tiền vào điện thoại.</p>
    </section>
   </div>
@@ -55,6 +55,7 @@ export async function cardRedemptionsPage(ctx){
       <div><small>Seri thẻ</small><code>${esc(i.card_details.serial)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.serial)}">Sao chép seri</button></div>
       <div><small>Mã nạp thẻ</small><code>${esc(i.card_details.pin)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.pin)}">Sao chép mã thẻ</button></div>
       <p class="cards-note">Mã chỉ dành cho tài khoản của bạn. Hãy giữ bí mật mã thẻ.</p></div></details>`:''}
+    ${i.telegram_delivered?`<p class="cards-success">✓ Đã gửi mã thẻ qua Telegram. Nếu chưa nhận được, vui lòng liên hệ Admin và cung cấp mã lệnh.</p>`:''}
     ${i.delivery_error?`<div class="cards-warning">${esc(i.delivery_error)}</div>`:''}
     ${i.status==='rejected'?`<p class="cards-refunded">Đơn bị từ chối; Lúa đã được hoàn vào ví.</p>`:''}
   </article>`).join('')}</div>`:`<div class="card cards-empty">Chưa có yêu cầu đổi thẻ cào nào.</div>`}
