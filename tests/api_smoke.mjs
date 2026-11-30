@@ -67,7 +67,7 @@ assert.match(frontendForWelcome,/function startPaidRotation\(\)/);
 assert.match(frontendForWelcome,/recent_payments/);
 assert.doesNotMatch(frontendForWelcome,/data-action="paid-next"/,'Paid ticker must be fully automatic without arrows');
 assert.doesNotMatch(frontendForWelcome,/paid-rotation-count/,'Do not show the 2\/2 counter');
-assert.match(frontendForWelcome,/paid-slide-progress/,'Automatic ticker retains a subtle progress animation');
+assert.doesNotMatch(frontendForWelcome,/paid-slide-progress/,'Approved payment ticker has no progress bar');
 assert.match(frontendForWelcome,/id="global-payment-wrap"/,'Payment banner must be global to member pages');
 assert.match(frontendForWelcome,/initGlobalPaidCard\(user\.id\)/);
 assert.match(frontendForWelcome,/function taskPaymentCard\(d\)/);

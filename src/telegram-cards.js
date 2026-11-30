@@ -24,7 +24,7 @@ async function enabled(e){
 export async function telegramMemberStatus(e,id){
  if(!await enabled(e))return {enabled:false};
  const r=await e.DB.prepare('SELECT chat_id,challenge,expires_at FROM telegram_card_links WHERE user_id=?').bind(id).first();
- return {enabled:true,linked:Boolean(r?.chat_id),pending:!r?.chat_id&&r?.expires_at>Date.now()&&r.challenge?'https://t.me/'+BOT+'?start='+r.challenge:null};
+ return {enabled:true,linked:Boolean(r?.chat_id),account_hint:r?.chat_id?'…'+String(r.chat_id).slice(-4):null,pending:!r?.chat_id&&r?.expires_at>Date.now()&&/^[a-f0-9]{48}$/.test(r.challenge||'')?'https://t.me/'+BOT+'?start='+r.challenge:null};
 }
 export async function telegramAdminStatus(e){return {token_ready:ready(e),enabled:await enabled(e)};}
 export async function telegramCardsAPI(req,e,H){
@@ -34,12 +34,19 @@ export async function telegramCardsAPI(req,e,H){
   if(!await enabled(e))return json({ok:true});
   const u=await readBody(req,65536),msg=u.message;
   if(msg?.chat?.type!=='private'||!Number.isSafeInteger(msg.chat.id)||msg.chat.id!==msg.from?.id)return json({ok:true});
-  const chat=String(msg.chat.id),match=String(msg.text||'').match(/^\/start(?:@TramCoLuaBot)? ([a-f0-9]{32})$/i);
+  const chat=String(msg.chat.id),match=String(msg.text||'').match(/^\/start(?:@TramCoLuaBot)?(?: ([a-f0-9]{48}))?$/i);
   if(!match)return json({ok:true});
-  const challenge=match[1].toLowerCase(),now=Date.now();
-  await db.prepare("UPDATE telegram_card_links SET pending_chat_id=?,confirmation=? WHERE challenge=? AND chat_id IS NULL AND pending_chat_id IS NULL AND expires_at>? AND attempts<5 AND NOT EXISTS(SELECT 1 FROM telegram_card_links WHERE chat_id=?)").bind(chat,rnd(6).toUpperCase(),challenge,now,chat).run();
-  const r=await db.prepare("SELECT confirmation FROM telegram_card_links WHERE challenge=? AND pending_chat_id=? AND chat_id IS NULL AND expires_at>? AND attempts<5").bind(challenge,chat,now).first();
-  if(r?.confirmation)await bot(e,'sendMessage',{chat_id:chat,text:'🌾 Trạm Có Lúa\nMã xác nhận: '+r.confirmation+'\nQuay lại website nhập mã trong 10 phút. Không chia sẻ mã.',protect_content:true});
+  const go={inline_keyboard:[[{text:'Quay lại Trạm Có Lúa',url:'https://nhiemvu.click/?telegram=cards'}]]};
+  let text='🌾 Trạm Có Lúa\nHãy mở mục Đổi thẻ cào trên website và bấm Liên kết Telegram để tạo liên kết mới.';
+  if(match[1]){
+   const now=Date.now(),challenge=match[1].toLowerCase();
+   // Single conditional write; consume the bearer challenge and refuse existing chat ownership.
+   const result=await db.prepare("UPDATE telegram_card_links SET chat_id=?,challenge=NULL,pending_chat_id=NULL,confirmation=NULL,expires_at=0,attempts=0 WHERE challenge=? AND chat_id IS NULL AND expires_at>? AND NOT EXISTS(SELECT 1 FROM telegram_card_links t WHERE t.chat_id=?)").bind(chat,challenge,now,chat).run();
+   if(result.meta?.changes)text='🌾 Trạm Có Lúa\n✅ Liên kết Telegram thành công!\nBạn sẽ nhận thẻ cào đã được Admin phát tại đây. Hãy quay lại website để kiểm tra. Nếu liên kết nhầm, hãy hủy ngay trên website.';
+   else text='🌾 Trạm Có Lúa\nLiên kết đã hết hạn, đã được sử dụng hoặc Telegram này đã liên kết tài khoản khác. Hãy quay lại website để kiểm tra.';
+  }
+  // A failed acknowledgement must not undo a successfully saved link.
+  await bot(e,'sendMessage',{chat_id:chat,text,reply_markup:go,protect_content:true}).catch(()=>{});
   return json({ok:true});
  }
  if(p==='/api/admin/telegram/cards'){
@@ -60,21 +67,15 @@ export async function telegramCardsAPI(req,e,H){
  if(!await enabled(e))fail(409,'Telegram chưa được kích hoạt.');
  const b=await readBody(req);
  if(b.action==='start'){
-  const r=await db.prepare("INSERT INTO telegram_card_links(user_id,challenge,expires_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET challenge=excluded.challenge,expires_at=excluded.expires_at,pending_chat_id=NULL,confirmation=NULL,attempts=0 WHERE telegram_card_links.chat_id IS NULL").bind(me.id,rnd(16),Date.now()+600000).run();
+  const r=await db.prepare("INSERT INTO telegram_card_links(user_id,challenge,expires_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET challenge=excluded.challenge,expires_at=excluded.expires_at,pending_chat_id=NULL,confirmation=NULL,attempts=0 WHERE telegram_card_links.chat_id IS NULL").bind(me.id,rnd(24),Date.now()+600000).run();
   if(!r.meta?.changes)fail(409,'Tài khoản đã liên kết.');
-  return json({ok:true,message:'Mở Bot và lấy mã xác nhận.'});
+  return json({ok:true,message:'Mở Bot và bấm Start để liên kết.',...(await telegramMemberStatus(e,me.id))});
  }
  if(b.action==='unlink'){
   await db.prepare('DELETE FROM telegram_card_links WHERE user_id=?').bind(me.id).run();
   return json({ok:true,message:'Đã hủy liên kết Telegram.'});
  }
- if(b.action==='confirm'){
-  const code=String(b.code||'').trim().toUpperCase(),now=Date.now();
-  if(!/^[A-F0-9]{12}$/.test(code))fail(400,'Nhập mã xác nhận 12 ký tự.');
-  const r=await db.prepare("UPDATE telegram_card_links SET chat_id=pending_chat_id,pending_chat_id=NULL,challenge=NULL,confirmation=NULL,expires_at=0,attempts=0 WHERE user_id=? AND chat_id IS NULL AND pending_chat_id IS NOT NULL AND confirmation=? AND expires_at>? AND attempts<5 AND NOT EXISTS(SELECT 1 FROM telegram_card_links t WHERE t.chat_id=telegram_card_links.pending_chat_id)").bind(me.id,code,now).run();
-  if(!r.meta?.changes){await db.prepare("UPDATE telegram_card_links SET attempts=attempts+1 WHERE user_id=? AND chat_id IS NULL AND expires_at>? AND attempts<5").bind(me.id,now).run();fail(409,'Mã sai, hết hạn hoặc Telegram đã liên kết tài khoản khác.');}
-  return json({ok:true,message:'Đã liên kết Telegram.'});
- }
+ if(b.action==='confirm')fail(409,'Vui lòng tạo liên kết Telegram mới, không cần nhập mã.');
  fail(400,'Thao tác không hợp lệ.');
 }
 export async function sendCardTelegram(e,row,serial,pin){

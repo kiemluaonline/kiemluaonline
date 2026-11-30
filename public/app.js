@@ -1,6 +1,6 @@
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
-import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-telegram-cards';
+import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-telegram-auto';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -850,6 +850,7 @@ function validMenu(user,view){
 function restoreMenu(){
  const user=state.me.user;
  state.payoutMethod='bank';
+ if(user.role==='member'&&new URLSearchParams(location.search).get('telegram')==='cards'){state.payoutMethod='card';const url=new URL(location.href);url.searchParams.delete('telegram');history.replaceState(history.state,'',url);return 'withdrawals';}
  try{
   const saved=JSON.parse(sessionStorage.getItem(menuKey(user))||'null');
   if(user.role==='member'&&(saved?.view==='cards'||saved?.payoutMethod==='card'))state.payoutMethod='card';
@@ -2337,6 +2338,20 @@ document.addEventListener('visibilitychange',()=>{
  // Trình duyệt trên điện thoại có thể kích hoạt visibilitychange trước pageshow.
  if(!document.hidden)reloadTaskPageOnHistoryReturn();
 });
+// Refresh only a pending Telegram link on return; do not interrupt other menus.
+let telegramRefreshBusy=false;
+async function refreshTelegramCardLink(){
+ const section=document.querySelector('#telegram-card-link[data-pending="1"]'),user=state.me?.user;
+ if(document.hidden||telegramRefreshBusy||!section||user?.role!=='member'||state.view!=='withdrawals'||state.payoutMethod!=='card')return;
+ telegramRefreshBusy=true;
+ try{
+  const r=await api('/api/telegram/cards');
+  if(section.isConnected&&state.me?.user?.id===user.id&&state.view==='withdrawals'&&state.payoutMethod==='card'&&(!r.pending||r.linked))await navigate('cards');
+ }catch{}finally{telegramRefreshBusy=false;}
+}
+window.addEventListener('pageshow',refreshTelegramCardLink);
+window.addEventListener('focus',refreshTelegramCardLink);
+document.addEventListener('visibilitychange',refreshTelegramCardLink);
 async function shrinkAppProof(file) {
  if (!file || !file.size) throw new Error('Bạn cần chọn ảnh chụp màn hình trước khi gửi.');
  if (file.size > 20*1024*1024) throw new Error('Ảnh gốc vượt 20 MB. Hãy chọn ảnh chụp màn hình nhỏ hơn.');

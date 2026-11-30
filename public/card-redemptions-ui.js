@@ -19,7 +19,7 @@ export async function cardRedemptionsPage(ctx){
     <p>Chọn nhà mạng và mệnh giá. Admin kiểm tra và phát mã thẻ thật; website không tự tạo mã thẻ.</p></div>
     <div class="cards-hero-icon" aria-hidden="true">🎁</div></div>
   ${!data.enabled?`<div class="cards-warning" role="status">⚠️ Chức năng đổi thẻ cào chưa được Admin mở. Bạn vẫn có thể xem lịch sử thẻ đã đổi ở phía dưới.</div>`:''}
-  ${data.telegram?.enabled?`<section class="card" style="padding:10px;margin:8px 0"><div style="display:flex;align-items:center;gap:8px"><span style="background:#229ed9;color:white;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none">➤</span><div style="flex:1;min-width:0"><strong>Nhận thẻ cào qua Telegram</strong><div class="cards-note">${data.telegram.linked?"✓ Đã liên kết":"Tự nguyện · vẫn nhận thẻ trên web"}</div></div><button type="button" class="btn alt sm" data-action="${data.telegram.linked?"card-telegram-unlink":"card-telegram-start"}">${data.telegram.linked?"Hủy liên kết":data.telegram.pending?"Tạo mã mới":"Liên kết"}</button></div>${data.telegram.pending?`<a class="btn alt" href="${esc(data.telegram.pending)}" target="_blank" rel="noopener noreferrer">Mở Bot · Bấm Start</a><form data-form="card-telegram-confirm"><label>Mã xác nhận từ Bot</label><input name="code" maxlength="12" minlength="12" required autocomplete="off" placeholder="12 ký tự"><button class="btn" type="submit">Xác nhận</button></form><p class="cards-note">Chỉ dùng Telegram của bạn. Mã hết hạn sau 10 phút.</p>`:""}</section>`:""}
+  ${data.telegram?.enabled?`<section id="telegram-card-link" data-pending="${data.telegram.pending?"1":"0"}" class="card" style="padding:10px;margin:8px 0"><div style="display:flex;align-items:center;gap:8px"><span style="background:#229ed9;color:white;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none">➤</span><div style="flex:1;min-width:0"><strong>Nhận thẻ cào qua Telegram</strong><div class="cards-note">${data.telegram.linked?"✓ Đã liên kết "+(data.telegram.account_hint||""):"Tự nguyện · vẫn nhận thẻ trên web"}</div></div><button type="button" class="btn alt sm" data-action="${data.telegram.linked?"card-telegram-unlink":"card-telegram-start"}">${data.telegram.linked?"Hủy liên kết":data.telegram.pending?"Tạo link mới":"Liên kết"}</button></div>${data.telegram.pending?`<a class="btn alt" href="${esc(data.telegram.pending)}" rel="noreferrer">Mở Bot · Bấm Start</a><p class="cards-note">Bấm Start trong Bot rồi quay lại đây. Chỉ mở link bằng Telegram của bạn, không chia sẻ link. Hết hạn sau 10 phút.</p>`:""}</section>`:""}
   <div class="cards-columns">
    <form class="card cards-exchange-form" data-form="card-redeem" data-balance="${Number(data.balance)||0}" data-fee="${fee}" data-free-from="${freeFrom}" data-rate="${rate}"><input type="hidden" name="expected_fee_lua" value="${initialFee}">
      <h3>Chọn thẻ cào muốn đổi</h3>
@@ -117,8 +117,8 @@ export async function adminCardRedemptionsPage(ctx){
 }
 export async function handleCardAction(action,el,ctx){
  if(['card-telegram-start','card-telegram-unlink','card-telegram-setup'].includes(action)){
- const admin=action==='card-telegram-setup';if(action==='card-telegram-unlink'&&!await ask('Hủy liên kết Telegram? Bạn vẫn nhận thẻ trên website.'))return true;
- const r=await ctx.api(admin?'/api/admin/telegram/cards':'/api/telegram/cards','POST',{action:action==='card-telegram-unlink'?'unlink':'start'});ctx.toast(r.message);await ctx.navigate(admin?'admin-cards':'cards');return true;
+ const admin=action==='card-telegram-setup';if(action==='card-telegram-start'&&!await ask('Chỉ mở liên kết bằng Telegram của chính bạn. Mã thẻ sẽ được gửi đến Telegram đã kết nối. Tiếp tục?'))return true;if(action==='card-telegram-unlink'&&!await ask('Hủy liên kết Telegram? Bạn vẫn nhận thẻ trên website.'))return true;
+ const r=await ctx.api(admin?'/api/admin/telegram/cards':'/api/telegram/cards','POST',{action:action==='card-telegram-unlink'?'unlink':'start'});ctx.toast(r.message);await ctx.navigate(admin?'admin-cards':'cards');if(action==='card-telegram-start'&&/^https:\/\/t\.me\/TramCoLuaBot\?start=[a-f0-9]{48}$/.test(r.pending||'')&&document.querySelector('#telegram-card-link[data-pending="1"]'))location.assign(r.pending);return true;
  }
  if(action==='card-generate-key'){
    if(!window.crypto?.getRandomValues)throw Error('Trình duyệt không hỗ trợ tạo khóa an toàn.');
@@ -146,7 +146,6 @@ export async function handleCardAction(action,el,ctx){
  toast(response.message);await navigate('admin-cards');return true;
 }
 export async function handleCardSubmit(kind,b,ctx){
- if(kind==='card-telegram-confirm'){const r=await ctx.api('/api/telegram/cards','POST',{action:'confirm',code:b.code});ctx.toast(r.message);await ctx.navigate('cards');return true;}
  if(!['card-redeem','card-settings','card-deliver'].includes(kind))return false;
  const {api,toast,navigate}=ctx;
  let response;
