@@ -402,7 +402,7 @@ const w1=await call('/api/withdrawals','POST',{amount:50000,expected_fee_lua:200
 assert.equal(w1.status,200,JSON.stringify(w1));
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,65);
 assert.equal((await call('/api/withdrawals','POST',{amount:80,bank_name:'Ngan hang A',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie,'203.0.113.10')).status,400);
-const reject=await call(`/api/admin/withdrawals/${w1.data.id}`,'POST',{status:'rejected',admin_note:'Tai khoan chua xac minh'},admCookie);
+const reject=await call(`/api/admin/withdrawals/${w1.data.id}`,'POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.'},admCookie);
 assert.equal(reject.status,200,JSON.stringify(reject));
 adjustPayoutTestWallet(userMe.data.user.id,-69960);
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,105);
@@ -2907,4 +2907,22 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal((forms.match(/data-form="link-source-test"/g)||[]).length,1);
  assert.match(forms,/Cấu hình API và Secret/);assert.doesNotMatch(forms,/Thêm \/ sửa các hình thức tạo link/);
  console.log('PASS: single API settings group and explicit saved-profile test choice.');
+}
+
+{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf("  if(act==='withdraw-admin'){");
+ const end=src.indexOf("\n }catch(err)",start);
+ assert.ok(start>=0&&end>start);
+ const code=src.slice(start,end);
+ const run=new Function('act','el','localizedConfirm','localizedPrompt','api','toast','afterAction','return (async()=>{'+code+'})()');
+ for(const confirmed of [false,true]){
+  const calls=[];let confirms=0;
+  await run('withdraw-admin',{dataset:{status:'rejected',id:'fixture'}},async message=>{confirms++;assert.match(message,/hoàn lại/);return confirmed;},async()=>{throw Error('Reject must not open keyboard');},async(...args)=>calls.push(args),()=>{},async()=>{});
+  assert.equal(confirms,1);assert.equal(calls.length,confirmed?1:0);
+  if(confirmed)assert.deepEqual(calls[0],['/api/admin/withdrawals/fixture','POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.',risk_override_note:''}]);
+ }
+ assert.match(code,/Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán/);
+ assert.match(code,/Nhập lý do tạm giữ/);
+ console.log('PASS: bank rejection confirmation only; cancellation sends no request; payment and hold safeguards retained.');
 }
