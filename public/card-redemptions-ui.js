@@ -1,7 +1,7 @@
 // Trang đổi thẻ cào: mã thẻ chỉ hiển thị cho thành viên đã được phát thẻ.
 const cardStatus={pending:'Chờ duyệt',approved:'Đã duyệt – Chờ phát thẻ',delivered:'Đã nhận thẻ',rejected:'Từ chối – Hoàn Lúa'};
 const money=v=>Number(v||0).toLocaleString('vi-VN');
-const ask=msg=>window.confirm(window.TramI18n?.translateLabel?.(msg)??msg);
+const ask=msg=>window.tlConfirm(window.TramI18n?.translateLabel?.(msg)??msg);
 export async function cardRedemptionsPage(ctx){
  const {api,esc,heading,dt}=ctx;
  let data;
@@ -20,7 +20,7 @@ export async function cardRedemptionsPage(ctx){
     <div class="cards-hero-icon" aria-hidden="true">🎁</div></div>
   ${!data.enabled?`<div class="cards-warning" role="status">⚠️ Chức năng đổi thẻ cào chưa được Admin mở. Bạn vẫn có thể xem lịch sử thẻ đã đổi ở phía dưới.</div>`:''}
   <div class="cards-columns">
-   <form class="card cards-exchange-form" data-form="card-redeem" data-fee="${fee}" data-free-from="${freeFrom}" data-rate="${rate}"><input type="hidden" name="expected_fee_lua" value="${initialFee}">
+   <form class="card cards-exchange-form" data-form="card-redeem" data-balance="${Number(data.balance)||0}" data-fee="${fee}" data-free-from="${freeFrom}" data-rate="${rate}"><input type="hidden" name="expected_fee_lua" value="${initialFee}">
      <h3>Chọn thẻ cào muốn đổi</h3>
      <fieldset class="cards-picker"><legend>Nhà mạng</legend><div class="cards-choice-grid">${choices('carrier',data.carriers||[],v=>v)}</div></fieldset>
      <fieldset class="cards-picker"><legend>Mệnh giá thẻ cào</legend><div class="cards-choice-grid">${choices('denomination_vnd',data.denominations||[],v=>money(v)+'đ')}</div></fieldset>
@@ -128,12 +128,12 @@ export async function handleCardAction(action,el,ctx){
  if(!rid)return true;
  let body;
  if(action==='card-admin-approve'){
-   if(!ask('Đã kiểm tra yêu cầu, số dư Lúa và tài khoản hợp lệ? Đây chỉ là duyệt, chưa phát mã thẻ.'))return true;
+   if(!await ask('Đã kiểm tra yêu cầu, số dư Lúa và tài khoản hợp lệ? Đây chỉ là duyệt, chưa phát mã thẻ.'))return true;
    body={action:'approved'};
  }else{
-   const note=window.prompt(window.TramI18n?.translateLabel?.('Nhập lý do từ chối đổi thẻ:')??'Nhập lý do từ chối đổi thẻ:','')||'';
+   const note=await window.tlPrompt(window.TramI18n?.translateLabel?.('Nhập lý do từ chối đổi thẻ:')??'Nhập lý do từ chối đổi thẻ:','')||'';
    if(note.trim().length<6)return true;
-   if(!ask('Từ chối yêu cầu và hoàn đủ Lúa về ví khách?'))return true;
+   if(!await ask('Từ chối yêu cầu và hoàn đủ Lúa về ví khách?'))return true;
    body={action:'rejected',note:note.trim()};
  }
  const response=await api('/api/admin/card-redemptions/'+encodeURIComponent(rid),'POST',body);
@@ -144,14 +144,16 @@ export async function handleCardSubmit(kind,b,ctx){
  const {api,toast,navigate}=ctx;
  let response;
  if(kind==='card-redeem'){
-   if(!ask('Xác nhận đổi Lúa lấy thẻ cào? Lúa sẽ được giữ tạm và chờ Admin phát mã thẻ.'))return true;
+   const form=document.querySelector('form[data-form="card-redeem"]');
+   if(form){const total=Number(b.quantity||1)*(Number(b.denomination_vnd)*Number(form.dataset.rate)+Number(b.expected_fee_lua));if(Number.isFinite(total)&&total>Number(form.dataset.balance)){toast('Số dư Lúa không đủ cho thẻ cào và phí xử lý.',true);return true;}}
+   if(!await ask('Xác nhận đổi Lúa lấy thẻ cào? Lúa sẽ được giữ tạm và chờ Admin phát mã thẻ.'))return true;
    response=await api('/api/card-redemptions','POST',{carrier:b.carrier,denomination_vnd:Number(b.denomination_vnd),quantity:Number(b.quantity||1),expected_fee_lua:Number(b.expected_fee_lua)});
    toast(response.message);await navigate('cards');
  }else if(kind==='card-settings'){
    response=await api('/api/admin/card-redemptions/settings','POST',{enabled:b.enabled});
    toast(response.message);await navigate('admin-cards');
  }else{
-   if(!ask('Bạn đã kiểm tra đây là seri và mã nạp THẺ THẬT chưa dùng? Phát mã sẽ không thể thu hồi.'))return true;
+   if(!await ask('Bạn đã kiểm tra đây là seri và mã nạp THẺ THẬT chưa dùng? Phát mã sẽ không thể thu hồi.'))return true;
    response=await api('/api/admin/card-redemptions/'+encodeURIComponent(b.id),'POST',{
      action:'delivered',serial:String(b.serial||'').trim(),pin:String(b.pin||'').trim()
    });
