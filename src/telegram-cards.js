@@ -84,7 +84,7 @@ export async function sendCardTelegram(e,row,serial,pin){
  if(!link)return 'not_linked';
  let status='failed';
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n✅ Đổi thẻ cào thành công!\nMã lệnh: '+cardCode(row.id)+'\nNhà mạng: '+row.carrier+'\nMệnh giá: '+Number(row.denomination_vnd).toLocaleString('vi-VN')+'đ\nMã thẻ: '+pin+'\nSerial: '+serial+'\nGiữ bí mật mã thẻ. Thẻ vẫn có trên website.',protect_content:true});status='sent';
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n✅ Đổi thẻ cào thành công!\nMã lệnh: '+cardCode(row.id)+'\nNhà mạng: '+row.carrier+'\nMệnh giá: '+Number(row.denomination_vnd).toLocaleString('vi-VN')+'đ\nMã thẻ: '+pin+'\nSerial: '+serial+'\nGiữ bí mật mã thẻ.',protect_content:true});status='sent';
  }catch{}
  try{await e.DB.prepare('INSERT INTO telegram_card_deliveries(redemption_id,status) VALUES(?,?) ON CONFLICT(redemption_id) DO NOTHING').bind(row.id,status).run();}catch{}
  return status;
