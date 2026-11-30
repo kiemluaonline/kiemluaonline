@@ -39,7 +39,7 @@
 .layout:not(.admin-workspace) .shop-notice-ready{border-color:#d6e2cb;background:#eef4e8;color:#28543d}
 /* Overview — retain every number, chart, description and recent task. */
 .layout:not(.admin-workspace) .member-overview{color:#244a38;gap:12px}
-.layout:not(.admin-workspace) :is(.member-overview-wallet,.member-overview-panel,.member-overview-stat){padding:16px;border-radius:14px;border-color:#dce5d8;box-shadow:0 3px 10px #264c3510}
+.layout:not(.admin-workspace) :is(.member-overview-wallet,.member-overview-panel){padding:16px;border-radius:14px;border-color:#dce5d8;box-shadow:0 3px 10px #264c3510}
 .layout:not(.admin-workspace) .member-overview-wallet{background:linear-gradient(115deg,#205c43,#2f7852);border-color:#276549;color:#fff}
 .layout:not(.admin-workspace) .member-overview-wallet>span,.layout:not(.admin-workspace) .member-overview-wallet p{color:#e2eddf}
 .layout:not(.admin-workspace) .member-overview-wallet h2{color:#f4dfa0;margin:10px 0;font-size:30px}
@@ -52,18 +52,14 @@
 .layout:not(.admin-workspace) .member-overview-goal>span{color:#846527}
 .layout:not(.admin-workspace) .member-overview-progress{background:#e8eddf;height:8px;margin:10px 0 6px}
 .layout:not(.admin-workspace) .member-overview-progress i{background:#cfb15c}
-.layout:not(.admin-workspace) .member-overview-stats{gap:9px}
-.layout:not(.admin-workspace) .member-overview-stat{padding:12px;align-items:flex-start}
-.layout:not(.admin-workspace) .member-overview-stat span,.layout:not(.admin-workspace) .member-overview-income-stats span{font-size:12px;color:#586e60}
-.layout:not(.admin-workspace) .member-overview-stat strong{font-size:25px;margin:6px 0 4px}
+.layout:not(.admin-workspace) .member-overview-income-stats span{font-size:12px;color:#586e60}
 .layout:not(.admin-workspace) .member-overview small{color:#5f7164;line-height:1.4;overflow-wrap:anywhere}
 .layout:not(.admin-workspace) .member-overview-stat.success{background:#f4f8ef;border-color:#dce8d5}
 .layout:not(.admin-workspace) .member-overview-stat.pending{background:#fcf8ed;border-color:#ebdfb9}
 .layout:not(.admin-workspace) .member-overview-stat.active{background:#fff;border-color:#dce5d8}
 .layout:not(.admin-workspace) .member-overview :is(.success,.active) strong,.layout:not(.admin-workspace) .member-overview strong:is(.success,.active){color:#286849}
 .layout:not(.admin-workspace) .member-overview .pending strong{color:#8a6927}
-.layout:not(.admin-workspace) .member-overview-stat i,.layout:not(.admin-workspace) .member-overview-income header i,.layout:not(.admin-workspace) .member-overview-recent-row>i{width:34px;height:34px;border-radius:10px;background:#eaf1e5;color:#356d4d;font-size:18px}
-.layout:not(.admin-workspace) .member-overview-stat.pending i{background:#f2e7c7;color:#846527}
+.layout:not(.admin-workspace) .member-overview-income header i,.layout:not(.admin-workspace) .member-overview-recent-row>i{width:34px;height:34px;border-radius:10px;background:#eaf1e5;color:#356d4d;font-size:18px}
 .layout:not(.admin-workspace) .member-overview-panel h3{font-size:17px}
 .layout:not(.admin-workspace) .member-overview-panel p{font-size:12px;color:#5f7164;margin:4px 0 9px}
 .layout:not(.admin-workspace) .member-overview-period{background:#f5ecd0;color:#806426;border-radius:9px;padding:4px 9px;margin:0 0 9px;font-size:11px}
@@ -76,6 +72,16 @@
 .layout:not(.admin-workspace) .member-overview-link{color:#286849;min-height:44px}
 .layout:not(.admin-workspace) .member-overview-recent-row{padding:10px 0;gap:9px;border-color:#e6ebe2}
 .layout:not(.admin-workspace) .member-overview-recent-row small{margin:4px 0}
+.layout:not(.admin-workspace) .member-overview .member-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.layout:not(.admin-workspace) .member-overview .member-overview-stats>.member-overview-stat{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto;align-items:center;justify-content:start;gap:7px;padding:6px 8px;min-height:0;height:auto;border-radius:11px}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat>i{position:static;inset:auto;grid-column:1;grid-row:1;width:30px;height:30px;border-radius:9px;background:#258ed8;color:#fff;font-size:16px}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat.success>i{background:#16ad72;color:#fff}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat.pending>i{background:#dba127;color:#fff}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat.active>i{background:#269c8b;color:#fff}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat>div{grid-column:2;grid-row:1;min-width:0}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat span{padding:0;font-size:11px;line-height:1.2}
+.layout:not(.admin-workspace) .member-overview .member-overview-stat strong{font-size:19px;line-height:1.1;margin:2px 0 0}
+
 /* Sample A task cards: the original count, status, progress and buttons remain. */
 .layout:not(.admin-workspace) .content .task-stat{border-radius:12px;background:#fff}
 .layout:not(.admin-workspace) .content .task-stat:last-child{background:#faf4e1;border-color:#e8dab1}
@@ -134,10 +140,6 @@
  .layout:not(.admin-workspace) .content .task-card-modern{padding:14px 12px 12px}
  .layout:not(.admin-workspace) .content .field input,.layout:not(.admin-workspace) .content .field select,.layout:not(.admin-workspace) .content .field textarea{font-size:16px}
  .layout:not(.admin-workspace) .member-overview-wallet,.layout:not(.admin-workspace) .member-overview-panel{padding:14px}
- .layout:not(.admin-workspace) .member-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
- .layout:not(.admin-workspace) .member-overview-stat{position:relative;display:block;padding:11px}
- .layout:not(.admin-workspace) .member-overview-stat i{width:27px;height:27px;font-size:14px;position:absolute;top:9px;right:8px}
- .layout:not(.admin-workspace) .member-overview-stat span{display:block;padding-right:28px;line-height:1.4}
  .layout:not(.admin-workspace) .member-overview-income-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
  .layout:not(.admin-workspace) .member-overview-income-stats>div{padding:7px}
  .layout:not(.admin-workspace) .member-overview-income-stats strong{font-size:15px}
@@ -146,17 +148,6 @@
  .layout:not(.admin-workspace) .member-overview-bar-track{height:90px}
 }
 @media(max-width:340px){
- .layout:not(.admin-workspace) .member-overview-stats{grid-template-columns:1fr}
  .layout:not(.admin-workspace) .member-overview-income-stats{grid-template-columns:1fr}
 }
 
-/* Final member statistic layout: override legacy mobile right-aligned icons. */
-.layout:not(.admin-workspace) .member-overview .member-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.layout:not(.admin-workspace) .member-overview .member-overview-stats>.member-overview-stat{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto;align-items:center;justify-content:start;gap:7px;padding:6px 8px;min-height:0;height:auto;border-radius:11px}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat>i{position:static;inset:auto;grid-column:1;grid-row:1;width:30px;height:30px;border-radius:9px;background:#258ed8;color:#fff;font-size:16px}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat.success>i{background:#16ad72;color:#fff}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat.pending>i{background:#dba127;color:#fff}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat.active>i{background:#269c8b;color:#fff}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat>div{grid-column:2;grid-row:1;min-width:0}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat span{padding:0;font-size:11px;line-height:1.2}
-.layout:not(.admin-workspace) .member-overview .member-overview-stat strong{font-size:19px;line-height:1.1;margin:2px 0 0}
