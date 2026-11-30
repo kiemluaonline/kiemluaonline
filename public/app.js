@@ -4,6 +4,8 @@ import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handle
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
+// One Admin card decision at a time, including both dialogs and the API request.
+let adminCardDecisionPending=false;
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('.tl-inline-dialog'))tlDialogAnchor=b;},true);
 document.addEventListener('submit',e=>{tlDialogAnchor=e.target;},true);
 function tlAsk(message,initial,entry){
@@ -2584,7 +2586,14 @@ app.addEventListener('click',async e=>{
    updateCardPreview(form);return;
   }
   if(act.startsWith('card-')){
-   if(await handleCardAction(act,el,{api,toast,navigate}))return;
+   const decision=act==='card-admin-approve'||act==='card-admin-reject';
+   if(decision&&adminCardDecisionPending)return;
+   if(decision)adminCardDecisionPending=true;
+   try{
+    if(await handleCardAction(act,el,{api,toast,navigate}))return;
+   }finally{
+    if(decision)adminCardDecisionPending=false;
+   }
   }
   if(act.startsWith('shop-')){
    if(await handleShopAction(act,el,{api,toast,navigate,state,esc}))return;
