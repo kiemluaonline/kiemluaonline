@@ -40,11 +40,8 @@ function stopPaidRotation(){
 }
 function paymentSlides(payments){
  return payments.map((p,i)=>`<div class="paid-slide" data-payment-index="${i}" ${i?'hidden':''}>
-  <div class="paid-status-line"><span class="paid-status-dot" aria-hidden="true"></span><strong>ADMIN XÁC NHẬN ĐÃ CHUYỂN</strong></div>
-  <p class="paid-highlight">${fmt(p.vnd_amount)} <span>₫</span></p>
-  <div class="paid-bank-line">Đã chuyển đến TK <b>${esc(p.masked_account)}</b></div>
-  <small class="paid-disclaimer">Ghi nhận ${dt(p.at)}. Thông tin do Admin xác nhận, không phải thông báo từ ngân hàng.</small>
-  <span class="paid-slide-progress" aria-hidden="true"></span>
+  <div class="paid-compact-head"><span class="paid-compact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="paid-compact-copy"><div class="paid-reveal"><strong>ĐÃ THANH TOÁN</strong></div><div class="paid-reveal"><p class="paid-highlight">${fmt(p.vnd_amount)} <span>₫</span></p></div></div><span class="paid-compact-rice" aria-hidden="true">🌾</span></div>
+  <div class="paid-reveal"><div class="paid-compact-meta"><span>TK <b>${esc(p.masked_account)}</b></span><span>${esc(dt(p.at))}</span></div></div>
  </div>`).join('');
 }
 function displayPaidRotation(index){
