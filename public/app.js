@@ -639,6 +639,21 @@ function getSeenNotices(){
 function saveSeenNotices(keys){
  try{localStorage.setItem(noticeStoreKey(),JSON.stringify([...keys].slice(-120)));}catch{}
 }
+function adminWorkReadStoreKey(){return 'tramco-lua.admin-work-read.v1.'+String(state.me?.user?.id||'guest');}
+function getAdminWorkRead(){
+ try{return JSON.parse(localStorage.getItem(adminWorkReadStoreKey())||'{}')||{};}catch{return {};}
+}
+function saveAdminWorkRead(read){
+ try{localStorage.setItem(adminWorkReadStoreKey(),JSON.stringify(read));}catch{}
+}
+function adminWorkUnread(n,read){
+ const last=read[n.id];
+ return !last||n.workCount>last.count||n.workRevision>last.revision;
+}
+function rememberAdminWork(n,read){
+ const last=read[n.id];
+ read[n.id]={count:n.workCount,revision:Math.max(n.workRevision,last?.revision||0)};
+}
 function noticeDate(s){
  const v=String(s||'');
  const d=Date.parse(v.includes('T')?v:v.replace(' ','T')+'Z');
@@ -653,14 +668,14 @@ async function collectHeaderNotices(){
   if(priority?.count>0)items.push({id:'admin-fraud-priority:'+priority.signature,title:'⚠️ Ưu tiên đối soát trước khi khóa',
    body:fmt(priority.active_accounts)+' tài khoản có cùng mã trình duyệt và cùng nơi nhận tiền • Chưa kết luận vi phạm',go:'admin-security',at:null,priority:true});
   const work=[
-   ['admin-reviews','Nhiệm vụ chờ duyệt',summary.pending_evidence],
-   ['admin-withdrawals','Rút tiền cần xử lý',summary.withdrawals_to_process??summary.pending_withdrawals],
-   ['admin-shop-orders','Đơn TikTok cần xử lý',summary.shop_orders_to_process],
-   ['admin-cards','Thẻ cào cần xử lý',summary.cards_to_process]
+   ['admin-reviews','Nhiệm vụ chờ duyệt',summary.pending_evidence,'reviews'],
+   ['admin-withdrawals','Rút tiền cần xử lý',summary.withdrawals_to_process??summary.pending_withdrawals,'withdrawals'],
+   ['admin-shop-orders','Đơn TikTok cần xử lý',summary.shop_orders_to_process,'shop'],
+   ['admin-cards','Thẻ cào cần xử lý',summary.cards_to_process,'cards']
   ];
-  for(const [go,title,n] of work){
+  for(const [go,title,n,key] of work){
    if(n===null||n===undefined)continue;
-   if(Number(n)>0)items.push({id:'admin-work:'+go,title,body:fmt(n)+' yêu cầu · Mở danh sách để xử lý',go,at:null,serverUnread:true});
+   items.push({id:'admin-work:'+go,title,body:fmt(n)+' yêu cầu · Mở danh sách để xử lý',go,at:null,workCount:Number(n),workRevision:Number(summary.work_notice_revisions?.[key])||0});
   }
   const missing=work.filter(([, ,n])=>n===null||n===undefined).length;
   if(missing||!priority)items.push({id:'admin-work-unavailable',title:'Chưa tải đủ trạng thái',body:'Mở tổng quan hoặc chống gian lận để kiểm tra lại.',go:'admin-overview',at:null});
@@ -739,21 +754,27 @@ async function refreshHeaderNotifications(openPanel=false){
  }
  const userId=state.me.user.id;
  try{
-  const notices=await collectHeaderNotices();
+  const collected=await collectHeaderNotices();
   if(!panel.isConnected||state.me?.user?.id!==userId)return;
-  const seen=getSeenNotices();
+  const seen=getSeenNotices(),workRead=getAdminWorkRead();
+  const notices=collected.filter(n=>n.workCount!==0);
+  for(const n of collected){
+   if(n.workCount===0||(n.workCount!==undefined&&((openPanel&&!panel.hidden)||!adminWorkUnread(n,workRead))))rememberAdminWork(n,workRead);
+  }
+  if(state.me.user.role==='admin')saveAdminWorkRead(workRead);
   if(container){
    container.innerHTML=notices.length
     ?notices.map(n=>`<button type="button" class="header-notification-item" data-go="${esc(n.go)}">
      <strong>${esc(n.title)}</strong><span>${esc(n.body)}</span>
+     ${n.workCount!==undefined?`<small>${adminWorkUnread(n,workRead)?'Chưa đọc':'Đã đọc'}</small>`:''}
      ${n.at?`<small>${dt(n.at)}</small>`:''}</button>`).join('')
     :'<p class="header-notification-empty">Hiện chưa có thông báo mới.</p>';
   }
   if(openPanel){
-   for(const n of notices){if(!n.serverUnread)seen.add(n.id);}
+   for(const n of notices){if(n.workCount===undefined&&!n.serverUnread)seen.add(n.id);}
    saveSeenNotices(seen);
   }
-  const count=notices.filter(n=>n.serverUnread||!seen.has(n.id)).length;
+  const count=notices.filter(n=>n.workCount!==undefined?adminWorkUnread(n,workRead):n.serverUnread||!seen.has(n.id)).length;
   if(badge){badge.hidden=count===0;badge.textContent=count>9?'9+':String(count);}
  }catch{
   if(openPanel&&container)container.textContent='Chưa tải được thông báo. Bạn có thể mở lại chuông để thử lần nữa.';
