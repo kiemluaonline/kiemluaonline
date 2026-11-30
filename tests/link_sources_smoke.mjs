@@ -152,3 +152,18 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  const independent=normalizeSource({...source,id:'phienchoso_tukhoa'});assert.equal(independent.host,'trafficvn.com');
  console.log('PASS: adapters use API configuration, not Admin-chosen source code.');
 }
+
+{
+ const review=normalizeSource({id:'pcs_review_custom',name:'PCS loại RV',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/review-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url'});
+ const dest='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
+ assert.deepEqual(await createSourceLink(review,dest,'fixture-secret',async(url,options)=>{const u=new URL(url);assert.equal(u.pathname,'/review-dev.php');assert.equal(u.searchParams.get('url'),dest);assert.equal(u.searchParams.get('url_duphong'),'https://nhiemvu.click/');assert.equal(options.redirect,'manual');return response({status:'success',url:'https://phienchoso.com/fixture123.rv'});}),{alias:'fixture123',shortUrl:'https://phienchoso.com/fixture123.rv'});
+ await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/fixture123.tk'})),/trả link \.tk nhưng API đã chọn yêu cầu \.rv/);
+ for(const url of ['https://phienchoso.com/nested/abc.rv','https://phienchoso.com/abc.rv?x=1','https://evil.org/abc.rv'])await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>response({status:'success',url})));
+ assert.equal(autoRewardEnabled({LINK_PROVIDER_PAID_VIEW_CONFIRMED_PCS_REVIEW_CUSTOM:'confirmed'},review),false);
+ assert.throws(()=>normalizeSource({...review,view_url:'https://api.phienchoso.com/check?alias={alias}',view_path:'views'}));
+ const env={LINK_PROVIDER_TOKEN_PCS_REVIEW_CUSTOM:'fixture-secret',DB:{prepare:()=>({bind:key=>({first:async()=>key==='link_source_config:'+review.id?{value:JSON.stringify(review)}:null})})}};
+ const cfg={link_source_id:review.id,link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true};
+ assert.deepEqual(await validateTaskSource(env,cfg,'link'),{id:review.id,creation:'api',verification:'manual'});
+ await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:'api_auto'},'link'),/Admin đối soát/);
+ console.log('PASS: separate PCS .rv Developer format, strict endpoint matching, manual review only.');
+}
