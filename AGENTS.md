@@ -21,3 +21,8 @@
 - Mọi nhãn trạng thái dùng mẫu 1: khung bo góc 10px, nền nhạt, biểu tượng tròn tương ứng trạng thái, chữ rõ; dùng chip chung, không viền chạy liên tục. Xanh thành công, vàng chờ, đỏ lỗi/khóa, xám trung tính. Không đổi ý nghĩa trạng thái.
 
 - Giữ bố cục ví Lúa cũ; số nổi bật, đơn vị Lúa dạng viên thuốc nhỏ (tl-lua-unit). Thẻ thống kê ưu tiên hai cột, icon màu bên trái, số bên phải, bo góc vừa phải; biểu đồ gọn, giữ số liệu và thông tin cần thiết. Áp dụng dần cho các module thành viên và Admin, kiểm tra từng module.
+
+## Dọn dẹp mã nguồn bắt buộc
+- Khi nâng cấp, sửa quy tắc cũ tại nguồn; hợp nhất CSS trùng và xóa mã đã bị thay thế sau khi kiểm tra nơi sử dụng. Không nối thêm lớp ghi đè vô hạn.
+- Kiểm tra thứ tự tải CSS, độ ưu tiên selector, breakpoint và các module liên quan. Giữ nguyên dữ liệu, chức năng, bảo mật; không xóa mã chưa xác minh là dư thừa.
+- Báo rõ phạm vi đã dọn, kiểm thử và phần chưa xác minh.
