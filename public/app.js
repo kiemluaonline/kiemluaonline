@@ -3,8 +3,31 @@ import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopO
 import { cardRedemptionsPage, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261128-admin-status-v7';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
-const localizedConfirm=message=>window.confirm((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message));
-const localizedPrompt=(message,defaultValue='')=>window.prompt((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message),defaultValue);
+let tlDialogAnchor=null;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('.tl-inline-dialog'))tlDialogAnchor=b;},true);
+document.addEventListener('submit',e=>{tlDialogAnchor=e.target;},true);
+function tlAsk(message,initial,entry){
+ return new Promise(resolve=>{
+  const anchor=tlDialogAnchor;
+  const scope=anchor?.isConnected?anchor.closest('form,.card,.modal,.auth-card')||anchor.parentElement:app.querySelector('.modal,.auth-card,.content')||app;
+  const panel=document.createElement('div');panel.className='tl-inline-dialog';panel.setAttribute('role','group');panel.setAttribute('aria-label','Xác nhận thao tác');
+  const title=document.createElement('strong');title.textContent=entry?'Nhập thông tin':'Xác nhận thao tác';
+  const copy=document.createElement('p');copy.textContent=message;panel.append(title,copy);
+  let input;if(entry){input=document.createElement('textarea');input.value=initial??'';input.setAttribute('aria-label',message);panel.append(input);}
+  const actions=document.createElement('div');actions.className='tl-dialog-actions';
+  const cancel=document.createElement('button'),ok=document.createElement('button');cancel.type=ok.type='button';cancel.textContent='Hủy';ok.textContent='Xác nhận';ok.className='btn';
+  let done=false;const finish=value=>{if(done)return;done=true;observer.disconnect();panel.remove();resolve(value);};
+  const observer=new MutationObserver(()=>{if(!panel.isConnected)finish(entry?null:false);});
+  cancel.onclick=()=>finish(entry?null:false);ok.onclick=()=>finish(entry?input.value:true);actions.append(cancel,ok);panel.append(actions);
+  const target=anchor?.matches('form')?anchor.querySelector('button[type="submit"]'):anchor;
+  if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
+  observer.observe(document.body,{childList:true,subtree:true});panel.scrollIntoView({block:'nearest',behavior:'smooth'});(input||cancel).focus({preventScroll:true});
+ });
+}
+window.tlConfirm=message=>tlAsk(message,'',false);
+window.tlPrompt=(message,initial='')=>tlAsk(message,initial,true);
+const localizedConfirm=message=>window.tlConfirm((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message));
+const localizedPrompt=(message,defaultValue='')=>window.tlPrompt((typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message),defaultValue);
 // Giao diện dùng dữ liệu thật từ /api. Không gán Lúa ở phía trình duyệt.
 const app = document.getElementById('app');
 // Trang chủ được viết sẵn trong HTML để cả khách và công cụ tìm kiếm đọc được.
@@ -312,7 +335,7 @@ async function leaveLinkReturn(){
  if(!c||state.me?.user?.role!=='member')return;
  // Do not navigate away while a reward receipt may be arriving.
  if(app.querySelector('form[data-form="link-return-captcha"] button[type="submit"]')?.disabled)return;
- if(!localizedConfirm('Nếu thoát bây giờ, bạn sẽ không nhận được Lúa và lượt nhiệm vụ đã sử dụng không được hoàn lại. Bạn có chắc muốn thoát?'))return;
+ if(!await localizedConfirm('Nếu thoát bây giờ, bạn sẽ không nhận được Lúa và lượt nhiệm vụ đã sử dụng không được hoàn lại. Bạn có chắc muốn thoát?'))return;
  const button=app.querySelector('[data-action="leave-link-return"]');
  const submit=app.querySelector('form[data-form="link-return-captcha"] button[type="submit"]');
  if(button?.disabled)return;
@@ -2688,9 +2711,9 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='view-fraud-account'){await showFraudAccount(el.dataset.id);return;}
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
-  if(act==='delete-link-source'){if(!localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-sources');return;}
+  if(act==='delete-link-source'){if(!await localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-sources');return;}
   if(act==='add-link-source'){
-   if(state.view!=='admin-sources'){if(!localizedConfirm('Mở trang Nguồn API? Nội dung nhiệm vụ chưa lưu sẽ không được giữ.'))return;await navigate('admin-sources');}
+   if(state.view!=='admin-sources'){if(!await localizedConfirm('Mở trang Nguồn API? Nội dung nhiệm vụ chưa lưu sẽ không được giữ.'))return;await navigate('admin-sources');}
    const panel=document.getElementById('new-link-source');if(panel){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
   }
   if(act==='admin-task-filter'){state.adminTaskFilter=el.dataset.filter==='app'?'app':'link';state.taskEdit=null;await navigate('admin-tasks');return;}
@@ -2711,7 +2734,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='edit-task'){state.taskEdit=el.dataset.id;await navigate('admin-tasks');document.querySelector('#task-form')?.scrollIntoView({behavior:'smooth'});return;}
   if(act==='reset-task'){state.taskEdit=null;await navigate('admin-tasks');return;}
   if(act==='delete-task'){
-   if(!localizedConfirm('Xóa nhiệm vụ "'+el.dataset.title+'"? Nhiệm vụ sẽ biến mất khỏi danh sách Admin và thành viên. Lịch sử và số Lúa đã phát sinh vẫn được giữ; yêu cầu đã gửi vẫn có thể duyệt. Không thể bật lại nhiệm vụ đã xóa.'))return;
+   if(!await localizedConfirm('Xóa nhiệm vụ "'+el.dataset.title+'"? Nhiệm vụ sẽ biến mất khỏi danh sách Admin và thành viên. Lịch sử và số Lúa đã phát sinh vẫn được giữ; yêu cầu đã gửi vẫn có thể duyệt. Không thể bật lại nhiệm vụ đã xóa.'))return;
    await api('/api/admin/tasks/'+encodeURIComponent(el.dataset.id),'DELETE',{});
    if(state.taskEdit===el.dataset.id)state.taskEdit=null;
    toast('Đã xóa nhiệm vụ khỏi danh sách.');await navigate('admin-tasks');return;
@@ -2721,17 +2744,17 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const type=el.dataset.lockType==='confirmed'?'confirmed':'review';
    if(el.dataset.status==='suspended'){
     if(type==='confirmed'){
-     reason=localizedPrompt('Ghi lý do xác định vi phạm nghiêm trọng (chỉ Admin xem; tối thiểu 10 ký tự):','Vi phạm nghiêm trọng quy định chống gian lận của Trạm Có Lúa.')||'';
+     reason=await localizedPrompt('Ghi lý do xác định vi phạm nghiêm trọng (chỉ Admin xem; tối thiểu 10 ký tự):','Vi phạm nghiêm trọng quy định chống gian lận của Trạm Có Lúa.')||'';
      if(reason.trim().length<10)return;
-     evidence=localizedPrompt('Nhập bằng chứng cụ thể đã đối chiếu (bắt buộc ít nhất 20 ký tự; không chỉ dựa vào IP trùng):','')||'';
+     evidence=await localizedPrompt('Nhập bằng chứng cụ thể đã đối chiếu (bắt buộc ít nhất 20 ký tự; không chỉ dựa vào IP trùng):','')||'';
      if(evidence.trim().length<20){toast('Cần mô tả bằng chứng cụ thể trước khi khóa vĩnh viễn.',true);return;}
-     if(!localizedConfirm('XÁC NHẬN KHÓA VĨNH VIỄN? Khách sẽ thấy mẫu thông báo vi phạm nghiêm trọng. Chưa tự xóa Lúa hay tự từ chối mọi giao dịch.'))return;
+     if(!await localizedConfirm('XÁC NHẬN KHÓA VĨNH VIỄN? Khách sẽ thấy mẫu thông báo vi phạm nghiêm trọng. Chưa tự xóa Lúa hay tự từ chối mọi giao dịch.'))return;
     }else{
-     reason=localizedPrompt('Nhập lý do tạm khóa để xác minh (tối thiểu 10 ký tự):','Hoạt động tài khoản cần được xác minh thêm.')||'';
+     reason=await localizedPrompt('Nhập lý do tạm khóa để xác minh (tối thiểu 10 ký tự):','Hoạt động tài khoản cần được xác minh thêm.')||'';
      if(reason.trim().length<10)return;
-     if(!localizedConfirm('Tạm khóa để xác minh và dừng duyệt/thanh toán khoản rút chưa hoàn tất?'))return;
+     if(!await localizedConfirm('Tạm khóa để xác minh và dừng duyệt/thanh toán khoản rút chưa hoàn tất?'))return;
     }
-   }else if(!localizedConfirm(type==='confirmed'?'Đây là tài khoản đã bị khóa vĩnh viễn. Bạn chắc chắn muốn khôi phục tài khoản?':'Mở lại tài khoản và tiếp tục xử lý yêu cầu rút tiền?'))return;
+   }else if(!await localizedConfirm(type==='confirmed'?'Đây là tài khoản đã bị khóa vĩnh viễn. Bạn chắc chắn muốn khôi phục tài khoản?':'Mở lại tài khoản và tiếp tục xử lý yêu cầu rút tiền?'))return;
    await api('/api/admin/users/'+encodeURIComponent(el.dataset.id),'PATCH',{
     status:el.dataset.status,suspension_type:type,suspension_reason:reason,suspension_evidence:evidence
    });
@@ -2742,7 +2765,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const isReturnApproval=el.dataset.status==='approved'&&el.dataset.returnSignal==='1';
    let riskReason='';
    if(isReturnApproval&&(el.dataset.fastReturn==='1'||el.dataset.riskHold==='1')){
-    riskReason=String(localizedPrompt(el.dataset.riskHold==='1'?'⚠️ Hồ sơ cần đối soát rủi ro. Nhập căn cứ đối soát độc lập (ít nhất 20 ký tự):':'⚠️ Lượt quay về dưới 20 giây. Chỉ duyệt sau khi tự đối soát độc lập. Hãy nhập bằng chứng/lý do đối soát cụ thể (ít nhất 20 ký tự):','')||'').trim();
+    riskReason=String(await localizedPrompt(el.dataset.riskHold==='1'?'⚠️ Hồ sơ cần đối soát rủi ro. Nhập căn cứ đối soát độc lập (ít nhất 20 ký tự):':'⚠️ Lượt quay về dưới 20 giây. Chỉ duyệt sau khi tự đối soát độc lập. Hãy nhập bằng chứng/lý do đối soát cụ thể (ít nhất 20 ký tự):','')||'').trim();
     if(riskReason.length<20){toast('Cần ít nhất 20 ký tự ghi rõ căn cứ đối soát; chưa cộng Lúa.',true);return;}
    }
    let selectedReward;
@@ -2767,7 +2790,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
      selectedReward=rewardChoice;
    }
    const retryAllowed=el.dataset.status==='rejected'&&el.dataset.app==='1'&&el.dataset.retry==='1';
-   if(!localizedConfirm(isReturnApproval?
+   if(!await localizedConfirm(isReturnApproval?
     'Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.':
     el.dataset.status==='approved'?'Duyệt và cộng Lúa cho nhiệm vụ?':retryAllowed?'Từ chối yêu cầu này và CHO PHÉP thành viên làm lại?':el.dataset.returnSignal==='1'?'Bạn đã đối soát kỹ và chắc chắn nhiệm vụ không hợp lệ? Không từ chối chỉ vì kết quả đối tác chưa cập nhật.':'Từ chối yêu cầu này và KHÓA lượt làm lại?'))return;
    await api('/api/admin/reviews/'+encodeURIComponent(el.dataset.id),'POST',{
@@ -2776,7 +2799,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    });toast('Đã xử lý bằng chứng.');await afterAction('admin-reviews');return;
   }
   if(act==='allow-app-retry'){
-    if(!localizedConfirm('Cho phép thành viên gửi lại nhiệm vụ App đã từ chối? Lịch sử từ chối được giữ nguyên, chưa cộng Lúa.'))return;
+    if(!await localizedConfirm('Cho phép thành viên gửi lại nhiệm vụ App đã từ chối? Lịch sử từ chối được giữ nguyên, chưa cộng Lúa.'))return;
     await api('/api/admin/reviews/'+encodeURIComponent(el.dataset.id)+'/allow-retry','POST',{});
     toast('Đã cho phép làm lại nhiệm vụ App.');await afterAction('admin-reviews');return;
   }
@@ -2785,10 +2808,10 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
     const count=single?1:Number(el.dataset.count);
     if(!['approved','rejected'].includes(status)||!['link','app','archive'].includes(category)||!Number.isSafeInteger(count)||count<1){toast('Mục xóa không hợp lệ. Hãy tải lại danh sách.',true);return;}
     const label=(status==='approved'?'Đã duyệt':'Từ chối')+' · '+({link:'Link',app:'App',archive:'Lưu trữ'})[category];
-    if(!localizedConfirm('XÓA VĨNH VIỄN ảnh/nội dung bằng chứng và dọn '+count+' hồ sơ trong mục '+label+'? Không thể khôi phục bằng chứng. Không ảnh hưởng mục khác, số Lúa hoặc giới hạn lượt.'))return;
+    if(!await localizedConfirm('XÓA VĨNH VIỄN ảnh/nội dung bằng chứng và dọn '+count+' hồ sơ trong mục '+label+'? Không thể khôi phục bằng chứng. Không ảnh hưởng mục khác, số Lúa hoặc giới hạn lượt.'))return;
     if(!single){
       const required='XOA '+count;
-      const answer=localizedPrompt('Để xác nhận xóa đúng '+count+' hồ sơ trong mục '+label+', nhập '+required+':','');
+      const answer=await localizedPrompt('Để xác nhận xóa đúng '+count+' hồ sơ trong mục '+label+', nhập '+required+':','');
       if(answer!==required){toast('Đã hủy thao tác xóa.',true);return;}
     }
     const result=await api('/api/admin/reviews/erase-scoped','POST',{confirm:'DELETE_REVIEWED_EVIDENCE',expected_count:count,status,category,...(single?{id:el.dataset.id}:{})});
@@ -2797,18 +2820,18 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='withdraw-admin'){
    let note='',riskOverride='';
    if(['approved','paid'].includes(el.dataset.status)&&el.dataset.riskLevel==='serious'){
-    riskOverride=localizedPrompt('⚠️ Tài khoản có nhiều tín hiệu rủi ro. Sau khi đối chiếu bằng chứng, nhập lý do cho phép duyệt/chi trả (ít nhất 20 ký tự):','')||'';
+    riskOverride=await localizedPrompt('⚠️ Tài khoản có nhiều tín hiệu rủi ro. Sau khi đối chiếu bằng chứng, nhập lý do cho phép duyệt/chi trả (ít nhất 20 ký tự):','')||'';
     if(riskOverride.trim().length<20)return;
    }
    if(el.dataset.status==='approved'){
-     if(!localizedConfirm('Duyệt yêu cầu rút tiền này? Yêu cầu sẽ chuyển sang Đã duyệt, chưa phải đã thanh toán.'))return;
+     if(!await localizedConfirm('Duyệt yêu cầu rút tiền này? Yêu cầu sẽ chuyển sang Đã duyệt, chưa phải đã thanh toán.'))return;
    }else if(el.dataset.status==='paid'){
-     if(!localizedConfirm('Bạn đã CHUYỂN TIỀN THẬT đúng theo thông tin nhận và kiểm tra giao dịch thành công?'))return;
-     note=localizedPrompt('Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán (bắt buộc):','')||'';
+     if(!await localizedConfirm('Bạn đã CHUYỂN TIỀN THẬT đúng theo thông tin nhận và kiểm tra giao dịch thành công?'))return;
+     note=await localizedPrompt('Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán (bắt buộc):','')||'';
      if(!note.trim())return;
    }else if(el.dataset.status==='invalid_account'){
-     if(!localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Lúa để gửi yêu cầu mới.'))return;
-   }else{note=localizedPrompt('Nhập lý do từ chối (bắt buộc):','')||'';if(!note.trim())return;}
+     if(!await localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Lúa để gửi yêu cầu mới.'))return;
+   }else{note=await localizedPrompt('Nhập lý do từ chối (bắt buộc):','')||'';if(!note.trim())return;}
    await api('/api/admin/withdrawals/'+encodeURIComponent(el.dataset.id),'POST',{status:el.dataset.status,admin_note:note,risk_override_note:riskOverride});toast('Đã xử lý yêu cầu rút tiền.');await afterAction('admin-withdrawals');return;
   }
  }catch(err){toast(err.message,true);}
@@ -2897,7 +2920,7 @@ app.addEventListener('submit',async e=>{
   }
    if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
-    if(b.kind==='create'&&!localizedConfirm('Tạo một link kiểm thử thật cho '+form.dataset.sourceName+'? Không cộng thưởng.'))return;
+    if(b.kind==='create'&&!await localizedConfirm('Tạo một link kiểm thử thật cho '+form.dataset.sourceName+'? Không cộng thưởng.'))return;
     if(output)output.textContent='Đang kiểm tra...';
     try{const r=await api('/api/admin/link-sources/check','POST',b);if(output)output.textContent=JSON.stringify(r,null,2);}
     catch(error){if(output)output.textContent=error.message||'Kiểm tra thất bại';throw error;}return;
