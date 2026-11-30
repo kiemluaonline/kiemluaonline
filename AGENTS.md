@@ -19,3 +19,5 @@
 - Khi sửa hệ thống dùng chung, rà soát các module và nơi gọi riêng; không khẳng định bao phủ 100% nếu chưa kiểm tra. Phân biệt đã commit, đã triển khai và đã kiểm thử thực tế.
 
 - Mọi nhãn trạng thái dùng mẫu 1: khung bo góc 10px, nền nhạt, biểu tượng tròn tương ứng trạng thái, chữ rõ; dùng chip chung, không viền chạy liên tục. Xanh thành công, vàng chờ, đỏ lỗi/khóa, xám trung tính. Không đổi ý nghĩa trạng thái.
+
+- Giữ bố cục ví Lúa cũ; số nổi bật, đơn vị Lúa dạng viên thuốc nhỏ (tl-lua-unit). Thẻ thống kê ưu tiên hai cột, icon màu bên trái, số bên phải, bo góc vừa phải; biểu đồ gọn, giữ số liệu và thông tin cần thiết. Áp dụng dần cho các module thành viên và Admin, kiểm tra từng module.
