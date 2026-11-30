@@ -1906,9 +1906,10 @@ const outcomeCode=outcomeClient.slice(
  outcomeClient.indexOf('async function api(',outcomeClient.indexOf('function closeTaskResultModal(){'))
 );
 assert.ok(outcomeCode.length>1500,'Task result modal renderer must exist');
+const outcomeCover={};
 const outcomeRoot={
  innerHTML:'',
- querySelector(selector){return selector==='.task-result-primary'?{focus(){}}:selector==='.task-result-cover'?{}:null;}
+ querySelector(selector){return selector==='.task-result-primary'?{focus(){}}:selector==='.task-result-cover'&&this.innerHTML?outcomeCover:null;}
 };
 const outcomeClasses=new Set();
 const outcomeDocument={
@@ -1919,15 +1920,15 @@ const outcomeDocument={
  }}
 };
 let overviewResumeCalls=0;
-const outcomeFns=new Function('document','fmt','showOverviewNotice',outcomeCode+
+const outcomeFns=new Function('document','fmt','showOverviewNotice','window',outcomeCode+
  '\nreturn {renderTaskResultModal,closeTaskResultModal};')(
- outcomeDocument,n=>String(n),()=>{overviewResumeCalls++;}
+ outcomeDocument,n=>String(n),()=>{overviewResumeCalls++;},{matchMedia:()=>({matches:true})}
 );
 outcomeFns.renderTaskResultModal({status:'approved',reward:400});
 assert.match(outcomeRoot.innerHTML,/task-result-success/);
 assert.match(outcomeRoot.innerHTML,/Hoàn thành nhiệm vụ!/);
 assert.match(outcomeRoot.innerHTML,/Bạn vừa nhận được/);
-assert.match(outcomeRoot.innerHTML,/\+400 Lúa/);
+assert.match(outcomeRoot.innerHTML,/\+<span class="tl-reward-number">400<\/span> Lúa/);
 assert.match(outcomeRoot.innerHTML,/Đã cộng Lúa/);
 assert.doesNotMatch(outcomeRoot.innerHTML,/Chờ Admin duyệt/);
 assert.ok(outcomeClasses.has('task-result-open'));
