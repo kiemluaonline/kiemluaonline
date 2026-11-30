@@ -151,7 +151,25 @@ function browserDeviceId(){
   return localStorage.getItem(DEVICE_STORAGE_KEY)===value?value:'';
  }catch{return '';}
 }
-function toast(msg,bad=false){ const t=document.getElementById('toast');t.textContent=msg;t.className='visible'+(bad?' bad':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500); }
+function inlineToast(anchor,msg,bad=false){
+ const form=anchor?.closest('form');
+ let target=anchor?.matches('form')?anchor.querySelector('button[type="submit"]')||anchor:anchor;
+ if(!target?.isConnected){
+  const kind=form?.dataset.form||anchor?.dataset.form;
+  const action=anchor?.dataset.action;
+  const candidates=kind?[...app.querySelectorAll('form[data-form]')].filter(x=>x.dataset.form===kind):action?[...app.querySelectorAll('button[data-action]')].filter(x=>x.dataset.action===action&&Object.keys(anchor.dataset).every(k=>x.dataset[k]===anchor.dataset[k])):[];
+  target=candidates.length===1?candidates[0]:null;
+  if(target?.matches('form'))target=target.querySelector('button[type="submit"]')||target;
+ }
+ const scope=target?.closest('form,.card,.modal,.auth-card')||target?.parentElement||app.querySelector('.modal,.auth-card,.content')||app;
+ const previous=scope.querySelector('.tl-inline-notice');if(previous)previous.remove();
+ const notice=document.createElement('div');notice.className='tl-inline-notice'+(bad?' bad':'');notice.setAttribute('role',bad?'alert':'status');
+ const icon=document.createElement('span');icon.className='tl-inline-icon';icon.textContent=bad?'!':'✓';icon.setAttribute('aria-hidden','true');
+ const copy=document.createElement('span');copy.textContent=String(msg);notice.append(icon,copy);
+ const close=document.createElement('button');close.type='button';close.className='tl-inline-close';close.setAttribute('aria-label','Đóng thông báo');close.textContent='×';close.addEventListener('click',()=>notice.remove());notice.append(close);
+ if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
+}
+function toast(msg,bad=false){inlineToast(null,msg,bad);}
 
 // Popup kết quả nhiệm vụ: chỉ tin trạng thái server, tuyệt đối không tự cộng Lúa ở giao diện.
 function closeTaskResultModal(){
@@ -2502,6 +2520,7 @@ app.addEventListener('click',async e=>{
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
  if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
+ const toast=(msg,bad=false)=>inlineToast(el,msg,bad);
  try{
   if(act==='payout-method'){
    if(state.me?.user?.role!=='member'||state.view!=='withdrawals'||!['bank','card'].includes(el.dataset.method))return;
@@ -2797,6 +2816,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 app.addEventListener('submit',async e=>{
  const form=e.target.closest('form[data-form]');if(!form)return;
  e.preventDefault();const kind=form.dataset.form;const b=formData(form),button=form.querySelector('button[type="submit"]');
+ const toast=(msg,bad=false)=>inlineToast(form,msg,bad);
  if(kind==='link-source-test'&&button?.disabled)return;
  if(button)button.disabled=true;
  try{
