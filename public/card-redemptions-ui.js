@@ -1,12 +1,23 @@
 // Trang đổi thẻ cào: mã thẻ chỉ hiển thị cho thành viên đã được phát thẻ.
-const cardStatus={pending:'Chờ duyệt',approved:'Đã duyệt – Chờ phát thẻ',delivered:'Đã nhận thẻ',rejected:'Từ chối – Hoàn Lúa'};
+const cardStatus={pending:'Chờ duyệt',approved:'Đã duyệt',delivered:'Đã phát thẻ',rejected:'Từ chối',held:'Tạm giữ'};
 const cardCode=id=>'#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
 const money=v=>Number(v||0).toLocaleString('vi-VN');
 const ask=msg=>window.tlConfirm(window.TramI18n?.translateLabel?.(msg)??msg);
-export async function cardRedemptionsPage(ctx){
+export function cardHistoryRows(items,ctx){const {esc,dt}=ctx;return items.map(i=>`<article class="cards-item payout-record" data-payout-status="${esc(i.status)}" data-payout-type="card" data-created-at="${esc(i.created_at)}"><div class="cards-item-top"><strong>🎁 ${esc(i.carrier)} • ${money(i.denomination_vnd)}đ</strong><span class="cards-status cards-status-${esc(i.status)}">${cardStatus[i.status]||'Đang xử lý'}</span></div>
+    <div class="cards-note">Mã lệnh: <b>${esc(cardCode(i.id))}</b></div><div class="cards-meta"><span>🌾 Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
+    ${i.status==='delivered'&&i.card_details?`<details class="cards-secret"><summary>🔐 Xem seri và mã thẻ đã nhận</summary><div class="cards-secret-panel">
+      <div><small>Seri thẻ</small><code>${esc(i.card_details.serial)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.serial)}">Sao chép seri</button></div>
+      <div><small>Mã nạp thẻ</small><code>${esc(i.card_details.pin)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.pin)}">Sao chép mã thẻ</button></div>
+      <p class="cards-note">Mã chỉ dành cho tài khoản của bạn. Hãy giữ bí mật mã thẻ.</p></div></details>`:''}
+    ${i.telegram_delivered?`<p class="cards-success">✓ Đã gửi mã thẻ qua Telegram. Nếu chưa nhận được, vui lòng liên hệ Admin và cung cấp mã lệnh.</p>`:''}
+    ${i.delivery_error?`<div class="cards-warning">${esc(i.delivery_error)}</div>`:''}
+    ${i.admin_note?`<p class="cards-note">${esc(i.admin_note)}</p>`:''}
+    ${i.status==='rejected'?`<p class="cards-refunded">Đơn bị từ chối; Lúa đã được hoàn vào ví.</p>`:''}
+  </article>`);}
+export async function cardRedemptionsPage(ctx,{includeHistory=true,initialData=null}={}){
  const {api,esc,heading,dt}=ctx;
  let data;
- try{data=await api('/api/card-redemptions');}
+ try{data=initialData||await api('/api/card-redemptions');}
  catch(err){
    return `<div class="cards-page">${heading('🎁 Đổi Lúa lấy thẻ cào','Tính năng này đang được chuẩn bị.')}
     <div class="cards-warning" role="status">⚠️ Chưa tải được chức năng đổi thẻ cào. Tính năng có thể đang chờ thiết lập hoặc kết nối máy chủ gặp sự cố. Vui lòng thử lại sau; ví Lúa của bạn không bị thay đổi bởi việc mở trang.</div></div>`;
@@ -48,17 +59,7 @@ export async function cardRedemptionsPage(ctx){
      <p class="cards-note">Không chia sẻ mã thẻ hoặc seri với người khác. Website không tự nạp tiền vào điện thoại.</p>
    </section>
   </div>
-  <div class="cards-section-head"><h3>Lịch sử đổi thẻ cào</h3><span>${items.length} yêu cầu</span></div>
-  ${items.length?`<div class="cards-history">${items.map(i=>`<article class="cards-item"><div class="cards-item-top"><strong>🎁 ${esc(i.carrier)} • ${money(i.denomination_vnd)}đ</strong><span class="cards-status cards-status-${esc(i.status)}">${cardStatus[i.status]||'Đang xử lý'}</span></div>
-    <div class="cards-note">Mã lệnh: <b>${esc(cardCode(i.id))}</b></div><div class="cards-meta"><span>🌾 Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
-    ${i.status==='delivered'&&i.card_details?`<details class="cards-secret"><summary>🔐 Xem seri và mã thẻ đã nhận</summary><div class="cards-secret-panel">
-      <div><small>Seri thẻ</small><code>${esc(i.card_details.serial)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.serial)}">Sao chép seri</button></div>
-      <div><small>Mã nạp thẻ</small><code>${esc(i.card_details.pin)}</code><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(i.card_details.pin)}">Sao chép mã thẻ</button></div>
-      <p class="cards-note">Mã chỉ dành cho tài khoản của bạn. Hãy giữ bí mật mã thẻ.</p></div></details>`:''}
-    ${i.telegram_delivered?`<p class="cards-success">✓ Đã gửi mã thẻ qua Telegram. Nếu chưa nhận được, vui lòng liên hệ Admin và cung cấp mã lệnh.</p>`:''}
-    ${i.delivery_error?`<div class="cards-warning">${esc(i.delivery_error)}</div>`:''}
-    ${i.status==='rejected'?`<p class="cards-refunded">Đơn bị từ chối; Lúa đã được hoàn vào ví.</p>`:''}
-  </article>`).join('')}</div>`:`<div class="card cards-empty">Chưa có yêu cầu đổi thẻ cào nào.</div>`}
+  ${includeHistory?`<div class="cards-section-head"><h3>Lịch sử đổi thẻ cào</h3><span>${items.length} yêu cầu</span></div>${items.length?`<div class="cards-history">${cardHistoryRows(items,ctx).join('')}</div>`:`<div class="card cards-empty">Chưa có yêu cầu đổi thẻ cào nào.</div>`}`:''}
  </div>`;
 }
 export async function adminCardRedemptionsPage(ctx){
@@ -96,7 +97,7 @@ export async function adminCardRedemptionsPage(ctx){
   </div>
   <div class="cards-warning" role="note">⚠️ Kiểm tra Chống gian lận và đối chiếu tài khoản trước khi phát thẻ, vì mã thẻ sau khi phát không thể thu hồi.</div>
   <div class="cards-section-head"><h3>Yêu cầu đổi thẻ từ thành viên</h3><span>${items.length} yêu cầu</span></div>
-  ${items.length?`<div class="cards-history">${items.map(i=>`<article class="card cards-admin-item" data-admin-status="${esc(i.status)}">
+  ${items.length?`<div class="cards-history">${items.map(i=>`<article class="card cards-admin-item" data-admin-status="${esc(i.status)}" data-payout-status="${esc(i.status)}" data-payout-type="card" data-created-at="${esc(i.created_at)}">
    <div class="cards-item-top"><strong>${esc(i.carrier)} • ${money(i.denomination_vnd)}đ</strong><span class="cards-status cards-status-${esc(i.status)}">${cardStatus[i.status]||'Đang xử lý'}</span></div>
    <p><strong>${esc(i.name)}</strong> <span class="cards-light">(${esc(i.email)})</span></p>
    <div class="cards-note">Mã lệnh: <b>${esc(cardCode(i.id))}</b></div><div class="cards-meta"><span>Giá thẻ: ${money(i.amount_lua)} Lúa</span><span>Phí: ${money(i.fee_lua)} Lúa</span><span>Tổng giữ: ${money(Number(i.amount_lua)+Number(i.fee_lua||0))} Lúa</span><span>${esc(dt(i.created_at))}</span></div>
@@ -111,6 +112,9 @@ export async function adminCardRedemptionsPage(ctx){
     <button type="submit" class="btn" ${i.account_status==='active'&&data.secret_ready?'':'disabled'}>🎁 Đã có thẻ thật – Phát mã cho khách</button>
     <p class="cards-note">Website mã hóa mã thẻ trước khi lưu. Chỉ thành viên này mới xem được sau khi bạn phát.</p>
    </form><div class="cards-admin-actions"><button type="button" class="btn danger" data-action="card-admin-reject" data-id="${esc(i.id)}">Từ chối, hoàn Lúa</button></div>`:''}
+   ${i.admin_note?`<p class="cards-note">${esc(i.admin_note)}</p>`:''}
+   ${['pending','approved'].includes(i.status)?`<button type="button" class="btn alt sm" data-action="card-admin-hold" data-id="${esc(i.id)}">Tạm giữ</button>`:''}
+   ${i.status==='held'?`<div class="cards-admin-actions"><button type="button" class="btn alt" data-action="card-admin-resume" data-id="${esc(i.id)}">Bỏ tạm giữ</button><button type="button" class="btn danger" data-action="card-admin-reject" data-id="${esc(i.id)}">Từ chối, hoàn Lúa</button></div>`:''}
    ${i.status==='delivered'?'<p class="cards-success">✓ Đã phát mã thẻ cho thành viên. Mã không hiển thị lại tại trang Admin.</p>':''}
    ${data.telegram_deliveries?.[i.id]?`<p class="cards-note">Telegram: ${data.telegram_deliveries[i.id]==="sent"?"Đã gửi":"Chưa xác nhận gửi · mã vẫn có trên website"}</p>`:""}
    ${i.status==='rejected'?'<p class="cards-refunded">Đã hoàn Lúa cho thành viên.</p>':''}
@@ -130,7 +134,7 @@ export async function handleCardAction(action,el,ctx){
    ctx.toast('Đã sao chép khóa bí mật 64 ký tự. Dán vào CARD_VOUCHER_SECRET trong Cloudflare và giữ bí mật.');
    return true;
  }
- if(!['card-admin-approve','card-admin-reject'].includes(action))return false;
+ if(!['card-admin-approve','card-admin-reject','card-admin-hold','card-admin-resume'].includes(action))return false;
  const {api,toast,navigate}=ctx;
  const rid=el.dataset.id||'';
  if(!rid)return true;
@@ -138,6 +142,11 @@ export async function handleCardAction(action,el,ctx){
  if(action==='card-admin-approve'){
    if(!await ask('Đã kiểm tra yêu cầu, số dư Lúa và tài khoản hợp lệ? Đây chỉ là duyệt, chưa phát mã thẻ.'))return true;
    body={action:'approved'};
+ }else if(action==='card-admin-hold'){
+   const note=await window.tlPrompt(window.TramI18n?.translateLabel?.('Nhập lý do tạm giữ (bắt buộc):')??'Nhập lý do tạm giữ (bắt buộc):','')||'';
+   if(!note.trim())return true;body={action:'held',note:note.trim()};
+ }else if(action==='card-admin-resume'){
+   if(!await ask('Bỏ tạm giữ và tiếp tục xử lý yêu cầu?'))return true;body={action:'resume'};
  }else{
    const note=await window.tlPrompt(window.TramI18n?.translateLabel?.('Nhập lý do từ chối đổi thẻ:')??'Nhập lý do từ chối đổi thẻ:','')||'';
    if(note.trim().length<6)return true;
