@@ -2243,3 +2243,25 @@ body.task-result-open{overflow:hidden}
 .chip:is(.approved,.paid,.active,.completed,.received,.resolved,.success,.issued){--status-bg:#e7f7ec;--status-ink:#196f48;--status-border:#b7dfc6;--status-icon:#218754;--status-mark:"✓"}
 .chip:is(.pending,.review,.processing,.provisional,.waiting){--status-bg:#fff5dc;--status-ink:#805b15;--status-border:#ead5a1;--status-icon:#a6761c;--status-mark:"◷"}
 .chip:is(.rejected,.invalid_account,.serious,.suspended,.locked,.failed,.cancelled){--status-bg:#fdecea;--status-ink:#a33434;--status-border:#edc3bf;--status-icon:#b83e3e;--status-mark:"×"}
+
+/* Compact payment announcement, approved green design. */
+.task-payment#paid-rotation,.task-payment:has(.paid-compact-head){background:linear-gradient(120deg,#e1f5e8,#f4fcf6);border:1px solid #b9dfc8;border-radius:14px;padding:12px 14px;min-height:0;box-shadow:0 4px 14px #176b4810;color:#176b48}
+.task-payment .paid-slide{min-height:0;animation:tl-paid-enter .7s cubic-bezier(.16,1,.3,1) both}
+.paid-compact-head{display:flex;align-items:center;gap:12px}
+.paid-compact-icon{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:linear-gradient(145deg,#38b87c,#17814e);display:grid;place-items:center;box-shadow:0 0 0 4px #cdebd8}
+.paid-compact-icon svg{width:26px;height:26px}
+.paid-compact-icon path{stroke-dasharray:30;animation:tl-paid-draw .7s .3s both}
+.paid-compact-copy{flex:1;min-width:0}
+.paid-compact-copy strong{display:block;font-size:11px;letter-spacing:.6px;color:#176b48}
+.task-payment .paid-compact-copy .paid-highlight{margin:0!important;font-size:28px;line-height:1.3;color:#176b48}
+.paid-compact-rice{font-size:25px}
+.paid-reveal{overflow:hidden}
+.paid-reveal>strong,.paid-reveal>.paid-highlight,.paid-compact-meta{animation:tl-paid-reveal .85s cubic-bezier(.16,1,.3,1) both}
+.paid-reveal>strong{animation-delay:.15s}
+.paid-reveal>.paid-highlight{animation-delay:.3s}
+.paid-compact-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;font-size:11px;color:#39785a;margin-top:10px;animation-delay:.5s}
+.task-payment .paid-slide-progress{display:none!important}
+@keyframes tl-paid-enter{from{opacity:0;transform:translate3d(0,-12px,0) scale(.97)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes tl-paid-reveal{from{opacity:0;transform:translate3d(0,110%,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes tl-paid-draw{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.task-payment .paid-slide,.paid-reveal>strong,.paid-reveal>.paid-highlight,.paid-compact-meta,.paid-compact-icon path{animation:none!important}}
