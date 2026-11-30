@@ -17,3 +17,5 @@
 - Khi tải lại, giữ menu hiện tại; không tự chuyển về Tổng quan.
 - Kiểm tra các luồng thành viên và Admin, cả thành công, lỗi, hủy, thao tác lặp, chuyển trang và màn hình nhỏ. Chạy kiểm tra tự động hiện có trước khi kết luận hoàn tất.
 - Khi sửa hệ thống dùng chung, rà soát các module và nơi gọi riêng; không khẳng định bao phủ 100% nếu chưa kiểm tra. Phân biệt đã commit, đã triển khai và đã kiểm thử thực tế.
+
+- Mọi nhãn trạng thái dùng mẫu 1: khung bo góc 10px, nền nhạt, biểu tượng tròn tương ứng trạng thái, chữ rõ; dùng chip chung, không viền chạy liên tục. Xanh thành công, vàng chờ, đỏ lỗi/khóa, xám trung tính. Không đổi ý nghĩa trạng thái.
