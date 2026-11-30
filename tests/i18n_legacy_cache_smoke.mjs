@@ -8,7 +8,7 @@ const calls=[];
 let confirmations=0,notifications=0;
 globalThis.window={
  TramI18n:{getLanguage:()=>'hmn'}, // legacy object has no translateLabel
- confirm:(message)=>{assert.equal(typeof message,'string');confirmations++;return true;}
+ tlConfirm:async(message)=>{assert.equal(typeof message,'string');confirmations++;return true;}
 };
 const ctx={
  api:async (path,method,body)=>{calls.push({path,method,body});return {ok:true,message:'OK'};},
@@ -37,7 +37,7 @@ assert.equal(calls[4].body.reason_code,'1');
 
 // When translation is available, use it normally.
 window.TramI18n={translateLabel:()=> 'Koj puas paub tseeb?'};
-window.confirm=(message)=>{assert.equal(message,'Koj puas paub tseeb?');return true;};
+window.tlConfirm=async(message)=>{assert.equal(message,'Koj puas paub tseeb?');return true;};
 await handleShopOrderSubmit('shop-order-reject',{id:'orderE',reason_code:'0'},ctx);
 assert.equal(calls[5].body.reason_code,'0');
 console.log('PASS: old Safari language cache cannot block TikTok order rejection, approval, settlement or product requests.');
