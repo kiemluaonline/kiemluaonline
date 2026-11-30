@@ -5,6 +5,14 @@ const pathPattern=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const readText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
 export const SOURCE_PREFIX='link_source_config:';
+export const SOURCE_IDENTITY_PREFIX='link_source_identity:';
+export function normalizeSourceIdentity(body){
+ const code=typeof body.code==='string'?body.code.trim().toLowerCase():'';
+ const name=typeof body.name==='string'?body.name.trim():'';
+ if(!slugPattern.test(code))throw Error('Mã nguồn: 2–32 ký tự, bắt đầu bằng chữ thường hoặc số; chỉ dùng chữ thường, số và gạch dưới');
+ if(name.length<2||name.length>80)throw Error('Tên nhà cung cấp cần 2–80 ký tự');
+ return {code,name};
+}
 export const SOURCE_METHOD_PREFIX='link_source_method:';
 export const SOURCE_PROFILE_PREFIX='link_source_profile:';
 export const SOURCE_PROFILES=['developer','quick','other'];
@@ -62,8 +70,9 @@ function authOptions(b,kind,url){
  if(!/^x-[a-z0-9-]{1,60}$/i.test(header)||/^(?:x-forwarded-|x-real-ip|x-tram-|x-tl-)/i.test(header))throw Error('Tên header API phải có dạng X-API-Key hoặc header X-… hợp lệ.');
  return {[kind+'_auth']:mode,[kind+'_header']:header};
 }
-const isPhienChoSoKeyword=source=>source?.id==='phienchoso_tukhoa';
-function isTextCreate(source){return source.create_format==='text'||(source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url);}
+const isPhienChoSoKeyword=source=>{try{const u=new URL(source?.create_url);return u.hostname==='api.phienchoso.com'&&u.pathname==='/tukhoa-dev.php';}catch{return false;}};
+const isAzlinkQuick=source=>source.host==='azlink.io'&&source.create_url===AZLINK_DRAFT.create_url;
+function isTextCreate(source){return source.create_format==='text'||isAzlinkQuick(source);}
 export function normalizeSource(b){
   const id=readText(b.id,32).toLowerCase();
   if(!slugPattern.test(id))throw Error('Mã nguồn: 2–32 ký tự, bắt đầu bằng chữ thường hoặc số; chỉ dùng chữ thường, số và gạch dưới');
@@ -73,13 +82,13 @@ export function normalizeSource(b){
   const create_url=template(readText(b.create_url,1500),host,'destination');
   const view_url=template(readText(b.view_url,1500),host,'alias');
   const short_path=jsonPath(readText(b.short_path,180)),alias_path=jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
-  const legacyText=id==='azlink'&&host==='azlink.io'&&create_url===AZLINK_DRAFT.create_url;
+  const legacyText=isAzlinkQuick({host,create_url});
   const format=readText(b.create_format,12)||(legacyText?'text':'json');
   if(!['json','text'].includes(format))throw Error('Định dạng tạo link không hợp lệ.');
   const textCreate=format==='text'||legacyText;
   if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
   const createAuth=authOptions(b,'create',create_url),viewAuth=authOptions(b,'view',view_url);
-  if(isPhienChoSoKeyword({id})){
+  if(isPhienChoSoKeyword({create_url})){
     if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Từ Khóa cần API JSON đúng tên miền, trường url và Admin đối soát.');
     const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
     if(u.pathname!=='/tukhoa-dev.php'||create_url.split('?')[1]?.split('&').length!==3||!create_url.includes('token={token}')||!create_url.includes('url={destination}')||u.searchParams.get('url_duphong')!=='https://nhiemvu.click/'||u.searchParams.getAll('url_duphong').length!==1)throw Error('Dùng đúng Từ Khóa Developer với URL dự phòng về trang chủ không có phiên xác minh.');
@@ -143,7 +152,7 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
   let u;try{u=new URL(link);}catch{throw diagnostic('Trường JSON chứa link không phải URL hợp lệ.');}
   // TrafficVN documents HTTPS links but its API can serialize them as HTTP.
   // Upgrade only the exact documented provider and alias routes, never fetch HTTP.
-  if(u.protocol==='http:'&&source.id==='trafficvn'&&source.host==='trafficvn.com'&&source.short_host==='trafficvn.com'&&u.hostname==='trafficvn.com'&&!u.port&&!u.username&&!u.password&&!u.hash&&!u.search&&/^\/(?:get|links)\/[A-Za-z0-9_-]{1,128}\/?$/.test(u.pathname)){
+  if(u.protocol==='http:'&&source.host==='trafficvn.com'&&source.short_host==='trafficvn.com'&&u.hostname==='trafficvn.com'&&!u.port&&!u.username&&!u.password&&!u.hash&&!u.search&&/^\/(?:get|links)\/[A-Za-z0-9_-]{1,128}\/?$/.test(u.pathname)){
     u.protocol='https:';
   }
   if(u.protocol!=='https:')throw diagnostic(u.protocol==='http:'?'API trả link HTTP, yêu cầu HTTPS.':'API trả link không dùng giao thức HTTPS.');
@@ -226,7 +235,7 @@ export async function validateTaskSource(env,body,category){
   const base=await getSource(env,config.id);
   if(!base)throw Error('Không tìm thấy nguồn rút gọn');
   const source=config.method?await getSource(env,config.id,config.method):base;
-  if(isPhienChoSoKeyword(base)&&(config.creation!=='api'||config.verification!=='manual'||body.review_mode!=='manual'))throw Error('Phiên Chợ Số – Từ Khóa chỉ dùng cấp link riêng và Admin đối soát.');
+  if((isPhienChoSoKeyword(base)||isPhienChoSoKeyword(source))&&(config.creation!=='api'||config.verification!=='manual'||body.review_mode!=='manual'))throw Error('Phiên Chợ Số – Từ Khóa chỉ dùng cấp link riêng và Admin đối soát.');
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
     if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view. Có thể lưu Tắt / nháp hoặc chọn Admin đối soát.');
