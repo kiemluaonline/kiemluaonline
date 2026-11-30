@@ -63,10 +63,22 @@ export async function cardRedemptionsAPI(req,env,H){
        FROM card_redemptions r WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100`).bind(me.id).all(),
      db.prepare('SELECT COALESCE(SUM(amount),0) AS balance FROM wallet_entries WHERE user_id=?').bind(me.id).first()
    ]);
+   const telegram=await telegramMemberStatus(env,me.id).catch(()=>({enabled:false}));
+   let sentCards=new Set();
+   if(telegram.linked){
+     try{
+       const logs=await db.prepare(`SELECT d.redemption_id FROM telegram_card_deliveries d
+         JOIN card_redemptions r ON r.id=d.redemption_id
+         WHERE r.user_id=? AND d.status='sent'`).bind(me.id).all();
+       sentCards=new Set(logs.results.map(r=>r.redemption_id));
+     }catch{} // If delivery status cannot be verified, retain website access.
+   }
    const items=[];
    for(const row of rows.results){
      const {card_payload_encrypted,rate_snapshot,...safe}=row;
-     if(row.status==='delivered'&&card_payload_encrypted){
+     if(row.status==='delivered'&&card_payload_encrypted&&sentCards.has(row.id)){
+       safe.telegram_delivered=true;
+     }else if(row.status==='delivered'&&card_payload_encrypted){
        try{
          const details=await decryptCard(env.CARD_VOUCHER_SECRET,card_payload_encrypted);
          // Chỉ thành viên sở hữu đơn mới được nhận mã thẻ rõ ràng.
@@ -77,7 +89,7 @@ export async function cardRedemptionsAPI(req,env,H){
    }
    return json({enabled,rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,
      denominations,carriers,catalog_expanded:expanded,
-     balance:Number(balance?.balance||0),redemptions:items,telegram:await telegramMemberStatus(env,me.id).catch(()=>({enabled:false}))});
+     balance:Number(balance?.balance||0),redemptions:items,telegram});
  }
  if(!isAdmin&&m==='POST'){
    if(!enabled)fail(403,'Admin chưa mở tính năng đổi thẻ cào hoặc chưa hoàn tất cấu hình.');
@@ -193,7 +205,7 @@ export async function cardRedemptionsAPI(req,env,H){
      WHERE id=? AND status='approved' AND card_payload_encrypted=''`).bind(encrypted,fingerprint,rid).run();
    if(!result.meta?.changes)fail(409,'Yêu cầu đã thay đổi; mã thẻ chưa được ghi. Hãy tải lại.');
    const telegram=await sendCardTelegram(env,row,serial,pin).catch(()=> 'failed');
-   return json({ok:true,telegram,message:'Đã phát thẻ! Mã thẻ có trên website.'+(telegram==='sent'?' Đã gửi Telegram.':telegram==='failed'?' Chưa xác nhận gửi Telegram.':'')});
+   return json({ok:true,telegram,message:'Đã phát thẻ! '+(telegram==='sent'?'Đã gửi Telegram.':telegram==='failed'?'Chưa xác nhận gửi Telegram; mã thẻ vẫn có trên website.':'Mã thẻ có trên website.')});
  }
  fail(405,'Phương thức không hỗ trợ.');
 }
