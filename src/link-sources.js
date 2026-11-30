@@ -62,6 +62,7 @@ function authOptions(b,kind,url){
  if(!/^x-[a-z0-9-]{1,60}$/i.test(header)||/^(?:x-forwarded-|x-real-ip|x-tram-|x-tl-)/i.test(header))throw Error('Tên header API phải có dạng X-API-Key hoặc header X-… hợp lệ.');
  return {[kind+'_auth']:mode,[kind+'_header']:header};
 }
+const isPhienChoSoKeyword=source=>source?.id==='phienchoso_tukhoa';
 function isTextCreate(source){return source.create_format==='text'||(source.id==='azlink'&&source.create_url===AZLINK_DRAFT.create_url);}
 export function normalizeSource(b){
   const id=readText(b.id,32).toLowerCase();
@@ -78,6 +79,11 @@ export function normalizeSource(b){
   const textCreate=format==='text'||legacyText;
   if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
   const createAuth=authOptions(b,'create',create_url),viewAuth=authOptions(b,'view',view_url);
+  if(isPhienChoSoKeyword({id})){
+    if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Từ Khóa cần API JSON đúng tên miền, trường url và Admin đối soát.');
+    const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
+    if(u.pathname!=='/tukhoa-dev.php'||create_url.split('?')[1]?.split('&').length!==3||!create_url.includes('token={token}')||!create_url.includes('url={destination}')||u.searchParams.get('url_duphong')!=='https://nhiemvu.click/'||u.searchParams.getAll('url_duphong').length!==1)throw Error('Dùng đúng Từ Khóa Developer với URL dự phòng về trang chủ không có phiên xác minh.');
+  }
   if(create_url&&!short_path&&!textCreate)throw Error('Nhập trường JSON chứa link rút gọn');
   if(view_url.includes('{destination}')||create_url.includes('{alias}'))throw Error('Biến API không đúng loại');
   // The diagnostic never approves rewards. Paid semantics still need independent reconciliation.
@@ -130,6 +136,7 @@ async function getJson(source,kind,values,token,fetcher){
 export async function createSourceLink(source,destination,token,fetcher=fetch){
   const data=await getJson(source,'create',{destination},token,fetcher);
   const plain=isTextCreate(source);
+  if(isPhienChoSoKeyword(source)&&data?.status!=='success')throw diagnostic('Phiên Chợ Số chưa xác nhận tạo link thành công.');
   const link=plain?data:valueAt(data,source.short_path);
   if(typeof link!=='string')throw diagnostic('Không tìm thấy link trong trường JSON đã cấu hình. Kiểm tra tên trường chứa link, phân biệt chữ hoa và chữ thường.');
   if(link.length>700||(token&&link.includes(token)))throw diagnostic('Link trả về không hợp lệ.');
@@ -147,7 +154,9 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
     throw diagnostic('API trả tên miền khác tên miền link rút gọn đã cấu hình.');
   }
   if(plain&&(u.search||!u.pathname.split('/').filter(Boolean).length||u.pathname==='/st'))throw diagnostic('API trả URL không phải link rút gọn trực tiếp.');
-  const alias=!plain&&source.alias_path?valueAt(data,source.alias_path):u.pathname.split('/').filter(Boolean).pop();
+  const keywordAlias=isPhienChoSoKeyword(source)&&!u.search&&/^\/([A-Za-z0-9_-]{1,128})\.tk$/.exec(u.pathname);
+  if(isPhienChoSoKeyword(source)&&!keywordAlias)throw diagnostic('Phiên Chợ Số không trả link Từ Khóa .tk hợp lệ.');
+  const alias=keywordAlias?keywordAlias[1]:!plain&&source.alias_path?valueAt(data,source.alias_path):u.pathname.split('/').filter(Boolean).pop();
   if(typeof alias!=='string'||!aliasPattern.test(alias)||(token&&alias.includes(token)))throw diagnostic('Alias trả về không hợp lệ.');
   return {alias,shortUrl:u.href};
 }
@@ -196,7 +205,7 @@ export function sourceReady(env,source){
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
 export function autoRewardEnabled(env,source){
-  return Boolean(source&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()+(source.profile_method?'_'+source.profile_method.toUpperCase():'')]==='confirmed');
+  return Boolean(source&&!isPhienChoSoKeyword(source)&&env['LINK_PROVIDER_PAID_VIEW_CONFIRMED_'+source.id.toUpperCase()+(source.profile_method?'_'+source.profile_method.toUpperCase():'')]==='confirmed');
 }
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
@@ -217,6 +226,7 @@ export async function validateTaskSource(env,body,category){
   const base=await getSource(env,config.id);
   if(!base)throw Error('Không tìm thấy nguồn rút gọn');
   const source=config.method?await getSource(env,config.id,config.method):base;
+  if(isPhienChoSoKeyword(base)&&(config.creation!=='api'||config.verification!=='manual'||body.review_mode!=='manual'))throw Error('Phiên Chợ Số – Từ Khóa chỉ dùng cấp link riêng và Admin đối soát.');
   if(config.creation==='api'&&body.is_active){
     if(body.review_mode!=='manual'||!sourceReady(env,source))throw Error('Chưa kết nối API tạo link; chọn Tắt / nháp');
     if(config.verification!=='manual'&&!viewReady(env,source))throw Error('Chưa cấu hình API kiểm tra view. Có thể lưu Tắt / nháp hoặc chọn Admin đối soát.');
