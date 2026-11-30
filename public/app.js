@@ -40,8 +40,8 @@ function stopPaidRotation(){
 }
 function paymentSlides(payments){
  return payments.map((p,i)=>`<div class="paid-slide" data-payment-index="${i}" ${i?'hidden':''}>
-  <div class="paid-compact-head"><span class="paid-compact-icon" aria-hidden="true" style="display:inline-grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#218754"><svg width="26" height="26" style="width:26px;height:26px;max-width:26px;max-height:26px" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="paid-compact-copy"><div class="paid-reveal"><strong>ĐÃ THANH TOÁN</strong></div><div class="paid-reveal"><p class="paid-highlight">${fmt(p.vnd_amount)} <span>₫</span></p></div></div><span class="paid-compact-rice" aria-hidden="true">🌾</span></div>
-  <div class="paid-reveal"><div class="paid-compact-meta"><span>TK <b>${esc(p.masked_account)}</b></span><span>${esc(dt(p.at))}</span></div></div>
+  <div class="paid-compact-head"><span class="paid-compact-icon" aria-hidden="true" style="display:inline-grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:#15956a"><svg width="20" height="20" style="width:20px;height:20px;max-width:20px;max-height:20px" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>Rút tiền thành công</strong></div>
+  <div class="paid-compact-meta"><div class="paid-details"><span>Tài khoản <b>${esc(p.masked_account)}</b></span><span>Số tiền <b class="paid-money">${fmt(p.vnd_amount)} đ</b></span></div><time>${esc(dt(p.at))}</time></div>
  </div>`).join('');
 }
 function displayPaidRotation(index){
