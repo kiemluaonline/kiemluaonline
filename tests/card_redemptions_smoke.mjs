@@ -120,6 +120,12 @@ const second=await call('/api/card-redemptions','POST',{carrier:'MobiFone',denom
 assert.equal(second.status,201);
 assert.equal(balance(),20000);
 assert.equal((await call('/api/admin/card-redemptions/'+second.data.id,'POST',{action:'approved'},'admin')).status,200);
+assert.equal((await call('/api/admin/card-redemptions/'+second.data.id,'POST',{action:'held',note:'Kiểm thử tạm giữ'},'admin')).status,200);
+const heldCard=(await call('/api/card-redemptions')).data.redemptions.find(x=>x.id===second.data.id);
+assert.equal(heldCard.status,'held');assert.equal(heldCard.admin_note,'Kiểm thử tạm giữ');assert.equal(balance(),20000);
+assert.equal((await call('/api/admin/card-redemptions/'+second.data.id,'POST',{action:'delivered',serial:'TEST123456',pin:'TEST12345678'},'admin')).status,409);
+assert.match(await cardRedemptionsPage({...viewCtx,api:async()=>(await call('/api/card-redemptions')).data}),/Tạm giữ/);
+assert.equal((await call('/api/admin/card-redemptions/'+second.data.id,'POST',{action:'approved'},'admin')).status,200);
 const denied=await call('/api/admin/card-redemptions/'+second.data.id,'POST',{action:'rejected',note:'Thẻ cào hiện đã hết, xin hoàn Lúa.'},'admin');
 assert.equal(denied.status,200);
 assert.equal(balance(),40000,'Rejected request refunds exactly once');

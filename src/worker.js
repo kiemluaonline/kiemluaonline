@@ -23,6 +23,7 @@ const encoder = new TextEncoder();
 // Phân biệt lý do STK sai mà không phải đổi CHECK constraint của D1 đang hoạt động.
 const INVALID_BANK_ACCOUNT_PREFIX = '[TL_INVALID_BANK_ACCOUNT] ';
 const WITHDRAWAL_APPROVED_PREFIX = '[TL_WITHDRAWAL_APPROVED] ';
+const WITHDRAWAL_HELD_PREFIX = '[TL_WITHDRAWAL_HELD] ';
 // Biểu phí mới tính theo VNĐ khách nhận, không sửa cài đặt/phí các lệnh cũ.
 const WITHDRAW_MIN_VND = 5000;
 const WITHDRAW_FREE_FROM_VND = 25000;
@@ -32,6 +33,8 @@ const invalidBankAccountNote = 'Số tài khoản không đúng hoặc thông ti
 function presentWithdrawal(w) {
   if (!w) return w;
   const method = w.bank_name === 'ZaloPay' ? 'zalopay' : 'bank';
+  if (w.status === 'pending' && String(w.admin_note || '').startsWith(WITHDRAWAL_HELD_PREFIX))
+    return { ...w, payment_method: method, status: 'held', admin_note: w.admin_note.slice(WITHDRAWAL_HELD_PREFIX.length) };
   if (w.status === 'pending' && String(w.admin_note || '').startsWith(WITHDRAWAL_APPROVED_PREFIX))
     return { ...w, payment_method: method, status: 'approved', admin_note: w.admin_note.slice(WITHDRAWAL_APPROVED_PREFIX.length) };
   if (w.status === 'rejected' && String(w.admin_note || '').startsWith(INVALID_BANK_ACCOUNT_PREFIX))
@@ -2673,7 +2676,8 @@ async function handler(req, env) {
     const wd = p.match(/^\/api\/admin\/withdrawals\/([^/]+)$/);
     if (m === 'POST' && wd) {
       const b = await readBody(req), status = str(b.status, 20), note = str(b.admin_note, 500);
-      if (!['approved','paid','rejected','invalid_account'].includes(status)) fail(400, 'Trạng thái rút tiền không hợp lệ.');
+      if (!['approved','paid','rejected','invalid_account','held'].includes(status)) fail(400, 'Trạng thái rút tiền không hợp lệ.');
+      if (status === 'held' && !note) fail(400, 'Cần nhập lý do tạm giữ.');
       if (status === 'rejected' && !note) fail(400, 'Cần lý do khi từ chối.');
       if (status === 'paid' && !note) fail(400, 'Nhập mã giao dịch hoặc ghi chú thanh toán thật trước khi xác nhận.');
       const w = await env.DB.prepare('SELECT * FROM withdrawals WHERE id=?').bind(wd[1]).first();
@@ -2695,6 +2699,13 @@ async function handler(req, env) {
          });
        }
       }
+      if (status === 'held') {
+        if (presentWithdrawal(w).status === 'held') fail(409, 'Yêu cầu đang tạm giữ.');
+        const changed = await env.DB.prepare("UPDATE withdrawals SET admin_note=? WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?").bind(WITHDRAWAL_HELD_PREFIX+note,w.id,String(w.admin_note||'')).run();
+        if (!changed.meta?.changes) fail(409, 'Yêu cầu đã thay đổi, vui lòng tải lại.');
+        await event(env,req,'admin_withdrawal_action',admin.id,`${w.id}:held`);
+        return json({ok:true,message:'Đã tạm giữ yêu cầu, chưa thanh toán hoặc hoàn Lúa.'});
+      }
       const wasApproved = String(w.admin_note || '').startsWith(WITHDRAWAL_APPROVED_PREFIX);
       if (status === 'approved' && wasApproved) fail(409, 'Yêu cầu đã được duyệt trước đó.');
       if (status === 'paid' && !wasApproved) fail(409, 'Bạn phải duyệt yêu cầu trước khi xác nhận đã thanh toán.');
@@ -2703,8 +2714,8 @@ async function handler(req, env) {
         // status đang có trên các D1 đã triển khai (pending/paid/rejected).
         const approvedNote = WITHDRAWAL_APPROVED_PREFIX + 'Đã duyệt, đang chờ thanh toán.';
         const result = await env.DB.prepare(`UPDATE withdrawals SET admin_note=?
-          WHERE id=? AND status='pending' AND admin_note NOT LIKE '[TL_WITHDRAWAL_APPROVED] %'`)
-          .bind(approvedNote, w.id).run();
+          WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?`)
+          .bind(approvedNote, w.id, String(w.admin_note||'')).run();
         if (!result.meta?.changes) fail(409, 'Yêu cầu đã thay đổi, vui lòng tải lại.');
         if(payoutRiskOverride)
           await event(env,req,'fraud_payout_override',admin.id,
@@ -2718,8 +2729,8 @@ async function handler(req, env) {
         ? " AND admin_note LIKE '[TL_WITHDRAWAL_APPROVED] %'" : '';
       const results = await env.DB.batch([
         env.DB.prepare(`UPDATE withdrawals SET status=?,admin_note=?,reviewed_at=CURRENT_TIMESTAMP
-          WHERE id=? AND status='pending'${condition}`)
-          .bind(dbStatus, dbNote, w.id),
+          WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?${condition}`)
+          .bind(dbStatus, dbNote, w.id, String(w.admin_note||'')),
         env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
           SELECT ?,?,(SELECT -hold.amount FROM wallet_entries hold WHERE hold.user_id=? AND hold.reference_type='withdraw_hold' AND hold.reference_id=? LIMIT 1),'Hoàn toàn bộ Lúa rút và phí','withdraw_refund',? WHERE ?='rejected' AND EXISTS
           (SELECT 1 FROM withdrawals WHERE id=? AND status='rejected')
