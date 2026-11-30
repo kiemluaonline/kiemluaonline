@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS telegram_card_links (user_id TEXT PRIMARY KEY REFERENCES users(id),chat_id TEXT UNIQUE,challenge TEXT UNIQUE,pending_chat_id TEXT,confirmation TEXT,expires_at INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS telegram_card_deliveries (redemption_id TEXT PRIMARY KEY REFERENCES card_redemptions(id),status TEXT NOT NULL CHECK(status IN ('sent','failed')),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);

@@ -1,3 +1,4 @@
+import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram} from './telegram-cards.js';
 // Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
 export const CARD_DENOMINATIONS=Object.freeze([10000,20000,50000,100000,200000,500000]);
@@ -76,7 +77,7 @@ export async function cardRedemptionsAPI(req,env,H){
    }
    return json({enabled,rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,
      denominations,carriers,catalog_expanded:expanded,
-     balance:Number(balance?.balance||0),redemptions:items});
+     balance:Number(balance?.balance||0),redemptions:items,telegram:await telegramMemberStatus(env,me.id).catch(()=>({enabled:false}))});
  }
  if(!isAdmin&&m==='POST'){
    if(!enabled)fail(403,'Admin chưa mở tính năng đổi thẻ cào hoặc chưa hoàn tất cấu hình.');
@@ -128,7 +129,8 @@ export async function cardRedemptionsAPI(req,env,H){
       FROM card_redemptions r JOIN users u ON u.id=r.user_id
       ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
       r.created_at DESC LIMIT 200`).all();
-   return json({enabled:switchValue==='1',secret_ready:secretReady,
+   let telegram_deliveries={};if(env.TELEGRAM_BOT_TOKEN){try{const logs=await db.prepare('SELECT redemption_id,status FROM telegram_card_deliveries ORDER BY created_at DESC LIMIT 500').all();telegram_deliveries=Object.fromEntries(logs.results.map(r=>[r.redemption_id,r.status]));}catch{}}
+   return json({telegram:await telegramAdminStatus(env),telegram_deliveries,enabled:switchValue==='1',secret_ready:secretReady,
      rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,redemptions:rows.results,
      denominations,carriers,catalog_expanded:expanded});
  }
@@ -188,7 +190,8 @@ export async function cardRedemptionsAPI(req,env,H){
      card_payload_encrypted=?,card_serial_fingerprint=?,delivered_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
      WHERE id=? AND status='approved' AND card_payload_encrypted=''`).bind(encrypted,fingerprint,rid).run();
    if(!result.meta?.changes)fail(409,'Yêu cầu đã thay đổi; mã thẻ chưa được ghi. Hãy tải lại.');
-   return json({ok:true,message:'Đã phát thẻ! Chỉ thành viên nhận thẻ mới xem được seri và mã thẻ.'});
+   const telegram=await sendCardTelegram(env,row,serial,pin).catch(()=> 'failed');
+   return json({ok:true,telegram,message:'Đã phát thẻ! Mã thẻ có trên website.'+(telegram==='sent'?' Đã gửi Telegram.':telegram==='failed'?' Chưa xác nhận gửi Telegram.':'')});
  }
  fail(405,'Phương thức không hỗ trợ.');
 }

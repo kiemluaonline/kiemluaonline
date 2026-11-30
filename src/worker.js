@@ -3,6 +3,7 @@ import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-r
 import { checkLinkProxy } from './link-proxy.js';
 import { shopAPI } from './shop.js';
 import { shopOrdersAPI } from './shop-orders.js';
+import { telegramCardsAPI } from './telegram-cards.js';
 import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
@@ -1250,7 +1251,9 @@ const isPath = (p, prefix) => p.startsWith(prefix);
 async function handler(req, env) {
   const u = new URL(req.url), p = u.pathname, m = req.method;
   if (!env.DB) fail(500, 'Chưa kết nối cơ sở dữ liệu D1.');
+  if(p==='/api/telegram/card-webhook')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) requireSameOrigin(req);
+  if(p==='/api/telegram/cards'||p==='/api/admin/telegram/cards')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   // Sổ tài khoản nhận tiền của chính thành viên; không áp dụng cho người dùng khác.
   if (p === '/api/payout-accounts' || p.startsWith('/api/payout-accounts/')) {
     const result=await payoutAccountsAPI(req,env,{auth,readBody,fail,json,id,str});
