@@ -1763,6 +1763,26 @@ async function adminUsers(){
   ${u.status==='suspended'?`<div class="small muted">${u.suspension_type==='confirmed'?'<strong class="red">🚫 Khóa vĩnh viễn – Đã xác minh vi phạm</strong>':'⚠ Tạm khóa – Đang xác minh'}<div>Lý do: ${esc(u.suspension_reason||'Đang xác minh')}</div>${u.suspension_type==='confirmed'&&u.suspension_evidence?`<div>Bằng chứng Admin lưu: ${esc(u.suspension_evidence)}</div>`:''}</div>`:''}</div></details>
  </article>`).join(''):empty('Chưa có thành viên')}</div></section>`;
 }
+function renderLinkReviewStatus(c){
+ if(c.category!=='link'||c.status!=='pending')return '';
+ const evidence=String(c.evidence||'');
+ if(!evidence.startsWith('[LINK_RETURN_V1]'))return '';
+ let label='';
+ if(evidence.includes('[LINK_RISK_HOLD_V1]'))label='Cần Admin đối soát · có dấu hiệu rủi ro';
+ else if(evidence.includes('[LINK_RETURN_FAST_V1]')||evidence.includes('[LINK_RETURN_RECOVERED_V1]'))label='Cần Admin đối soát · phiên đặc biệt';
+ else if(c.auto_retry_stopped===1||c.auto_retry_stopped===true)label='Cần Admin đối soát · máy đã dừng kiểm tra lại';
+ else if(c.link_verification_mode==='api_auto'&&c.auto_retry_window_open===0)label='Cần Admin đối soát · đã quá 72 giờ';
+ else if(c.link_verification_mode==='api_auto')label='Nguồn tự đối soát · chưa xác nhận duyệt';
+ else if(c.link_verification_mode==='api_view')label='Cần Admin duyệt · có Check View';
+ else if(c.link_verification_mode==='manual'||c.link_verification_mode===null)label='Cần Admin đối soát thủ công';
+ else label='Chưa tải được chế độ đối soát';
+ const stamp=Number(c.auto_retry_last);
+ const validStamp=Number.isFinite(stamp)&&stamp>0&&stamp<=8640000000000000;
+ const last=validStamp?new Date(stamp).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'';
+ const view=Number.isInteger(c.auto_retry_views)&&c.auto_retry_views>=0?' · View gần nhất: '+fmt(c.auto_retry_views):' · Chưa có kết quả view';
+ const detail=last?'Máy ghi nhận xử lý lúc '+last+view:c.link_verification_mode==='api_auto'?'Chưa có bản ghi kiểm tra lại; điều kiện tự duyệt vẫn cần được xác minh.':'';
+ return '<p class="small muted"><strong>'+esc(label)+'</strong>'+(detail?' · '+esc(detail):'')+'</p>';
+}
 function renderReviewCheckView(c){
  // Read only the server-recorded provider audit, never infer alias from member input.
  const evidence=String(c.evidence||'');
@@ -1797,7 +1817,7 @@ async function adminReviews(){
  ${filtered.length?`<div class="review-compact-list">${filtered.map(c=>`<article class="review-compact-item">
  <div class="review-compact-top"><div class="review-person"><strong>${esc(c.name)}</strong><small>${esc(c.email)}</small></div><div class="review-reward"><strong>${fmt(c.reward)} Lúa</strong>${chip(c.status)}</div></div>
  <div class="review-compact-meta"><strong>${esc(c.title)}</strong><span>${dt(c.created_at)}</span></div>
- ${c.evidence_removed?'<span class="small muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="review-photo-line"><span>📷 Đã gửi ảnh</span><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<div class="review-return-line"><strong class="green">🔗 Đã quay về và giải phép tính</strong>${c.status==='pending'?'<small>Chưa xác nhận doanh thu</small>':''}</div>${renderReviewCheckView(c)}`:''}
+ ${c.evidence_removed?'<span class="small muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="review-photo-line"><span>📷 Đã gửi ảnh</span><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<div class="review-return-line"><strong class="green">🔗 Đã quay về và giải phép tính</strong>${c.status==='pending'?'<small>Chưa xác nhận doanh thu</small>':''}</div>${renderLinkReviewStatus(c)}${renderReviewCheckView(c)}`:''}
  ${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?`<p class="review-fast-warning admin-link-risk-warning">⚠️ Quay về quá nhanh · cần đối soát riêng</p>`:''}
  ${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'<p class="review-fast-warning">⚠️ Ưu tiên đối soát · tạm giữ tự động cộng Lúa</p>':''}
  <details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng</summary>
