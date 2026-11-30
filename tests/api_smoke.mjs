@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/worker.js';
+import { adminOperationsPage, adminOverviewPage } from '../public/admin-dashboard-ui.js';
 
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url),'utf8'));
@@ -2689,9 +2690,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const nav=new Function('state','esc',navCode+sidebar+'\nreturn {nav:ADMIN_NAV,render:renderSidebarNav};')({view:'admin-overview'},String);
  const html=nav.render(nav.nav,{role:'admin'});
  for(const [key] of nav.nav)assert.ok(html.includes('data-go="'+key+'"'));
- const code=client.slice(client.indexOf('async function adminOverview(){'),client.indexOf('async function shrinkAppLogo'));
- const render=new Function('api','fmt',code+'\nreturn adminOverview;')(async()=>({total_issued_lua:123,members:2,tasks:4,pending_evidence:1,pending_withdrawals:2,withdrawals_to_process:3,shop_orders_to_process:null,cards_to_process:5,risk_events_today:7}),String);
- const overview=await render();
+ const overview=await adminOverviewPage({api:async()=>({total_issued_lua:123,members:2,tasks:4,pending_evidence:1,pending_withdrawals:2,withdrawals_to_process:3,shop_orders_to_process:null,cards_to_process:5,risk_events_today:7}),fmt:String});
  for(const key of ['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards','admin-security','admin-settings','admin-open-sources','Chưa tải được số lượng'])assert.ok(overview.includes(key));
  console.log('PASS: Admin premium overview routes, complete grouped navigation, unknown count not zero.');
 }
@@ -2755,8 +2754,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const configured=await call('/api/admin/operations','GET',undefined,admCookie);assert.equal(configured.data.security.turnstile_enabled,true);assert.equal(configured.data.security.turnstile_configured,true);assert.doesNotMatch(JSON.stringify(configured.data),/test-ops-(site|secret)/);
  delete env.AF4_TURNSTILE_SITE_KEY;delete env.AF4_TURNSTILE_SECRET_KEY;delete env.AF4_TURNSTILE_ENABLED;
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const render=new Function('api','fmt','esc','heading',client.slice(client.indexOf('async function adminOperations(){'),client.indexOf('async function adminOverview(){'))+'\nreturn adminOperations;')(async()=>({...after.data,last_run:null}),String,String,()=>'<h2>Test</h2>');
- const html=await render();assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);assert.match(html,/Anti-Fraud 4.0/);
+ const html=await adminOperationsPage({api:async()=>({...after.data,last_run:null}),fmt:String,esc:String,heading:()=>'<h2>Test</h2>'});assert.match(html,/Chưa có ghi nhận/);assert.match(html,/admin-open-sources/);assert.match(html,/Anti-Fraud 4.0/);
  console.log('PASS: Admin operations dashboard exposes real run heartbeat, source configuration status and safe queues.');
 }
 
