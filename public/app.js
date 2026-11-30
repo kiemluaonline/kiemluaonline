@@ -1642,7 +1642,7 @@ function sourceSettingsForm(source={}){
  const f=(key,...args)=>unique(field(key,...args),key),s=(key,...args)=>unique(select(key,...args),key);
  const authChoices=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key (hoặc X-…)'],['bearer','Authorization: Bearer']];
  const secret=source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA',viewSecret=source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW';
- return `<details class="source-entry" name="admin-link-source" data-source-entry data-source-id="${esc(source.id||'')}" ${source.id?'':'id="new-link-source"'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
+ return `<details class="source-entry" name="admin-link-source" data-source-entry data-source-id="${esc(source.id||'')}" ${source.id?'':'id="new-link-source" hidden'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
  <div class="source-body">
  ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.code||source.id)}</code></p>`:''}
  ${source.id?`<details class="source-part"><summary>${label} · Đổi mã / tên nguồn</summary><div class="source-part-body"><form data-form="link-source-identity"><input type="hidden" name="id" value="${esc(source.id)}">${f('code','Mã nguồn',source.code||source.id,'required maxlength="32"')}${f('name','Tên nhà cung cấp',source.name,'required maxlength="80"')}<p class="note">Đổi mã và tên hiển thị không đổi khóa nội bộ, Secret Cloudflare, lịch sử hoặc hạn mức.</p><button class="btn sm" type="submit">Lưu mã và tên</button></form></div></details>`:''}
@@ -1692,11 +1692,10 @@ function sourceSettingsForm(source={}){
  <details class="source-part source-danger"><summary>${label} · Xóa nguồn</summary><div class="source-part-body"><button type="button" class="btn danger sm" data-action="delete-link-source" data-id="${esc(source.id)}" data-name="${label}">Xóa ${label}</button></div></details>`:''}
  </div></details>`;
 }
-const PHIENCHOSO_KEYWORD_PRESET={id:'phienchoso_tukhoa',name:'Phiên Chợ Số – Từ Khóa',host:'api.phienchoso.com',short_host:'phienchoso.com',create_method:'developer',create_format:'json',create_auth:'query',create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url',alias_path:'',view_url:'',view_path:'',view_auth:'query',create_header:'',view_header:''};
 async function adminSources(){
  const d=await api('/api/admin/link-sources'),sources=d.sources||[];
  return `${heading('Nguồn API','Quản lý từng đối tác, độc lập với danh sách nhiệm vụ.')}
- <div class="btn-row"><button type="button" class="btn" data-action="add-link-source">＋ Thêm nguồn</button><button type="button" class="btn alt" data-go="admin-tasks">Nhiệm vụ</button></div>${sources.some(s=>[s,...Object.values(s.profiles||{})].some(p=>p.host===PHIENCHOSO_KEYWORD_PRESET.host&&p.create_url?.startsWith('https://api.phienchoso.com/tukhoa-dev.php?')))?'':'<section class="card section"><h3>Phiên Chợ Số – Từ Khóa</h3><p class="note">Developer API · cấp link .tk riêng · Admin đối soát thủ công. Chưa kích hoạt nhiệm vụ.</p><button type="button" class="btn alt" data-action="preset-phienchoso-keyword">＋ Thêm nguồn Phiên Chợ Số</button></section>'}
+ <div class="btn-row"><button type="button" class="btn" data-action="add-link-source">＋ Thêm nguồn</button><button type="button" class="btn alt" data-go="admin-tasks">Nhiệm vụ</button></div>
  <section class="card section" id="link-source-manager"><div class="ops-metrics"><div><small>Tổng nguồn</small><b>${sources.length}</b></div><div><small>Đủ cấu hình tạo link</small><b>${sources.filter(s=>s.create_ready||Object.values(s.profiles||{}).some(p=>p.create_ready)).length}</b></div></div>
  <label class="admin-search-label">Tìm nguồn<input type="search" id="source-search" placeholder="Tên hoặc mã nguồn" autocomplete="off"></label>
  ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào.</p>'}${sourceSettingsForm()}</section>`;
@@ -2778,18 +2777,9 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
   if(act==='delete-link-source'){if(!await localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-sources');return;}
-  if(act==='preset-phienchoso-keyword'){
-   const panel=document.getElementById('new-link-source'),form=panel?.querySelector('form[data-form="link-source-save"]');if(!form)return;
-   if(form.elements.id.value&&!await localizedConfirm('Thay nội dung nguồn mới chưa lưu bằng mẫu Phiên Chợ Số?'))return;
-   for(const [key,value] of Object.entries(PHIENCHOSO_KEYWORD_PRESET))if(form.elements[key])form.elements[key].value=value;
-   for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;
-   panel.open=true;form.querySelectorAll('details.source-part').forEach((part,index)=>{part.open=index<2;});
-   form.querySelector('[data-source-json-fields]').hidden=false;
-   panel.scrollIntoView({block:'start'});return;
-  }
   if(act==='add-link-source'){
    if(state.view!=='admin-sources'){if(!await localizedConfirm('Mở trang Nguồn API? Nội dung nhiệm vụ chưa lưu sẽ không được giữ.'))return;await navigate('admin-sources');}
-   const panel=document.getElementById('new-link-source');if(panel){for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
+   const panel=document.getElementById('new-link-source');if(panel){panel.hidden=false;for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
   }
   if(act==='admin-task-filter'){state.adminTaskFilter=el.dataset.filter==='app'?'app':'link';state.taskEdit=null;await navigate('admin-tasks');return;}
   if(act==='admin-queue'&&state.me?.user?.role==='admin'){
