@@ -1623,7 +1623,7 @@ function sourceProfileForm(source,method,label){
  const auth=[['query','Không cần key / {token} trong URL'],['header','Header X-API-Key'],['bearer','Authorization: Bearer']];
  const secret='LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_'+method.toUpperCase();
  return `<details class="source-part"><summary>${esc(label)} · ${p?.create_ready?'Đã cấu hình':p?'Chưa đủ cấu hình':base?.create_ready?'Dùng API hiện tại':'Chưa cấu hình'}</summary><div class="source-part-body">
- <form data-form="link-source-save" data-source-name="${esc(source.name)}"><input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(source.name)}"><input type="hidden" name="profile_method" value="${esc(method)}">
+ <form data-form="link-source-save" data-source-name="${esc(source.name)}"><input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(p?.name||source.config_name||source.name)}"><input type="hidden" name="profile_method" value="${esc(method)}">
  <p class="note">Cấu hình riêng, không ghi đè API hiện tại hoặc các hình thức khác.</p>
  ${f('host','Tên miền API',config.host||source.host,'required')}${f('short_host','Tên miền link rút gọn',config.short_host||source.short_host,'required')}
  ${f('create_url','API GET tạo link',config.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
@@ -1644,11 +1644,11 @@ function sourceSettingsForm(source={}){
  const secret=source.secret_name||'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIẾT_HOA',viewSecret=source.id?'LINK_PROVIDER_TOKEN_'+source.id.toUpperCase()+'_VIEW':'LINK_PROVIDER_TOKEN_MÃ_NGUỒN_VIEW';
  return `<details class="source-entry" name="admin-link-source" data-source-entry data-source-id="${esc(source.id||'')}" ${source.id?'':'id="new-link-source"'}><summary><strong>${source.id?label:'＋ Thêm nguồn mới'}</strong>${source.id?`<span class="source-state">${source.create_ready?'Đủ cấu hình tạo link':'Chưa đủ cấu hình'}</span>` : ''}</summary>
  <div class="source-body">
- ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.id)}</code></p>`:''}
+ ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.code||source.id)}</code></p>`:''}
+ ${source.id?`<details class="source-part"><summary>${label} · Đổi mã / tên nguồn</summary><div class="source-part-body"><form data-form="link-source-identity"><input type="hidden" name="id" value="${esc(source.id)}">${f('code','Mã nguồn',source.code||source.id,'required maxlength="32"')}${f('name','Tên nhà cung cấp',source.name,'required maxlength="80"')}<p class="note">Đổi mã và tên hiển thị không đổi khóa nội bộ, Secret Cloudflare, lịch sử hoặc hạn mức.</p><button class="btn sm" type="submit">Lưu mã và tên</button></form></div></details>`:''}
  <form data-form="link-source-save" data-source-name="${label}">
- <details class="source-part" ${source.id?'':'open'}><summary>${label} · Thông tin nguồn</summary><div class="source-part-body">
- ${f('id','Mã nguồn',source.id||'','required maxlength="32" '+(source.id?'readonly':''))}
- ${f('name','Tên nhà cung cấp',source.name||'','required maxlength="80"')}
+ <details class="source-part" ${source.id?'':'open'}><summary>${label} · Thông tin kết nối</summary><div class="source-part-body">
+ ${source.id?`<input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(source.config_name||source.name)}">`:`${f('id','Mã nguồn','','required maxlength="32"')}${f('name','Tên nhà cung cấp','','required maxlength="80"')}`}
  ${f('host','Tên miền API',source.host||'','required placeholder="example.com"')}
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
  </div></details>
@@ -1696,7 +1696,7 @@ const PHIENCHOSO_KEYWORD_PRESET={id:'phienchoso_tukhoa',name:'Phiên Chợ Số 
 async function adminSources(){
  const d=await api('/api/admin/link-sources'),sources=d.sources||[];
  return `${heading('Nguồn API','Quản lý từng đối tác, độc lập với danh sách nhiệm vụ.')}
- <div class="btn-row"><button type="button" class="btn" data-action="add-link-source">＋ Thêm nguồn</button><button type="button" class="btn alt" data-go="admin-tasks">Nhiệm vụ</button></div>${sources.some(s=>s.id===PHIENCHOSO_KEYWORD_PRESET.id)?'':'<section class="card section"><h3>Phiên Chợ Số – Từ Khóa</h3><p class="note">Developer API · cấp link .tk riêng · Admin đối soát thủ công. Chưa kích hoạt nhiệm vụ.</p><button type="button" class="btn alt" data-action="preset-phienchoso-keyword">＋ Thêm nguồn Phiên Chợ Số</button></section>'}
+ <div class="btn-row"><button type="button" class="btn" data-action="add-link-source">＋ Thêm nguồn</button><button type="button" class="btn alt" data-go="admin-tasks">Nhiệm vụ</button></div>${sources.some(s=>[s,...Object.values(s.profiles||{})].some(p=>p.host===PHIENCHOSO_KEYWORD_PRESET.host&&p.create_url?.startsWith('https://api.phienchoso.com/tukhoa-dev.php?')))?'':'<section class="card section"><h3>Phiên Chợ Số – Từ Khóa</h3><p class="note">Developer API · cấp link .tk riêng · Admin đối soát thủ công. Chưa kích hoạt nhiệm vụ.</p><button type="button" class="btn alt" data-action="preset-phienchoso-keyword">＋ Thêm nguồn Phiên Chợ Số</button></section>'}
  <section class="card section" id="link-source-manager"><div class="ops-metrics"><div><small>Tổng nguồn</small><b>${sources.length}</b></div><div><small>Đủ cấu hình tạo link</small><b>${sources.filter(s=>s.create_ready||Object.values(s.profiles||{}).some(p=>p.create_ready)).length}</b></div></div>
  <label class="admin-search-label">Tìm nguồn<input type="search" id="source-search" placeholder="Tên hoặc mã nguồn" autocomplete="off"></label>
  ${sources.length?sources.map(sourceSettingsForm).join(''):'<p class="note">Chưa thêm nguồn nào.</p>'}${sourceSettingsForm()}</section>`;
@@ -2989,6 +2989,9 @@ app.addEventListener('submit',async e=>{
   if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
+  if(kind==='link-source-identity'){
+    await api('/api/admin/link-sources/identity','POST',b);toast('Đã lưu mã và tên nguồn.');await navigate('admin-sources');reopenSource(b.id);return;
+  }
   if(kind==='link-source-save'){
     await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-sources');reopenSource(String(b.id||'').trim().toLowerCase(),b.profile_method);return;
   }
