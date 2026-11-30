@@ -1920,9 +1920,12 @@ async function handler(req, env) {
         review_mode:task.review_mode,category:task.category,task_url:task.url,
         app_no_photo:await isColorSortReferralTask(env,task),app_simple_confirmation:await appSimpleConfirmation(env,task),resumed:true});
     }
-    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(me.id).first();
-    if (count.n >= 30) { await event(env, req, 'too_many_task_starts', me.id); fail(429, 'Bạn mở nhiệm vụ quá nhiều lần. Vui lòng thử lại sau.'); }
-    if(task.category==='link')await takeLinkBudget(env,req,me.id,'start');
+    // Link retries before return do not consume a start-frequency budget.
+    // Keep the existing start throttle for non-Link tasks and the separate CAPTCHA budget.
+    if(task.category!=='link'){
+      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(me.id).first();
+      if (count.n >= 30) { await event(env, req, 'too_many_task_starts', me.id); fail(429, 'Bạn mở nhiệm vụ quá nhiều lần. Vui lòng thử lại sau.'); }
+    }
     // No new external URL or provider API call until the network check passes.
     // Resume of a previously returned confirmation is deliberately not a new issuance.
     let startObservation=null;
