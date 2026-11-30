@@ -2259,10 +2259,18 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
  const made=await call('/api/admin/tasks','POST',{...cfg,is_active:false},admCookie);assert.equal(made.status,201);
  const listed=await call('/api/admin/tasks','GET',undefined,admCookie);
  assert.equal(listed.data.tasks.find(t=>t.id===made.data.id).link_source_id,'example_source');
+ assert.equal((await call('/api/admin/link-sources/identity','POST',{id:source.id,code:'PCS_CUSTOM',name:'Tên mới'},admCookie)).status,200);
+ const renamed=(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources.find(s=>s.id===source.id);
+ assert.equal(renamed.code,'pcs_custom');assert.equal(renamed.name,'Tên mới');assert.equal(renamed.secret_name,'LINK_PROVIDER_TOKEN_EXAMPLE_SOURCE');
+ assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_config:'+source.id).value,beforeMethod);
+ assert.equal((await call('/api/admin/tasks','GET',undefined,admCookie)).data.tasks.find(t=>t.id===made.data.id).link_source_id,source.id);
+ assert.equal((await call('/api/admin/link-sources/identity','POST',{id:source.id,code:'azlink',name:'Tên mới'},admCookie)).status,409);
+ assert.equal((await call('/api/admin/link-sources','POST',{...source,id:'pcs_custom'},admCookie)).status,409);
  assert.equal((await call('/api/admin/link-sources/remove','POST',{id:'example_source'},admCookie)).status,409);
  assert.equal((await call('/api/admin/tasks/'+made.data.id,'DELETE',{},admCookie)).status,200);
  assert.equal((await call('/api/admin/link-sources/remove','POST',{id:'example_source'},admCookie)).status,200);
  assert.ok(!(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources.some(s=>s.id==='example_source'));
+ assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_identity:'+source.id),undefined);
  console.log('PASS: explicit source registration, safe deletion, incomplete source cannot publish.');
 }
 
@@ -2556,7 +2564,8 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.deepEqual(result,{alias:'Ab123xy',shortUrl:'https://trafficvn.com'+path});
  }
  for(const link of ['http://other.example/get/Ab123xy','http://trafficvn.com:8080/get/Ab123xy','http://user@trafficvn.com/get/Ab123xy','http://trafficvn.com/get/Ab123xy#x','http://trafficvn.com/get/Ab123xy?x=1','http://trafficvn.com/other/Ab123xy'])await assert.rejects(()=>createSourceLink(source,dest,'',mock(link)),/HTTP, yêu cầu HTTPS/);
- await assert.rejects(()=>createSourceLink({...source,id:'other'},dest,'',mock('http://trafficvn.com/get/Ab123xy')),/HTTP, yêu cầu HTTPS/);
+ assert.equal((await createSourceLink({...source,id:'other'},dest,'',mock('http://trafficvn.com/get/Ab123xy'))).shortUrl,'https://trafficvn.com/get/Ab123xy');
+ await assert.rejects(()=>createSourceLink({...source,host:'other.example',id:'trafficvn'},dest,'',mock('http://trafficvn.com/get/Ab123xy')),/HTTP, yêu cầu HTTPS/);
  console.log('PASS: TrafficVN HTTPS normalization only for exact host and documented alias routes.');
 }
 

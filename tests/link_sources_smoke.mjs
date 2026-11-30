@@ -128,7 +128,7 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
 }
 
 {
- const keyword=normalizeSource({id:'phienchoso_tukhoa',name:'Phiên Chợ Số – Từ Khóa',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url'});
+ const keyword=normalizeSource({id:'pcs',name:'Pcs',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/tukhoa-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url'});
  const destination='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
  assert.deepEqual(await createSourceLink(keyword,destination,'fixture-secret',async(url,options)=>{
   const u=new URL(url);assert.equal(u.searchParams.get('url'),destination);assert.equal(u.searchParams.get('url_duphong'),'https://nhiemvu.click/');assert.equal(u.searchParams.get('token'),'fixture-secret');assert.equal(options.redirect,'manual');
@@ -137,11 +137,18 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  for(const url of ['https://phienchoso.com/abc123.rv','https://phienchoso.com/abc123.tk?x=1','https://phienchoso.com/nested/abc123.tk','https://evil.org/abc123.tk'])await assert.rejects(createSourceLink(keyword,destination,'fixture-secret',async()=>response({status:'success',url})));
  await assert.rejects(createSourceLink(keyword,destination,'fixture-secret',async()=>response({status:'pending',url:'https://phienchoso.com/abc123.tk'})));
  assert.throws(()=>normalizeSource({...keyword,create_url:keyword.create_url.replace('https%3A%2F%2Fnhiemvu.click%2F','{destination}')}));
- assert.equal(autoRewardEnabled({LINK_PROVIDER_PAID_VIEW_CONFIRMED_PHIENCHOSO_TUKHOA:'confirmed'},keyword),false);
+ assert.equal(autoRewardEnabled({LINK_PROVIDER_PAID_VIEW_CONFIRMED_PCS:'confirmed'},keyword),false);
  assert.equal(viewReady({},keyword),false);
- const env={LINK_PROVIDER_TOKEN_PHIENCHOSO_TUKHOA:'fixture-secret',DB:{prepare:()=>({bind:key=>({first:async()=>key==='link_source_config:phienchoso_tukhoa'?{value:JSON.stringify(keyword)}:null})})}};
+ const env={LINK_PROVIDER_TOKEN_PCS:'fixture-secret',DB:{prepare:()=>({bind:key=>({first:async()=>key==='link_source_config:pcs'?{value:JSON.stringify(keyword)}:null})})}};
  const cfg={link_source_id:keyword.id,link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true};
  assert.deepEqual(await validateTaskSource(env,cfg,'link'),{id:keyword.id,creation:'api',verification:'manual'});
  await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:'api_auto'},'link'),/Admin đối soát/);
  console.log('PASS: Phiên Chợ Số keyword JSON, scoped .tk alias, safe fallback, manual review only; mock requests.');
+}
+
+{
+ const renamed=normalizeSource({id:'my_az',name:'AZ tùy chọn',host:'azlink.io',short_host:'azlink.io',create_url:'https://azlink.io/st?apikey={token}&url={destination}&format=text'});
+ assert.equal((await createSourceLink(renamed,'https://nhiemvu.click/','fixture',async()=>new Response('https://azlink.io/demo123',{headers:{'Content-Type':'text/plain'}}))).alias,'demo123');
+ const independent=normalizeSource({...source,id:'phienchoso_tukhoa'});assert.equal(independent.host,'trafficvn.com');
+ console.log('PASS: adapters use API configuration, not Admin-chosen source code.');
 }

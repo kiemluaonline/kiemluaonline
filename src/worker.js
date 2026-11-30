@@ -8,7 +8,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -2263,7 +2263,22 @@ async function handler(req, env) {
       const methodMap=new Map(methods.results.map(row=>[row.key,row.value]));
       const profileRows=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_profile:%'").all();
       const profileMap=new Map(profileRows.results.map(row=>[row.key,row.value]));
-      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),profiles:Object.fromEntries(SOURCE_PROFILES.flatMap(method=>{const stored=profileMap.get(SOURCE_PROFILE_PREFIX+source.id+':'+method);return stored?[[method,presentSource(env,profileSource(normalizeSource(JSON.parse(stored)),method),method)]]:[];})),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
+      const identityRows=await env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_source_identity:%'").all();
+      const identities=new Map(identityRows.results.map(row=>[row.key,JSON.parse(row.value)]));
+      return json({sources:[...sources.values()].map(source=>({...presentSource(env,source,methodMap.get(SOURCE_METHOD_PREFIX+source.id)||(source.id==='azlink'?'quick':'auto')),config_name:source.name,code:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.code||source.id,name:identities.get(SOURCE_IDENTITY_PREFIX+source.id)?.name||source.name,profiles:Object.fromEntries(SOURCE_PROFILES.flatMap(method=>{const stored=profileMap.get(SOURCE_PROFILE_PREFIX+source.id+':'+method);return stored?[[method,presentSource(env,profileSource(normalizeSource(JSON.parse(stored)),method),method)]]:[];})),quota:quotas.get(SOURCE_QUOTA_PREFIX+source.id)||normalizeSourceQuota({})}))});
+    }
+    if(m==='POST'&&p==='/api/admin/link-sources/identity'){
+      const body=await readBody(req),source=await getSource(env,String(body.id||''));
+      if(!source)fail(404,'Không tìm thấy nguồn.');
+      let identity;try{identity=normalizeSourceIdentity(body);}catch(error){fail(400,error.message);}
+      if(identity.code==='azlink'&&source.id!=='azlink')fail(409,'Mã nguồn đã được sử dụng.');
+      const key=SOURCE_IDENTITY_PREFIX+source.id;
+      // Display identity is separate from stable source ID, API snapshots, quotas and secrets.
+      const changed=await env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE NOT EXISTS (
+        SELECT 1 FROM settings WHERE (key=? AND key<>?) OR (key LIKE 'link_source_identity:%' AND key<>? AND json_extract(value,'$.code')=?)
+      ) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(key,JSON.stringify(identity),SOURCE_PREFIX+identity.code,SOURCE_PREFIX+source.id,key,identity.code).run();
+      if(!changed.meta?.changes)fail(409,'Mã nguồn đã được sử dụng.');
+      return json({ok:true,id:source.id,...identity});
     }
     if(m==='POST'&&p==='/api/admin/link-sources'){
       const body=await readBody(req);
@@ -2274,10 +2289,12 @@ async function handler(req, env) {
         return json({ok:true,source:presentSource(env,source,body.profile_method)});
       }
       let source,method;try{source=normalizeSource(body);const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+source.id).first();method=normalizeCreationMethod(Object.hasOwn(body,'create_method')?body.create_method:old?.value||(source.id==='azlink'?'quick':'auto'));}catch(error){fail(400,error.message);}
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_PREFIX+source.id,JSON.stringify(source)),
-        env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_METHOD_PREFIX+source.id,method)
+      const sourceKey=SOURCE_PREFIX+source.id;
+      const writes=await env.DB.batch([
+        env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key LIKE 'link_source_identity:%' AND key<>? AND json_extract(value,'$.code')=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(sourceKey,JSON.stringify(source),SOURCE_IDENTITY_PREFIX+source.id,source.id),
+        env.DB.prepare("INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM settings WHERE key=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_METHOD_PREFIX+source.id,method,sourceKey)
       ]);
+      if(!writes[0].meta?.changes)fail(409,'Mã nguồn đã được sử dụng.');
       return json({ok:true,source:presentSource(env,source,method)});
     }
     if(m==='POST'&&p==='/api/admin/link-sources/quota'){
@@ -2297,7 +2314,7 @@ async function handler(req, env) {
         AND json_valid(s.value) AND json_extract(s.value,'$.id')=?
       )`).bind(SOURCE_PREFIX+source.id,source.id).run();
       if(!result.meta?.changes)fail(409,'Nguồn đang được dùng hoặc có lịch sử. Hãy bỏ liên kết nhiệm vụ trước; dữ liệu phiên cũ được bảo vệ.');
-      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?)").bind(SOURCE_METHOD_PREFIX+source.id,...SOURCE_PROFILES.map(method=>SOURCE_PROFILE_PREFIX+source.id+':'+method)).run();
+      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?)").bind(SOURCE_METHOD_PREFIX+source.id,SOURCE_IDENTITY_PREFIX+source.id,...SOURCE_PROFILES.map(method=>SOURCE_PROFILE_PREFIX+source.id+':'+method)).run();
       return json({ok:true});
     }
     if(m==='POST'&&p==='/api/admin/link-sources/check'){
