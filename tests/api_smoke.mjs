@@ -2918,7 +2918,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.deepEqual(choices(source).map(([method,title])=>[method,title]),[['','API chính · Từ Khóa (.tk)'],['developer','Developer API riêng · Review (.rv)']]);
  const forms=client.slice(client.indexOf('function sourceProfileForm('),client.indexOf('async function adminSources('));
  assert.equal((forms.match(/data-form="link-source-test"/g)||[]).length,1);
- assert.match(forms,/Cấu hình API và Secret/);assert.doesNotMatch(forms,/Thêm \/ sửa các hình thức tạo link/);
+ assert.match(forms,/Cấu hình API và Secret/);assert.match(forms,/Đổi loại API và URL ngay tại đây/);assert.match(forms,/Nâng cao · API bổ sung/);assert.doesNotMatch(forms,/Thêm API khác \(tùy chọn\)|<summary>Thông tin kết nối<\/summary>|<summary>Tạo link và Secret<\/summary>/);
  console.log('PASS: single API settings group and explicit saved-profile test choice.');
 }
 
