@@ -1559,6 +1559,30 @@ assert.equal(deviceAuditRow.submitted_ip,returnIP);
 assert.equal(deviceAuditRow.started_device,'Thiết bị không rõ · Trình duyệt không rõ');
 assert.equal(deviceAuditRow.submitted_device,'Thiết bị không rõ · Trình duyệt không rõ');
 assert.ok(deviceAuditRow.started_at && deviceAuditRow.submitted_at);
+ // Existing browser IPv4 reports are reference-only, matched to the exact account, device, IP and prior time.
+ const auditV6='2401:d800:abcd:1234::1234',auditV4='125.235.15.67';
+ const auditAttempt=deviceAuditRow.attempt_id;
+ const insertAuditReport=sqlite.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code,created_at) VALUES(?,?,'browser_ipv4_report',?,?,?,?)");
+ const updateAuditIP=sqlite.prepare("UPDATE risk_events SET ip=? WHERE event_type IN ('task_device_start','task_device_submit') AND substr(detail,1,36)=?");
+ const reportIds=['review-v4-fixture-good','review-v4-fixture-wrong-device','review-v4-fixture-future'];
+ try {
+  updateAuditIP.run(auditV6,auditAttempt);
+  insertAuditReport.run(reportIds[1],returnMemberId,'125.235.15.68',auditV6,'different-device',deviceAuditRow.started_at);
+  insertAuditReport.run(reportIds[2],returnMemberId,'125.235.15.69',auditV6,deviceAuditRow.started_device_code,'2099-01-01 00:00:00');
+  const noMatch=(await call('/api/admin/reviews','GET',undefined,admCookie)).data.reviews.find(c=>c.id===returnRow.id);
+  assert.equal(noMatch.started_ipv4,null);assert.equal(noMatch.submitted_ipv4,null);
+  const prior=sqlite.prepare("SELECT datetime(?,'-1 minute') AS at").get(deviceAuditRow.started_at).at;
+  insertAuditReport.run(reportIds[0],returnMemberId,auditV4,auditV6,deviceAuditRow.started_device_code,prior);
+  const observedReview=await call('/api/admin/reviews','GET',undefined,admCookie);
+  assert.equal(observedReview.status,200,JSON.stringify(observedReview.data));
+  const item=observedReview.data.reviews.find(c=>c.id===returnRow.id);
+  assert.equal(item.started_ipv4?.ip,auditV4);assert.equal(item.started_ipv4?.source,'browser');
+  assert.equal(item.submitted_ipv4?.ip,auditV4);
+ } finally {
+  updateAuditIP.run(returnIP,auditAttempt);
+  for(const reportId of reportIds)sqlite.prepare('DELETE FROM risk_events WHERE id=?').run(reportId);
+ }
+
 const taskAuditEvents=sqlite.prepare(
  "SELECT event_type FROM risk_events WHERE detail LIKE ? AND event_type IN ('task_device_start','task_device_submit')"
 ).all(startedReturnAgain.data.attempt_id+'|%').map(x=>x.event_type).sort();
