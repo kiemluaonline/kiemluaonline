@@ -324,6 +324,16 @@ function showReturnGate(content){
  <header class="return-gate-head"><span class="return-gate-icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" fill="#176c50" stroke="#0e513c" stroke-width="1.6"/><path d="m16 24 6 6 11-13" stroke="#f6d56a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 3v8M36 7h8" stroke="#d4a12d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
  <div><h1 id="linkReturnTitle">Xác minh nhiệm vụ</h1><p class="return-gate-brand">Trạm Có Lúa</p></div></header>${content}</section></main>`;
 }
+function renderLinkIPWarning(){
+ app.className='';
+ app.innerHTML=`<main class="return-gate return-ip-warning"><section class="return-gate-card" role="alert" aria-labelledby="linkIPWarningTitle">
+ <svg class="return-ip-icon" viewBox="0 0 100 100" width="88" height="88" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#ef4444" opacity=".08"/><circle cx="50" cy="50" r="39" fill="#ef4444" opacity=".13"/><path d="M50 19 L76 30 V49 Q76 70 50 83 Q24 70 24 49 V30 Z" fill="#dc2626"/><path d="M50 35 V53" stroke="white" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="64" r="3.5" fill="white"/></svg>
+ <h1 id="linkIPWarningTitle">IP KHÔNG HỢP LỆ</h1>
+ <p>IP này đã được tài khoản khác sử dụng cho nhiệm vụ hôm nay. Vui lòng sử dụng IP hợp lệ, chưa được sử dụng cho nhiệm vụ này, để bắt đầu lượt mới nếu đủ điều kiện.</p>
+ <p>Nghiêm cấm sử dụng chung IP để thực hiện cùng một nhiệm vụ. Quy định áp dụng cho toàn bộ nhiệm vụ Link. Nếu xác minh có hành vi cố tình vi phạm, tài khoản sẽ bị</p>
+ <strong class="return-ip-penalty">KHÓA VĨNH VIỄN VÀ TỪ CHỐI THANH TOÁN</strong>
+ </section></main>`;
+}
 function renderLinkReturnModal(){
  const c=state.returnChallenge;
  if(!c)return;
@@ -381,7 +391,9 @@ async function processLinkReturn(){
    showReturnGate(`<p role="alert">${esc(error.message)}</p><a class="btn" href="/">Về trang chủ</a>`);
   }else if(error.confirmation_expired){
    showReturnGate(`<p role="alert">${esc(error.message)}</p><p class="note">Giữ đường dẫn xác minh để Admin đối soát nếu cần.</p><button type="button" class="btn" data-action="retry-link-return">Thử lại</button>`);
-  }else showReturnGate(`<p role="alert">${esc(error.message)}</p><button type="button" class="btn" data-action="retry-link-return">Thử lại</button>`);
+  }else if(error.status===429&&['link_owner','link_reserved_ip'].includes(error.quota_scope)){
+    renderLinkIPWarning();
+   }else showReturnGate(`<p role="alert">${esc(error.message)}</p><button type="button" class="btn" data-action="retry-link-return">Thử lại</button>`);
  }
  return true;
 }

@@ -2926,3 +2926,29 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.match(code,/Nhập lý do tạm giữ/);
  console.log('PASS: bank rejection confirmation only; cancellation sends no request; payment and hold safeguards retained.');
 }
+
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const isolated=client.slice(client.indexOf('function showReturnGate('),client.indexOf('// This hint only controls the startup illustration'));
+ const app={className:'',innerHTML:''},state={me:{user:{role:'member'}}};
+ let failure;
+ const taskId='11111111-1111-1111-1111-111111111111';
+ const run=new Function('app','state','esc','api','location',isolated+'\nreturn processLinkReturn;')(app,state,v=>String(v),async()=>{throw failure;},{search:'?link_return='+taskId});
+ for(const scope of ['link_owner','link_reserved_ip']){
+  failure=Object.assign(new Error('neutral'),{status:429,quota_scope:scope});
+  assert.equal(await run(),true);
+  assert.match(app.innerHTML,/IP KHÔNG HỢP LỆ/);
+  assert.match(app.innerHTML,/toàn bộ nhiệm vụ Link/);
+  assert.match(app.innerHTML,/KHÓA VĨNH VIỄN VÀ TỪ CHỐI THANH TOÁN/);
+  assert.match(app.innerHTML,/return-ip-icon/);
+  assert.doesNotMatch(app.innerHTML,/<button|<form|<a\s|retry-link-return/);
+ }
+ for(const scope of ['link_browser_owner','link_task_limit','source_ip','link_reserved_browser']){
+  failure=Object.assign(new Error('neutral'),{status:429,quota_scope:scope});
+  await run();assert.match(app.innerHTML,/retry-link-return/);assert.doesNotMatch(app.innerHTML,/IP KHÔNG HỢP LỆ/);
+ }
+ failure=new Error('offline');await run();assert.match(app.innerHTML,/retry-link-return/);
+ failure=Object.assign(new Error('wrong status'),{status:500,quota_scope:'link_owner'});await run();assert.match(app.innerHTML,/retry-link-return/);
+ console.log('PASS: dedicated IP return warning only for IP ownership conflicts, no actions, unrelated errors recoverable.');
+}
