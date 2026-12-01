@@ -1559,6 +1559,30 @@ assert.equal(deviceAuditRow.submitted_ip,returnIP);
 assert.equal(deviceAuditRow.started_device,'Thiết bị không rõ · Trình duyệt không rõ');
 assert.equal(deviceAuditRow.submitted_device,'Thiết bị không rõ · Trình duyệt không rõ');
 assert.ok(deviceAuditRow.started_at && deviceAuditRow.submitted_at);
+ // Existing browser IPv4 reports are reference-only, matched to the exact account, device, IP and prior time.
+ const auditV6='2401:d800:abcd:1234::1234',auditV4='125.235.15.67';
+ const auditAttempt=deviceAuditRow.attempt_id;
+ const insertAuditReport=sqlite.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code,created_at) VALUES(?,?,'browser_ipv4_report',?,?,?,?)");
+ const updateAuditIP=sqlite.prepare("UPDATE risk_events SET ip=? WHERE event_type IN ('task_device_start','task_device_submit') AND substr(detail,1,36)=?");
+ const reportIds=['review-v4-fixture-good','review-v4-fixture-wrong-device','review-v4-fixture-future'];
+ try {
+  updateAuditIP.run(auditV6,auditAttempt);
+  insertAuditReport.run(reportIds[1],returnMemberId,'125.235.15.68',auditV6,'different-device',deviceAuditRow.started_at);
+  insertAuditReport.run(reportIds[2],returnMemberId,'125.235.15.69',auditV6,deviceAuditRow.started_device_code,'2099-01-01 00:00:00');
+  const noMatch=(await call('/api/admin/reviews','GET',undefined,admCookie)).data.reviews.find(c=>c.id===returnRow.id);
+  assert.equal(noMatch.started_ipv4,null);assert.equal(noMatch.submitted_ipv4,null);
+  const prior=sqlite.prepare("SELECT datetime(?,'-1 minute') AS at").get(deviceAuditRow.started_at).at;
+  insertAuditReport.run(reportIds[0],returnMemberId,auditV4,auditV6,deviceAuditRow.started_device_code,prior);
+  const observedReview=await call('/api/admin/reviews','GET',undefined,admCookie);
+  assert.equal(observedReview.status,200,JSON.stringify(observedReview.data));
+  const item=observedReview.data.reviews.find(c=>c.id===returnRow.id);
+  assert.equal(item.started_ipv4?.ip,auditV4);assert.equal(item.started_ipv4?.source,'browser');
+  assert.equal(item.submitted_ipv4?.ip,auditV4);
+ } finally {
+  updateAuditIP.run(returnIP,auditAttempt);
+  for(const reportId of reportIds)sqlite.prepare('DELETE FROM risk_events WHERE id=?').run(reportId);
+ }
+
 const taskAuditEvents=sqlite.prepare(
  "SELECT event_type FROM risk_events WHERE detail LIKE ? AND event_type IN ('task_device_start','task_device_submit')"
 ).all(startedReturnAgain.data.attempt_id+'|%').map(x=>x.event_type).sort();
@@ -2853,13 +2877,15 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const code=client.slice(client.indexOf('function renderLinkReviewStatus('),client.indexOf('async function adminWithdrawals(){'));
  const row={id:'test-id',name:'Test Member',email:'test@example.com',title:'BBMKTS',category:'link',status:'pending',reward:300,started_ip:'2001:db8::1',ip:'2001:db8::2',evidence:'[LINK_RETURN_V1] [LINK_RETURN_FAST_V1]; Nguồn: bbmkts; Alias: example; View API: 0 (chờ đối soát doanh thu)'};
- const render=new Function('api','state','esc','fmt','dt','chip','heading','empty',code+'\nreturn adminReviews;')(async()=>({reviews:[row],total:1}),{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,()=> 'test date',()=>'<span>Pending</span>',()=>'',()=> '');
+ row.submitted_ip='2001:db8::2';row.started_ipv4={ip:'125.235.15.67',source:'browser',at:'2026-12-01 10:00:00'};
+ const render=new Function('api','state','esc','fmt','dt','chip','heading','empty','isIPv4',code+'\nreturn adminReviews;')(async()=>({reviews:[row],total:1}),{adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1},String,String,()=> 'test date',()=>'<span>Pending</span>',()=>'',()=> '',ip=>/^\d+\.\d+\.\d+\.\d+$/.test(ip||''));
  const html=await render();
  assert.match(html,/class="review-compact-item"/);
  assert.match(html,/Cần Admin đối soát · phiên đặc biệt/);
  assert.match(html,/<details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng<\/summary>/);
  assert.ok(html.indexOf('data-action="copy-check-view"')<html.indexOf('class="review-more"'));
  assert.ok(html.indexOf('data-action="copy-ip"')>html.indexOf('class="review-more"'));
+ assert.match(html,/IPv4 bắt đầu:/);assert.match(html,/data-value="125\.235\.15\.67"/);assert.match(html,/IPv4 gửi: Chưa ghi nhận/);assert.match(html,/Tham khảo/);
  assert.ok(html.indexOf('class="review-fast-warning admin-link-risk-warning"')<html.indexOf('class="review-more"'));
  assert.match(html,/data-fast-return="1"/);assert.match(html,/data-status="approved"/);assert.match(html,/data-status="rejected"/);
  assert.doesNotMatch(html,/<table/);

@@ -1837,6 +1837,13 @@ function renderReviewCheckView(c){
  const [,source,alias,views]=match;
  return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button>${c.id?`<button type="button" class="btn sm" data-action="review-check-view" data-id="${esc(c.id)}">Check View</button>`:""}</div><div class="review-view-result" data-review-view-result role="status" aria-live="polite"></div></div>`;
 }
+function reviewIPType(ip){return String(ip||'').includes(':')?'IPv6':/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip||'')?'IPv4':'IP';}
+function renderReviewIPv4(observation,stage,rawIP){
+ const label='IPv4 '+stage;
+ if(!observation?.ip)return String(rawIP||'').includes(':')?`<div class="small muted">${label}: Chưa ghi nhận</div>`:'';
+ if(observation.source==='cloudflare')return ''; // Already displayed as the direct IP.
+ return `<div class="admin-task-ip"><strong>${label}:</strong> <code>${esc(observation.ip)}</code> <button type="button" class="btn alt sm" data-action="copy-ip" data-value="${esc(observation.ip)}" aria-label="Sao chép ${label}">📋</button><div class="small muted">Trình duyệt báo · ${dt(observation.at)} · Tham khảo</div></div>`;
+}
 async function adminReviews(){
  const category=state.adminReviewFilter;
  const status=state.adminReviewStatus;
@@ -1871,8 +1878,10 @@ async function adminReviews(){
   <div><strong>📱 Gửi:</strong> ${esc(c.submitted_device)}</div>
   <div><strong>🕒 Bắt đầu:</strong> ${dt(c.started_at)}</div>
   <div><strong>🕒 Gửi xác minh:</strong> ${dt(c.submitted_at)}</div>
-  <div class="admin-task-ip"><strong>IP bắt đầu:</strong> <code>${esc(c.started_ip||'Chưa ghi nhận')}</code> ${c.started_ip?`<button type="button" class="btn alt sm" data-action="copy-ip" data-value="${esc(c.started_ip)}" aria-label="Sao chép IP lúc bắt đầu">📋</button>`:''}</div>
-  <div class="admin-task-ip"><strong>IP gửi:</strong> <code>${esc(c.submitted_ip||'Chưa ghi nhận')}</code> ${c.submitted_ip?`<button type="button" class="btn alt sm" data-action="copy-ip" data-value="${esc(c.submitted_ip)}" aria-label="Sao chép IP lúc gửi">📋</button>`:''}</div>
+  <div class="admin-task-ip"><strong>${reviewIPType(c.started_ip)} bắt đầu:</strong> <code>${esc(c.started_ip||'Chưa ghi nhận')}</code> ${c.started_ip?`<button type="button" class="btn alt sm" data-action="copy-ip" data-value="${esc(c.started_ip)}" aria-label="Sao chép IP lúc bắt đầu">📋</button>`:''}</div>
+  ${renderReviewIPv4(c.started_ipv4,'bắt đầu',c.started_ip)}
+  <div class="admin-task-ip"><strong>${reviewIPType(c.submitted_ip)} gửi:</strong> <code>${esc(c.submitted_ip||'Chưa ghi nhận')}</code> ${c.submitted_ip?`<button type="button" class="btn alt sm" data-action="copy-ip" data-value="${esc(c.submitted_ip)}" aria-label="Sao chép IP lúc gửi">📋</button>`:''}</div>
+  ${renderReviewIPv4(c.submitted_ipv4,'gửi',c.submitted_ip)}
   <details class="admin-task-audit-detail"><summary>Chi tiết phiên / mã trình duyệt</summary>
     <div class="small"><strong>Mã phiên:</strong> <code>${esc(c.attempt_id||'Chưa ghi nhận')}</code></div>
     <div class="small"><strong>Mã lúc mở:</strong> <code>${esc(c.started_device_code||'Chưa ghi nhận')}</code></div>
