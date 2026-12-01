@@ -2985,6 +2985,21 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const code=client.slice(client.indexOf('function showSavedSourceEditor('),client.indexOf('function reopenSource('));
  const show=new Function(code+'\nreturn showSavedSourceEditor;'.replace('\\n','\n'))();
+ const forms=client.slice(client.indexOf('function sharedSecretChoices('),client.indexOf('async function adminSources('));
+ const methods=[['developer','Developer API'],['quick','Quick Link'],['other','API khác']];
+ const field=(key,label,value)=>'<input name="'+key+'" value="'+String(value??'')+'">';
+ const select=(key,label,options,value)=>'<select name="'+key+'">'+options.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>';
+ const render=new Function('sourceMethods','field','select','esc',forms+'\nreturn sourceSettingsForm;')(methods,field,select,String);
+ for(const id of ['pcs','pcs1','bbmkts','trafficvn','azlink','2ktraffic']){
+  const source={id,name:id,host:'fixture.org',short_host:'fixture.org',create_ready:true};
+  const simple=render(source,[source]);
+  assert.equal((simple.match(/data-form="link-source-save"/g)||[]).length,1);
+  assert.doesNotMatch(simple,/name="edit_saved_api"|Nâng cao · API bổ sung|Thêm API khác/);
+  const legacy=render({...source,profiles:{developer:{...source}}},[source]);
+  assert.equal((legacy.match(/data-form="link-source-save"/g)||[]).length,2);
+  assert.match(legacy,/name="edit_saved_api"/);assert.match(legacy,/<form hidden data-source-edit-panel="developer"/);
+  assert.doesNotMatch(legacy,/data-source-edit-panel="quick"|data-source-edit-panel="other"/);
+ }
  const choice={value:''},panels=['','developer','quick'].map(method=>({dataset:{sourceEditPanel:method},hidden:false}));
  const entry={querySelector:()=>({querySelector:()=>choice,querySelectorAll:()=>panels})};
  for(const method of ['','quick','developer']){show(entry,method);assert.equal(choice.value,method);assert.equal(panels.filter(p=>!p.hidden).length,1);assert.equal(panels.find(p=>!p.hidden).dataset.sourceEditPanel,method);}
