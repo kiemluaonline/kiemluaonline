@@ -2625,7 +2625,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.doesNotMatch(app.innerHTML,/data-action="close-modal"|href="\/"/);
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  assert.match(html,/width:min\(100%,400px\)/);
- assert.match(html,/\.return-gate-verified \.return-gate-card \{ width:min\(100%,340px\)/);
+ assert.match(html,/\.return-gate-verified \.return-gate-card \{ width:min\(100%,400px\)/);
  assert.match(html,/\.return-gate-verified \.return-network span \{[^}]*background:#204333; color:#e6f5eb/);
  assert.match(html,/min-height:48px/);
  const actions=[];
