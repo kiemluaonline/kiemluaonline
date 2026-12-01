@@ -237,8 +237,9 @@ export async function resolveSharedSecret(env,source,owners){
   if(owners)owner=owners.get(id)||null;
   else {const stored=await settingValue(env,SOURCE_PREFIX+id);owner=stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;}
  }
- const valid=Boolean(owner&&owner.id===id&&owner.host===source.host&&!owner.shared_secret_id);
- return Object.defineProperty(source,'shared_secret_valid',{value:valid,configurable:true});
+ const error=id===source.id&&!source.profile_method?'Mã nguồn mới phải khác mã nguồn đang giữ Secret.':!owner||owner.id!==id?'Không tìm thấy nguồn giữ Secret đã lưu.':owner.host!==source.host?'Tên miền API phải trùng với nguồn giữ Secret: '+owner.host+'.':owner.shared_secret_id?'Nguồn được chọn đang dùng chung Secret. Hãy chọn trực tiếp nguồn giữ Secret gốc.':'';
+ Object.defineProperty(source,'shared_secret_error',{value:error,configurable:true});
+ return Object.defineProperty(source,'shared_secret_valid',{value:!error,configurable:true});
 }
 export async function getSource(env,id,method=''){
   if(!slugPattern.test(id)||method&&!SOURCE_PROFILES.includes(method))return null;

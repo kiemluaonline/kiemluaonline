@@ -1651,6 +1651,17 @@ function sharedSecretChoices(sources,current,host,ownId=''){
  if(current&&!choices.some(([id])=>id===current))choices.push([current,'Nguồn đã chọn – kiểm tra lại: '+current]);
  return choices;
 }
+function refreshSharedSecretChoices(form){
+ const input=form.elements.shared_secret_id;if(!input)return;
+ const owners=JSON.parse(form.dataset.secretOwners||'[]');
+ const id=form.elements.id.value.trim().toLowerCase(),host=form.elements.host.value.trim().toLowerCase();
+ const selected=input.value;
+ const eligible=owners.filter(x=>x.id!==id&&x.host===host);
+ input.replaceChildren(new Option('Dùng Secret riêng',''),...eligible.map(x=>new Option('Dùng chung: '+x.name+' ('+x.host+')',x.id)));
+ if(eligible.some(x=>x.id===selected))input.value=selected;
+ const owner=eligible.find(x=>x.id===input.value),preview=form.querySelector('[data-secret-preview]');
+ if(preview)preview.textContent=owner?'Dùng chung '+owner.name+' · '+(owner.secret_name||'LINK_PROVIDER_TOKEN_'+owner.id.toUpperCase())+' · '+(owner.token_configured?'Đã có Secret.':'Chưa có Secret trên Cloudflare.'):'Dùng Secret riêng'+(id?' · LINK_PROVIDER_TOKEN_'+id.toUpperCase():'')+'. Chọn đúng tên miền API để hiện các nguồn dùng chung.';
+}
 function sourceApiLabel(config,label){
  try{const u=new URL(config?.create_url);if(u.hostname==='api.phienchoso.com'){if(u.pathname==='/tukhoa.php')return label+' · Từ Khóa Quick (.tk)';if(u.pathname==='/tukhoa-dev.php')return label+' · Từ Khóa (.tk)';if(u.pathname==='/review-dev.php')return label+' · Review (.rv)';}}catch{}
  return label;
@@ -1690,7 +1701,8 @@ function sourceSettingsForm(source={},sources=[]){
  ${source.id?`<details class="source-part"><summary>${label} · Đổi mã / tên nguồn</summary><div class="source-part-body"><form data-form="link-source-identity"><input type="hidden" name="id" value="${esc(source.id)}">${f('code','Mã nguồn',source.code||source.id,'required maxlength="32"')}${f('name','Tên nhà cung cấp',source.name,'required maxlength="80"')}<p class="note">Đổi mã và tên hiển thị không đổi khóa nội bộ, Secret Cloudflare, lịch sử hoặc hạn mức.</p><button class="btn sm" type="submit">Lưu mã và tên</button></form></div></details>`:''}
  <details class="source-part" data-source-api-group data-base-api ${source.id?'':'open'}><summary>${esc(sourceApiLabel(source,'Cấu hình API và Secret'))}</summary><div class="source-part-body">
  ${Object.keys(source.profiles||{}).length?s('edit_saved_api','Cấu hình đang sửa',sourceTestChoices(source).map(([method,title])=>[method,title]),''):''}
- <form data-source-edit-panel="" data-form="link-source-save" data-source-name="${label}">
+ <form data-source-edit-panel="" data-form="link-source-save" data-source-name="${label}" data-secret-owners="${esc(JSON.stringify(sources.filter(x=>!x.shared_secret_id).map(x=>({id:x.id,name:x.name,host:x.host,secret_name:x.secret_name,token_configured:x.token_configured}))))}">
+ ${source.id?'':'<input type="hidden" name="create_only" value="1">'}
  ${source.id?`<input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(source.config_name||source.name)}">`:`${f('id','Mã nguồn','','required maxlength="32"')}${f('name','Tên nhà cung cấp','','required maxlength="80"')}`}
  ${f('host','Tên miền API',source.host||'','required placeholder="example.com"')}
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
@@ -1703,7 +1715,7 @@ function sourceSettingsForm(source={},sources=[]){
  <div data-source-json-fields ${['text','redirect'].includes(source.create_format)?'hidden':''}>${f('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
  ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}</div>
  ${s('shared_secret_id','Secret tạo link',sharedSecretChoices(sources,source.shared_secret_id,source.host,source.id),source.shared_secret_id||'')}
- <p class="note">Secret đang lưu: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Chọn nguồn cùng tên miền để dùng chung, rồi lưu. Không dán key thật vào ô API.</p>
+ <p class="note" data-secret-preview>Secret: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa xác nhận Secret.'} Một nguồn có thể dùng chung Secret cho nhiều nguồn cùng tên miền API.</p>
  <details class="source-part"><summary>API kiểm tra lượt (tùy chọn)</summary><div class="source-part-body">
  <p class="note">Không có API kiểm tra lượt: để trống mục này và chọn Admin đối soát khi tạo nhiệm vụ.</p>
  ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
@@ -2593,7 +2605,11 @@ app.addEventListener('input',e=>{
   });
  }
 });
+app.addEventListener('input',e=>{
+ if(e.target.matches('form[data-secret-owners] [name="id"],form[data-secret-owners] [name="host"]'))refreshSharedSecretChoices(e.target.form);
+});
 app.addEventListener('change',e=>{
+ if(e.target.matches('form[data-secret-owners] [name="shared_secret_id"]'))refreshSharedSecretChoices(e.target.form);
  if(e.target.matches('[data-source-api-group] [name="edit_saved_api"]')){
   const entry=e.target.closest('[data-source-entry]');if(entry)showSavedSourceEditor(entry,e.target.value);
  }
