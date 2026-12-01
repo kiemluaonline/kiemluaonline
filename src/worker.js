@@ -1760,9 +1760,17 @@ async function handler(req, env) {
     }
     // Lần đến trang đích đã được đếm; hiển thị phép tính không tự cộng Lúa.
     // Nạp lại link cùng phiên chỉ lấy lại phép tính, không tạo thêm lượt quay về.
-    if (!hasAnswer)
+    if (!hasAnswer){
+      // Display metadata only: an accepted return session is not proof of provider revenue.
+      // Return the masked observed network, not the stored IP used for quota ownership.
+      const maskedIP=/^\d{1,3}(\.\d{1,3}){3}$/.test(returnIP)
+        ? returnIP.split('.').slice(0,3).join('.')+'.•••'
+        : /^[0-9a-f:]+$/i.test(returnIP)&&returnIP.includes(':')
+          ? returnIP.split(':').filter(Boolean).slice(0,2).join(':')+':…' : '';
+      const country=/^[A-Z]{2}$/.test(String(req.cf?.country||''))?req.cf.country:'';
       return json({ok:true,challenge:true,a:attempt.captcha_a,b:attempt.captcha_b,
-        attempt_id:attempt.id,expires_at:attempt.expires_at});
+        attempt_id:attempt.id,expires_at:attempt.expires_at,session_verified:true,observed_ip_masked:maskedIP,observed_country:country});
+    }
     await takeLinkBudget(env,req,me.id,'answer');
     if (!/^\d+$/.test(String(body.answer)) ||
         Number(body.answer)!==attempt.captcha_a+attempt.captcha_b) {
