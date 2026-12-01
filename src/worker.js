@@ -2243,7 +2243,7 @@ async function handler(req, env) {
         const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
         if(old)body.shared_secret_id=JSON.parse(old.value).shared_secret_id||'';
       }
-      const validateShared=async source=>{await resolveSharedSecret(env,source);if(source.shared_secret_id&&source.shared_secret_valid!==true)fail(400,'Chọn nguồn Secret riêng đã lưu, cùng tên miền API; không dùng chung qua nguồn trung gian.');};
+      const validateShared=async source=>{await resolveSharedSecret(env,source);if(source.shared_secret_id&&source.shared_secret_valid!==true)fail(400,source.shared_secret_error||'Không xác nhận được nguồn giữ Secret.');};
       if(body.profile_method){
         let source;try{source=profileSource(normalizeSource(body),body.profile_method);}catch(error){fail(400,error.message);}
         await validateShared(source);
@@ -2252,11 +2252,13 @@ async function handler(req, env) {
         return json({ok:true,source:presentSource(env,source,body.profile_method)});
       }
       let source,method;try{source=normalizeSource(body);const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(SOURCE_METHOD_PREFIX+source.id).first();method=normalizeCreationMethod(Object.hasOwn(body,'create_method')?body.create_method:old?.value||(source.id==='azlink'?'quick':'auto'));}catch(error){fail(400,error.message);}
+      const createOnly=body.create_only==='1';
+      if(createOnly&&source.id==='azlink')fail(409,'Mã nguồn đã tồn tại. Chọn mã khác hoặc chỉnh nguồn hiện có.');
       await validateShared(source);
       const sourceKey=SOURCE_PREFIX+source.id;
       const writes=await env.DB.batch([
-        env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key LIKE 'link_source_identity:%' AND key<>? AND json_extract(value,'$.code')=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(sourceKey,JSON.stringify(source),SOURCE_IDENTITY_PREFIX+source.id,source.id),
-        env.DB.prepare("INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM settings WHERE key=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_METHOD_PREFIX+source.id,method,sourceKey)
+        env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key LIKE 'link_source_identity:%' AND key<>? AND json_extract(value,'$.code')=?) ON CONFLICT(key) ${createOnly?'DO NOTHING':'DO UPDATE SET value=excluded.value'}`).bind(sourceKey,JSON.stringify(source),SOURCE_IDENTITY_PREFIX+source.id,source.id),
+        env.DB.prepare("INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM settings WHERE key=?)"+(createOnly?" AND changes()=1":"")+" ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(SOURCE_METHOD_PREFIX+source.id,method,sourceKey)
       ]);
       if(!writes[0].meta?.changes)fail(409,'Mã nguồn đã được sử dụng.');
       return json({ok:true,source:presentSource(env,source,method)});
