@@ -1,5 +1,12 @@
 /* Hmoob Dawb (RPA) – ntawv txhais rau tswv cuab, Admin thiab ntawv raws cai. */
 window.TramExtraTranslations = {
+  "Theo dõi hoạt động của bạn.": "Saib koj cov haujlwm.",
+  "Lịch sử nhiệm vụ": "Keeb kwm haujlwm",
+  "Nhận Lúa": "Tau txais Lúa",
+  "Trừ Lúa": "Rho Lúa",
+  "Hôm nay": "Hnub no",
+  "Bộ lọc": "Lim",
+  "Chưa có dữ liệu phù hợp": "Tseem tsis muaj ntaub ntawv raws li qhov xaiv",
   "Xác thực kết quả nhiệm vụ": "Txheeb xyuas qhov tshwm sim ntawm txoj haujlwm",
   "Phiên nhiệm vụ hợp lệ": "Lub sijhawm ua txoj haujlwm siv tau",
   "Đã kiểm tra phiên. Chưa xác nhận lượt hợp lệ từ đối tác.": "Twb xyuas lub sijhawm ua haujlwm lawm. Tus khub tseem tsis tau lees tias lượt siv tau.",

@@ -1462,12 +1462,75 @@ async function withdrawals({includeHistory=true,initialData=null}={}){
  const manager=await payoutAccountsPage({api,esc,heading,bankList:BANK_LIST,embedded:true,initialData:accountsData});
  return t+info+`<section class="card section"><h3>📋 Quy định rút tiền</h3>${String(policy).split(/\r?\n/).filter(line=>line.trim()).map(line=>`<p style="overflow-wrap:anywhere">${esc(line)}</p>`).join('')}<p>🕒 Thời gian thanh toán: <strong style="overflow-wrap:anywhere">${esc(paymentTime)}</strong> kể từ khi gửi yêu cầu hợp lệ.</p></section><section class="grid two section">${form}<div class="card"><h3>Thông tin minh bạch</h3><p>Hệ thống không tự chuyển tiền. Admin duyệt yêu cầu trước, sau đó chuyển khoản ngân hàng ngoài website và đối chiếu giao dịch thực tế mới xác nhận <strong>Đã thanh toán</strong>.</p><p>Được duyệt không có nghĩa đã nhận tiền. Khách có thể theo dõi từng trạng thái trong lịch sử.</p></div></section><details class="card section withdraw-account-manager" ${state.savedManagerOpen?'open':''}><summary>⚙ Quản lý tài khoản nhận tiền đã lưu (nếu cần)</summary>${manager}</details>${includeHistory?`<section class="section"><h3>🕘 Lịch sử yêu cầu rút</h3>${withdrawalCards?'<div class="withdraw-history-list">'+withdrawalCards+'</div>':empty('Chưa có yêu cầu rút','Yêu cầu rút mới sẽ hiển thị tại đây kèm mã lệnh.')}</section>`:''}`;
 }
+function memberHistoryDate(value){
+ const raw=String(value||'').trim().replace(' ','T');
+ const date=new Date(raw&& !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw+'Z':raw);
+ if(!Number.isFinite(date.getTime()))return {day:'—',time:'—'};
+ const options={timeZone:'Asia/Ho_Chi_Minh'};
+ return {day:date.toLocaleDateString('en-GB',options),time:date.toLocaleTimeString('en-GB',{...options,hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+}
+function memberHistoryIcon(entry){
+ const type=String(entry.reference_type||''),reason=String(entry.reason||'');
+ if(type==='checkin')return '📅';
+ if(/refund/.test(type)||/^Hoàn/.test(reason))return '↩';
+ if(/withdraw/.test(type))return '💳';
+ if(/card/.test(type))return '🎫';
+ if(/shop/.test(type))return '🛍';
+ if(type==='task')return '✓';
+ return Number(entry.amount)>0?'↙':'↗';
+}
+function memberHistoryRows(rows,kind){
+ const groups=new Map();
+ for(const item of rows||[]){
+  const stamp=memberHistoryDate(item.created_at);
+  if(!groups.has(stamp.day))groups.set(stamp.day,[]);
+  groups.get(stamp.day).push({item,stamp});
+ }
+ const today=memberHistoryDate(new Date().toISOString()).day;
+ return [...groups].map(([day,items])=>'<section class="mh-day" data-mh-day><h3 class="mh-date">'+(day===today?'<span>Hôm nay</span> · ':'')+esc(day)+'</h3>'+items.map(({item,stamp})=>{
+  if(kind==='lua'){
+   const amount=Number(item.amount)||0,filter=amount>0?'in':amount<0?'out':'zero';
+   return '<div class="mh-row" data-mh-row="'+filter+'"><span class="mh-icon '+filter+'" aria-hidden="true">'+memberHistoryIcon(item)+'</span><div class="mh-info"><strong>'+esc(item.reason)+'</strong><small>'+esc(stamp.time)+'</small></div><b class="mh-amount '+filter+'">'+(amount>0?'+':'')+fmt(amount)+'</b></div>';
+  }
+  const status=['pending','approved','rejected'].includes(item.status)?item.status:'other';
+  return '<div class="mh-row" data-mh-row="'+status+'"><span class="mh-icon task" aria-hidden="true">🔗</span><div class="mh-info"><strong>'+esc(item.title)+'</strong><small>'+esc(stamp.time)+'</small></div><div class="mh-task-value"><b class="mh-amount">'+fmt(item.reward)+' Lúa</b>'+chip(item.status)+'</div></div>';
+ }).join('')+'</section>').join('');
+}
+function renderMemberHistory(d){
+ const button=(value,label,active)=>'<button type="button" data-action="member-history-filter" data-filter="'+value+'" aria-pressed="'+active+'">'+label+'</button>';
+ const filters=(items)=>'<div class="mh-filters" role="group" aria-label="Bộ lọc">'+items.map(([v,l],i)=>button(v,l,i===0)).join('')+'</div>';
+ const panel=(kind,rows,items)=>'<section class="card mh-panel" data-mh-panel="'+kind+'" '+(kind==='tasks'?'hidden':'')+'>'+filters(items)+'<div class="mh-list">'+memberHistoryRows(rows,kind)+'</div><p class="mh-empty" data-mh-empty '+(rows?.length?'hidden':'')+'>Chưa có dữ liệu phù hợp</p></section>';
+ return heading('Lịch sử','Theo dõi hoạt động của bạn.')+'<div class="member-history"><div class="mh-tabs" role="group" aria-label="Lịch sử"><button type="button" data-action="member-history-tab" data-tab="lua" aria-pressed="true"><span aria-hidden="true">🌾</span>Lịch sử Lúa</button><button type="button" data-action="member-history-tab" data-tab="tasks" aria-pressed="false"><span aria-hidden="true">📋</span>Lịch sử nhiệm vụ</button></div>'+
+ panel('lua',d.wallet_entries,[['all','Tất cả'],['in','Nhận Lúa'],['out','Trừ Lúa']])+
+ panel('tasks',d.completions,[['all','Tất cả'],['pending','Đang chờ'],['approved','Đã duyệt'],['rejected','Từ chối']])+'</div>';
+}
+function applyMemberHistoryFilter(panel,filter){
+ let count=0;
+ for(const button of panel.querySelectorAll('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
+ for(const day of panel.querySelectorAll('[data-mh-day]')){
+  let visible=0;
+  for(const row of day.querySelectorAll('[data-mh-row]')){
+   row.hidden=filter!=='all'&&row.dataset.mhRow!==filter;
+   if(!row.hidden)visible++;
+  }
+  day.hidden=visible===0;count+=visible;
+ }
+ panel.querySelector('[data-mh-empty]').hidden=count!==0;
+}
+function handleMemberHistoryAction(el){
+ const root=el.closest('.member-history');if(!root)return;
+ if(el.dataset.action==='member-history-tab'){
+  const tab=el.dataset.tab;if(!['lua','tasks'].includes(tab))return;
+  for(const button of root.querySelectorAll('[data-tab]'))button.setAttribute('aria-pressed',String(button.dataset.tab===tab));
+  for(const panel of root.querySelectorAll('[data-mh-panel]')){panel.hidden=panel.dataset.mhPanel!==tab;if(!panel.hidden)applyMemberHistoryFilter(panel,'all');}
+ }else{
+  const panel=el.closest('[data-mh-panel]');if(!panel)return;
+  const allowed=panel.dataset.mhPanel==='lua'?['all','in','out']:['all','pending','approved','rejected'];
+  if(allowed.includes(el.dataset.filter))applyMemberHistoryFilter(panel,el.dataset.filter);
+ }
+}
 async function history(){
- const d=await api('/api/history');
- const rows=d.wallet_entries.map(x=>`<tr><td>${dt(x.created_at)}</td><td>${esc(x.reason)}</td><td class="num ${x.amount>0?'green':'red'}">${x.amount>0?'+':''}${fmt(x.amount)}</td></tr>`);
- const claims=d.completions.map(c=>`<tr><td>${dt(c.created_at)}</td><td>${esc(c.title)}</td><td>${fmt(c.reward)} Lúa</td><td>${chip(c.status)}</td></tr>`);
- return `${heading('Lịch sử Lúa','Tất cả thay đổi số dư đều được lưu vào sổ giao dịch.')}<section class="card"><h3>📗 Sổ Lúa</h3>${table(['Thời gian','Nội dung','Thay đổi Lúa'],rows)}</section>
- <section class="section card"><h3>📋 Lịch sử nhiệm vụ</h3>${table(['Thời gian','Nhiệm vụ','Thưởng','Trạng thái'],claims)}</section>`;
+ return renderMemberHistory(await api('/api/history'));
 }
 async function profile(){
  const u=state.me.user;
@@ -2692,6 +2755,7 @@ app.addEventListener('click',async e=>{
  const act=el.dataset.action;
  const toast=(msg,bad=false)=>inlineToast(el,msg,bad);
  try{
+  if(act==='member-history-tab'||act==='member-history-filter'){if(state.me?.user?.role==='member'&&state.view==='history')handleMemberHistoryAction(el);return;}
   if(act==='payout-method'){
    if(state.me?.user?.role!=='member'||state.view!=='withdrawals'||!['bank','card'].includes(el.dataset.method))return;
    if(state.payoutMethod===el.dataset.method)return;
