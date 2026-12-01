@@ -2462,6 +2462,37 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  console.log('PASS: browser DELETE sends required request authentication headers; GET remains bodyless.');
 }
 
+// A distinct reconciliation label is stored with each issued session, never credited by itself.
+{
+ const source={id:'label_fixture',name:'Nguồn nhãn mô phỏng',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?url={destination}&label={label}',short_path:'shortenedUrl'};
+ assert.equal((await call('/api/admin/link-sources','POST',source,admCookie)).status,200);
+ const cfg={title:'Nhãn đối soát mô phỏng',category:'link',url:'',reward:19,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_id:source.id,link_source_creation:'api',link_source_verification:'manual'};
+ const task=await call('/api/admin/tasks','POST',cfg,admCookie);assert.equal(task.status,201);
+ const ip='203.0.113.231',device='f1234567-1234-4123-8123-123456789abc';
+ const member=await call('/api/auth/register','POST',{name:'Test nhãn',email:'label-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);assert.equal(member.status,201);
+ const before=(await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance;
+ const seen=[],oldFetch=globalThis.fetch;
+ globalThis.fetch=async raw=>{const u=new URL(raw);const label=u.searchParams.get('label');assert.match(label,/^LUA[a-f0-9]{32}$/);assert.ok(!u.searchParams.get('url').includes(label));seen.push(label);return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/labelFixture'+seen.length}),{headers:{'Content-Type':'application/json'}});};
+ try{
+  const p='/api/tasks/'+task.data.id;
+  const start=await call(p+'/start','POST',{},member.cookie,ip,device);assert.equal(start.status,200,JSON.stringify(start));
+  const snapshot=JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_attempt:'+start.data.attempt_id).value);
+  assert.equal(snapshot.label,seen[0]);assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_label:'+snapshot.label).value,start.data.attempt_id);
+  assert.ok(!JSON.stringify(start.data).includes(snapshot.label));
+  sqlite.prepare("UPDATE task_attempts SET created_at=datetime('now','-1 minute') WHERE id=?").run(start.data.attempt_id);
+  const challenge=await call(p+'/return','POST',{link_session:start.data.attempt_id},member.cookie,ip,device);assert.equal(challenge.status,200);
+  const refresh=await call(p+'/return','POST',{link_session:start.data.attempt_id},member.cookie,ip,device);assert.equal(refresh.status,200);assert.equal(seen.length,1);
+  const result=await call(p+'/return','POST',{answer:challenge.data.a+challenge.data.b,link_session:start.data.attempt_id},member.cookie,ip,device);assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.data.status,'pending');
+  const completion=sqlite.prepare('SELECT * FROM task_completions WHERE task_id=?').get(task.data.id);
+  const adminHistory=await call('/api/admin/reviews','GET',undefined,admCookie);
+  assert.equal(adminHistory.data.reviews.find(c=>c.id===completion.id).link_reconcile_label,snapshot.label);
+  assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,before);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(completion.id).n,0);
+  assert.ok(!JSON.stringify((await call('/api/history','GET',undefined,member.cookie,ip,device)).data).includes(snapshot.label));
+ }finally{globalThis.fetch=oldFetch;}
+ console.log('PASS: stored label survives refresh, visible in Admin review only, no automatic reward.');
+}
+
 // Automatic credit is opt-in, gated and tested only in the isolated mock database.
 {
  const source={id:'auto_fixture',name:'Nguồn mô phỏng tự động',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?url={destination}',short_path:'shortenedUrl',view_url:'https://example.com/view/{alias}',view_path:'views'};
@@ -2559,6 +2590,11 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const html=render(audit);
  assert.match(html,/Mã Check View/);assert.match(html,/test_abc-123/);assert.match(html,/data-action="copy-check-view"/);assert.match(html,/View API lúc xác minh: 1/);
  assert.match(render({...audit,evidence:'[LINK_RETURN_V1] test'}),/Chưa ghi nhận/);
+ const label='LUA0123456789abcdef0123456789abcdef';
+ const labeled=render({...audit,link_reconcile_label:label});
+ assert.match(labeled,/Nhãn đối soát/);assert.ok(labeled.includes(label));assert.match(labeled,/data-action="copy-reconcile-label"/);
+ assert.doesNotMatch(html,/Nhãn đối soát/);assert.doesNotMatch(render({...audit,link_reconcile_label:'<img>'}),/<img>/);
+
  assert.equal(render({...audit,category:'app'}),'');
  assert.equal(render({...audit,evidence:'Member text; Nguồn: bbmkts; Alias: fake; View API: 1 (chờ đối soát doanh thu)'}),'');
  console.log('PASS: Admin review displays and copies historical recorded provider alias without reward changes.');
