@@ -2918,7 +2918,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.deepEqual(choices(source).map(([method,title])=>[method,title]),[['','API chính · Từ Khóa (.tk)'],['developer','Developer API riêng · Review (.rv)']]);
  const forms=client.slice(client.indexOf('function sourceProfileForm('),client.indexOf('async function adminSources('));
  assert.equal((forms.match(/data-form="link-source-test"/g)||[]).length,1);
- assert.match(forms,/Cấu hình API và Secret/);assert.match(forms,/Đổi loại API và URL ngay tại đây/);assert.match(forms,/Nâng cao · API bổ sung/);assert.doesNotMatch(forms,/Thêm API khác \(tùy chọn\)|<summary>Thông tin kết nối<\/summary>|<summary>Tạo link và Secret<\/summary>/);
+ assert.match(forms,/Cấu hình API và Secret/);assert.match(forms,/Đổi loại API và URL ngay tại đây/);assert.doesNotMatch(forms,/Nâng cao · API bổ sung|Thêm cấu hình/);assert.match(forms,/sourceMethods\.filter\(\(\[method\]\)=>source\.profiles\?\.\[method\]\)/);assert.match(forms,/data-source-edit-panel/);assert.doesNotMatch(forms,/Thêm API khác \(tùy chọn\)|<summary>Thông tin kết nối<\/summary>|<summary>Tạo link và Secret<\/summary>/);
  console.log('PASS: single API settings group and explicit saved-profile test choice.');
 }
 
@@ -2979,4 +2979,29 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  failure=new Error('offline');await run();assert.match(app.innerHTML,/retry-link-return/);
  failure=Object.assign(new Error('wrong status'),{status:500,quota_scope:'link_owner'});await run();assert.match(app.innerHTML,/retry-link-return/);
  console.log('PASS: dedicated IP return warning only for IP ownership conflicts, no actions, unrelated errors recoverable.');
+}
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=client.slice(client.indexOf('function showSavedSourceEditor('),client.indexOf('function reopenSource('));
+ const show=new Function(code+'\nreturn showSavedSourceEditor;'.replace('\\n','\n'))();
+ const forms=client.slice(client.indexOf('function sharedSecretChoices('),client.indexOf('async function adminSources('));
+ const methods=[['developer','Developer API'],['quick','Quick Link'],['other','API khác']];
+ const field=(key,label,value)=>'<input name="'+key+'" value="'+String(value??'')+'">';
+ const select=(key,label,options,value)=>'<select name="'+key+'">'+options.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>';
+ const render=new Function('sourceMethods','field','select','esc',forms+'\nreturn sourceSettingsForm;')(methods,field,select,String);
+ for(const id of ['pcs','pcs1','bbmkts','trafficvn','azlink','2ktraffic']){
+  const source={id,name:id,host:'fixture.org',short_host:'fixture.org',create_ready:true};
+  const simple=render(source,[source]);
+  assert.equal((simple.match(/data-form="link-source-save"/g)||[]).length,1);
+  assert.doesNotMatch(simple,/name="edit_saved_api"|Nâng cao · API bổ sung|Thêm API khác/);
+  const legacy=render({...source,profiles:{developer:{...source}}},[source]);
+  assert.equal((legacy.match(/data-form="link-source-save"/g)||[]).length,2);
+  assert.match(legacy,/name="edit_saved_api"/);assert.match(legacy,/<form hidden data-source-edit-panel="developer"/);
+  assert.doesNotMatch(legacy,/data-source-edit-panel="quick"|data-source-edit-panel="other"/);
+ }
+ const choice={value:''},panels=['','developer','quick'].map(method=>({dataset:{sourceEditPanel:method},hidden:false}));
+ const entry={querySelector:()=>({querySelector:()=>choice,querySelectorAll:()=>panels})};
+ for(const method of ['','quick','developer']){show(entry,method);assert.equal(choice.value,method);assert.equal(panels.filter(p=>!p.hidden).length,1);assert.equal(panels.find(p=>!p.hidden).dataset.sourceEditPanel,method);}
+ console.log('PASS: one visible source API editor, existing profiles selectable without new duplicate forms.');
 }
