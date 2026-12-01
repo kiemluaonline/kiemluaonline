@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {normalizeSource,createSourceLink,checkSourceView,taskSourceConfig,secretName,valueAt,SourceDiagnosticError,sourceToken,sourceReady,viewReady,validateTaskSource,autoRewardEnabled,autoRewardEligible} from '../src/link-sources.js';
+import {normalizeSource,createSourceLink,reserveSourceLabel,generateSourceLabel,checkSourceView,taskSourceConfig,secretName,valueAt,SourceDiagnosticError,sourceToken,sourceReady,viewReady,validateTaskSource,autoRewardEnabled,autoRewardEligible} from '../src/link-sources.js';
 const source=normalizeSource({id:'trafficvn',name:'TrafficVN',host:'trafficvn.com',short_host:'trafficvn.com',create_url:'https://trafficvn.com/apidevelop?api={token}&url={destination}',short_path:'shortenedUrl',view_url:'https://trafficvn.com/api/views/{alias}',view_path:'data.views'});
 assert.equal(secretName(source.id),'LINK_PROVIDER_TOKEN_TRAFFICVN');
 const response=x=>new Response(JSON.stringify(x),{headers:{'Content-Type':'application/json'}});
@@ -237,9 +237,18 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
 {
  const labeled=normalizeSource({id:'traffichub_fixture',name:'TrafficHub fixture',host:'system.traffichub.vn',create_url:'https://system.traffichub.vn/api/api?api_key={token}&type=url&url={destination}&label={label}',short_path:'shortenedUrl'});
  const seen=[];
- const mock=async raw=>{const u=new URL(raw);assert.equal(u.searchParams.get('api_key'),'fixture-secret');assert.equal(u.searchParams.get('url'),'https://nhiemvu.click/');const label=u.searchParams.get('label');assert.match(label,/^LUA[a-f0-9]{32}$/);seen.push(label);return response({shortenedUrl:'https://system.traffichub.vn/s/fixture'+seen.length});};
- const first=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock);
- const second=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock);
+ const mock=async raw=>{const u=new URL(raw);assert.equal(u.searchParams.get('api_key'),'fixture-secret');assert.equal(u.searchParams.get('url'),'https://nhiemvu.click/');const label=u.searchParams.get('label');assert.match(label,/^[A-HJ-NP-Z2-9]{6}$/);seen.push(label);return response({shortenedUrl:'https://system.traffichub.vn/s/fixture'+seen.length});};
+ const reserved=new Map([['link_source_label:ABC234','old']]);
+ const env={DB:{prepare:sql=>{assert.match(sql,/ON CONFLICT\(key\) DO NOTHING/);return {bind:(key,owner)=>({run:async()=>{if(reserved.has(key))return {meta:{changes:0}};reserved.set(key,owner);return {meta:{changes:1}};}})};}}};
+ const candidates=['ABC234','DEF567','DEF567','XYZ789'];
+ const a=await reserveSourceLabel(env,labeled,'first',()=>candidates.shift());
+ const b=await reserveSourceLabel(env,labeled,'second',()=>candidates.shift());
+ assert.equal(a,'DEF567');assert.equal(b,'XYZ789');assert.equal(reserved.get('link_source_label:ABC234'),'old');
+ await assert.rejects(reserveSourceLabel(env,labeled,'third',()=>a),/Chưa cấp được nhãn/);
+ for(let n=0;n<32;n++)assert.match(generateSourceLabel(),/^[A-HJ-NP-Z2-9]{6}$/);
+ await assert.rejects(createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock),/Chưa cấp nhãn/);
+ const first=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock,a);
+ const second=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock,b);
  assert.equal(first.label,seen[0]);assert.equal(second.label,seen[1]);assert.notEqual(first.label,second.label);
  assert.throws(()=>normalizeSource({...labeled,view_url:'https://system.traffichub.vn/view/{alias}?label={label}',view_path:'views'}));
  for(const invalid of ['&label={label}&label=x','&name={label}','&label=prefix{label}','&label={label}&x={label}']){
