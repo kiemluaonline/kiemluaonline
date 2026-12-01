@@ -262,7 +262,7 @@ async function api(path, method='GET', body=null, linkSignals=''){
   if(!r.ok){ const error=new Error(data.error||'Thao tác thất bại.');Object.assign(error,data);error.status=r.status;
     // Member-facing task errors keep recovery information but avoid exposing quota diagnostics.
     if(r.status===429&&/^\/api\/tasks\/[^/]+\/(?:start|return|submit)$/.test(path)&&data.quota_scope){
-      error.message=String(data.quota_scope).startsWith('source_')?'Nguồn nhiệm vụ đã hết hạn mức hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':data.quota_scope==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
+      error.message=data.quota_scope==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
     }
     throw error; }
   return data;
@@ -1704,17 +1704,7 @@ function sourceSettingsForm(source={},sources=[]){
  ${source.id?`${sourceMethods.filter(([method])=>source.profiles?.[method]).map(([method,title])=>sourceProfileForm(source,method,title,sources)).join('')}
  ${sourceMethods.some(([method])=>!source.profiles?.[method])?`<details class="source-part"><summary>Thêm API khác (tùy chọn)</summary><div class="source-part-body"><p class="note">Chỉ thêm nếu đối tác có thêm API khác. Không cần nhập lại API chính.</p>${sourceMethods.filter(([method])=>!source.profiles?.[method]).map(([method,title])=>sourceProfileForm(source,method,title,sources)).join('')}</div></details>`:''}`:''}
  </div></details>
- ${source.id?`<details class="source-part"><summary>Giới hạn nguồn (tùy chọn)</summary><div class="source-part-body">
- <form data-form="link-source-quota" data-source-name="${label}"><input type="hidden" name="id" value="${esc(source.id)}">
- <p class="note">0 = dùng giới hạn từng nhiệm vụ và quy tắc chung. Đặt lại 00:00 giờ Việt Nam.</p>
- <div class="source-quota-grid">
- ${f('account','Tài khoản / ngày',source.quota?.account??0,'type="number" min="0" max="1000" step="1" required')}
- ${f('ip','IP / nhóm IPv6 / ngày',source.quota?.ip??0,'type="number" min="0" max="1000" step="1" required')}
- ${f('browser','Mã trình duyệt / ngày',source.quota?.browser??0,'type="number" min="0" max="1000" step="1" required')}
- </div>
- <details class="source-help"><summary>Giải thích cách tính lượt</summary><p class="note">Không cần nhập giống giới hạn nhiệm vụ. Đây là hạn mức bổ sung tính chung các nhiệm vụ của ${label}. Phiên đang cấp hoặc đã cấp còn hiệu lực giữ chỗ; phiên lỗi hoặc bị thay thế trước khi quay về không giữ chỗ. Phiên đã quay về vẫn tính lượt. IP dùng chung có thể hết lượt chung. Quy tắc chung vẫn áp dụng.</p></details>
- <button class="btn sm source-save" type="submit">Lưu giới hạn ${label}</button></form></div></details>
- <details class="source-part"><summary>Kiểm tra kết nối</summary><div class="source-part-body">
+ ${source.id?`<details class="source-part"><summary>Kiểm tra kết nối</summary><div class="source-part-body">
  <form data-form="link-source-test" data-source-name="${label}" data-test-apis="${esc(JSON.stringify(sourceTestChoices(source).map(([method,title,config])=>({method,title,view:Boolean(config.view_url&&config.view_path)}))))}"><input type="hidden" name="id" value="${esc(source.id)}">
  ${s('profile_method','API cần kiểm tra',sourceTestChoices(source).map(([method,title])=>[method,title]),'')}
  ${s('kind','Loại kiểm tra',[['create','Tạo link kiểm thử (không thưởng)'],...(source.view_url&&source.view_path?[['view','Kiểm tra view']]:[])],'create')}
@@ -3025,9 +3015,6 @@ app.addEventListener('submit',async e=>{
   }
   if(kind==='link-source-save'){
     await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-sources');reopenSource(String(b.id||'').trim().toLowerCase(),b.profile_method);return;
-  }
-  if(kind==='link-source-quota'){
-    await api('/api/admin/link-sources/quota','POST',b);toast('Đã lưu giới hạn '+form.dataset.sourceName+'.');await navigate('admin-sources');reopenSource(b.id);return;
   }
    if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');

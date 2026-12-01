@@ -2297,7 +2297,10 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   throw Error('Unexpected provider URL');
  };
  try{
-  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},admCookie)).status,200);
+  // A saved pre-upgrade source policy is intentionally inert; do not delete historical settings.
+  sqlite.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('link_source_quota:mock_source',JSON.stringify({account:1,ip:1,browser:1}));
+  assert.equal((await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources.find(s=>s.id==='mock_source').quota,undefined);
+  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},admCookie)).status,404);
   const start=await call('/api/tasks/'+taskId+'/start','POST',{},member.cookie,ip,device);
   assert.equal(start.status,200,JSON.stringify(start));assert.equal(start.data.task_url,'https://example.com/go/mock1');
   const newIP='203.0.113.210';
@@ -2334,7 +2337,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   assert.match(record.evidence,/Alias: mock2; View API: 1/);assert.match(record.evidence,/LINK_RETURN_RECOVERED_V1/);
   assert.equal(record.status,'pending');assert.equal(record.ip,newIP);
   assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,balance);
-  assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:2,ip:2,browser:2},admCookie)).status,200);
+  // The old account/browser source cap must not block a different eligible task of this source.
   const failedTask=await call('/api/admin/tasks','POST',{title:'Mock timeout guard',category:'link',url:'',reward:3,review_mode:'manual',repeat_policy:'daily',is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'api_view'},admCookie);
   assert.equal(failedTask.status,201,JSON.stringify(failedTask));
   let calls=0;
@@ -2372,6 +2375,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
  console.log('PASS: real member start path with mock provider, one alias reused, direct submit blocked, API view audit, wallet untouched.');
 }
 
+assert.doesNotMatch(latestAdminClient,/data-form="link-source-quota"|Giới hạn nguồn \(tùy chọn\)/);
 assert.match(latestAdminClient,/data-action="admin-task-filter"/);
 assert.match(latestAdminClient,/data-action="admin-review-filter"/);
 assert.match(latestAdminClient,/app_confirmation_mode/);

@@ -45,7 +45,7 @@ assert.equal(adm.status,201,JSON.stringify(adm));
 const source={id:'mock_source',name:'Nguồn mô phỏng',host:'example.com',short_host:'example.com',create_url:'https://example.com/create?token={token}&url={destination}',short_path:'shortenedUrl',view_url:'https://example.com/view/{alias}',view_path:'views'};
 env.LINK_PROVIDER_TOKEN_MOCK_SOURCE='mock-only-secret';
 assert.equal((await call('/api/admin/link-sources','POST',source,adm.cookie)).status,200);
-assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:1,ip:1,browser:1},adm.cookie)).status,200);
+sqlite.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('link_source_quota:mock_source',JSON.stringify({account:1,ip:1,browser:1}));
 const task=await call('/api/admin/tasks','POST',{title:'Link riêng thử nghiệm',category:'link',url:'',reward:11,review_mode:'manual',repeat_policy:'daily',link_24h_limit:1,is_active:true,link_source_id:'mock_source',link_source_creation:'api',link_source_verification:'api_view'},adm.cookie);
 assert.equal(task.status,201,JSON.stringify(task));
 const taskId=task.data.id,ip='203.0.113.211',device='c1234567-1234-4123-8123-123456789abc';
@@ -144,11 +144,7 @@ try{
   for(const [task,method] of [[dev,'developer'],[quick,'quick']]){
    const path='/api/tasks/'+task.data.id;
    const start=await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip3,device3);
-   if(method==='quick'){
-    assert.equal(start.status,429,'Both API methods share the same configured provider quota');
-    assert.equal((await call('/api/admin/link-sources/quota','POST',{id:'mock_source',account:2,ip:2,browser:2},adm.cookie)).status,200);
-   }
-   const issued=method==='quick'?await call(path+'/start','POST',{restart_unreturned:true},m.cookie,ip3,device3):start;
+   const issued=start; // Legacy source quota does not block another eligible task.
    assert.equal(issued.status,200,JSON.stringify(issued));
    const snapshot=JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_attempt:'+issued.data.attempt_id).value);
    assert.equal(snapshot.profile,method);assert.equal(snapshot.id,'mock_source');
@@ -157,7 +153,7 @@ try{
    assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.data.status,'pending');
   }
   assert.equal(calls,2);assert.equal((await call('/api/me','GET',undefined,m.cookie,ip3,device3)).data.balance,b0);
-  console.log('PASS: same provider supports both configured methods, correct keys, shared source quota and manual reconciliation.');
+  console.log('PASS: same provider supports both configured methods, correct keys, legacy source quota ignored and manual reconciliation.');
  }finally{globalThis.fetch=savedFetch;}
  }
 
@@ -165,6 +161,7 @@ try{
  {
  const cfg={title:'Shared network arrival fixture',category:'link',url:'',reward:12,review_mode:'manual',repeat_policy:'daily',link_24h_limit:3,is_active:true,link_source_id:'azlink',link_source_creation:'api',link_source_verification:'manual'};
  env.LINK_PROVIDER_TOKEN_AZLINK='fixture-only';
+ sqlite.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run('link_source_quota:azlink',JSON.stringify({account:1,ip:1,browser:1}));
  const made=await call('/api/admin/tasks','POST',cfg,adm.cookie);assert.equal(made.status,201);
  const ip='203.0.113.232',a='abcd4567-1234-4123-8123-123456789abc',b='bcde4567-1234-4123-8123-123456789abc';
  const reg=(email,device)=>call('/api/auth/register','POST',{name:'Shared fixture',email,password:'test-password-2026',accept_terms:'yes'},'',ip,device);
@@ -186,7 +183,7 @@ try{
  const next=await post(B,b,'/start',{restart_unreturned:true});assert.equal(next.status,200,JSON.stringify(next));assert.equal((await getTask(B,b)).link_24h_count,1);
  const other=await call('/api/admin/tasks','POST',{...cfg,title:'Independent task fixture'},adm.cookie);assert.equal(other.status,201);
  assert.equal((await call('/api/tasks/'+other.data.id+'/start','POST',{restart_unreturned:true},A.cookie,ip,a)).status,200);
- console.log('PASS: shared IP both can start; later starter wins first return; abandoned ownership persists; winner keeps remaining slots; another task independent.');
+ console.log('PASS: shared IP both can start despite legacy source quota; later starter wins first return; abandoned ownership persists; winner keeps remaining slots; another task independent.');
  }finally{globalThis.fetch=savedFetch;delete env.LINK_PROVIDER_TOKEN_AZLINK;}
  }
 
