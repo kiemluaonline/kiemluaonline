@@ -1572,7 +1572,7 @@ function sourceCreationLabel(source){
  if(method==='quick')return 'Quick Link — cấp link riêng';
  if(method==='developer')return 'Developer API — cấp link riêng';
  if(method==='other')return 'API khác — cấp link riêng';
- return source?.create_format==='text'?'API trả link dạng chữ — cấp link riêng':source?.create_format==='json'?'API trả JSON — cấp link riêng':'Tự động cấp link riêng qua API';
+ return source?.create_format==='redirect'?'API chuyển hướng HTTP — cấp link riêng':source?.create_format==='text'?'API trả link dạng chữ — cấp link riêng':source?.create_format==='json'?'API trả JSON — cấp link riêng':'Tự động cấp link riêng qua API';
 }
 const sourceMethods=[['developer','Developer API'],['quick','Quick Link'],['other','API khác']];
 function sourceForMethod(source,method){if(!source||method==='manual')return null;if(method==='api')return source;return source.profiles?.[method]||(source.create_method===method?source:null);}
@@ -1641,7 +1641,7 @@ function sharedSecretChoices(sources,current,host,ownId=''){
  return choices;
 }
 function sourceApiLabel(config,label){
- try{const u=new URL(config?.create_url);if(u.hostname==='api.phienchoso.com'){if(u.pathname==='/tukhoa-dev.php')return label+' · Từ Khóa (.tk)';if(u.pathname==='/review-dev.php')return label+' · Review (.rv)';}}catch{}
+ try{const u=new URL(config?.create_url);if(u.hostname==='api.phienchoso.com'){if(u.pathname==='/tukhoa.php')return label+' · Từ Khóa Quick (.tk)';if(u.pathname==='/tukhoa-dev.php')return label+' · Từ Khóa (.tk)';if(u.pathname==='/review-dev.php')return label+' · Review (.rv)';}}catch{}
  return label;
 }
 function sourceTestChoices(source){
@@ -1660,9 +1660,9 @@ function sourceProfileForm(source,method,label,sources=[]){
  <p class="note">Cấu hình riêng, không ghi đè API hiện tại hoặc các hình thức khác.</p>
  ${f('host','Tên miền API',config.host||source.host,'required')}${f('short_host','Tên miền link rút gọn',config.short_host||source.short_host,'required')}
  ${f('create_url','API GET tạo link',config.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ']],config.create_format||(method==='quick'?'text':'json'))}
+ ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],config.create_format||(method==='quick'?'text':'json'))}
  ${s('create_auth','Xác thực API',auth,config.create_auth||'query')}${f('create_header','Tên header',config.create_header||'','placeholder="X-API-Key"')}
- <div data-source-json-fields ${(config.create_format||(method==='quick'?'text':'json'))==='text'?'hidden':''}>${f('short_path','Trường JSON chứa link',config.short_path||'')}${f('alias_path','Trường JSON chứa alias (tùy chọn)',config.alias_path||'')}</div>
+ <div data-source-json-fields ${(config.create_format||(method==='quick'?'text':'json'))!=='json'?'hidden':''}>${f('short_path','Trường JSON chứa link',config.short_path||'')}${f('alias_path','Trường JSON chứa alias (tùy chọn)',config.alias_path||'')}</div>
  ${s('shared_secret_id','Secret tạo link',sharedSecretChoices(sources,config.shared_secret_id,config.host||source.host),config.shared_secret_id||'')}
  <p class="note">Secret đang lưu: <code>${esc(secret)}</code>. Lưu cấu hình để cập nhật lựa chọn. Không dán key thật vào URL.</p>
  <details><summary>API kiểm tra lượt (tùy chọn)</summary>${f('view_url','API GET kiểm tra lượt',config.view_url||'')}${f('view_path','Trường JSON chứa lượt',config.view_path||'')}${s('view_auth','Xác thực API',auth,config.view_auth||'query')}${f('view_header','Tên header',config.view_header||'')}<p class="note">Header/Bearer: Secret <code>${esc(p?.view_secret_name||ownSecret+'_VIEW')}</code>. Không có thì để trống, Admin đối soát.</p></details>
@@ -1691,10 +1691,10 @@ function sourceSettingsForm(source={},sources=[]){
  <p class="note">Dùng chung mọi nguồn: Developer API hoặc Quick Link có trả link riêng. Chọn đúng định dạng phản hồi theo tài liệu đối tác. Không có API View vẫn dùng Admin đối soát.</p>
  ${s('create_method','Hình thức tạo link',[['auto','Tự mô tả theo phản hồi'],['developer','Developer API'],['quick','Quick Link'],['other','API khác']],source.create_method||'auto')}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
- ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link']],source.create_format||'json')}
+ ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
  ${f('create_header','Tên header (nếu chọn Header)',source.create_header||'','placeholder="X-API-Key"')}
- <div data-source-json-fields ${source.create_format==='text'?'hidden':''}>${f('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
+ <div data-source-json-fields ${['text','redirect'].includes(source.create_format)?'hidden':''}>${f('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
  ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}</div>
  ${s('shared_secret_id','Secret tạo link',sharedSecretChoices(sources,source.shared_secret_id,source.host,source.id),source.shared_secret_id||'')}
  <p class="note">Secret đang lưu: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Chọn nguồn cùng tên miền để dùng chung, rồi lưu. Không dán key thật vào ô API.</p>
@@ -2576,7 +2576,7 @@ app.addEventListener('change',e=>{
  }
  if(e.target.matches('form[data-form="link-source-save"] [name="create_format"]')){
   const form=e.target.closest('form'),fields=form.querySelector('[data-source-json-fields]');
-  if(fields)fields.hidden=e.target.value==='text';
+  if(fields)fields.hidden=e.target.value!=='json';
  }
  if(e.target.matches('#task-form [name="link_source_id"]')){
   const form=e.target.closest('form'),options=form.querySelector('#task-source-api-options');
