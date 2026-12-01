@@ -887,6 +887,16 @@ function renderShell(){
 async function refreshMe(){await loadMe();if(!state.me){if(state.accountHold)renderLocked();else renderHome();return;}document.getElementById('topBalance').textContent='🌾 '+fmt(state.me.balance)+' Lúa';}
 // Keep the selected menu within this browser tab, isolated by signed-in account and role.
 function menuKey(user){return 'tram-lua.menu.v1.'+user.role+'.'+user.id;}
+const MEMBER_MENU_AWAY_MS=30*60*1000;
+function clearMenuMemory(){
+ try{for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('tram-lua.menu.v1.'))sessionStorage.removeItem(key);}}catch{}
+ state.payoutMethod='bank';state.taskFilter='link';
+}
+function menuAwayTooLong(saved,at=Date.now()){return Number.isFinite(saved?.leftAt)&&saved.leftAt>0&&at-saved.leftAt>=MEMBER_MENU_AWAY_MS;}
+function noteMenuDeparture(){
+ const user=state.me?.user;if(user?.role!=='member')return;
+ try{const key=menuKey(user),saved=JSON.parse(sessionStorage.getItem(key)||'null');if(saved&&!saved.leftAt)sessionStorage.setItem(key,JSON.stringify({...saved,leftAt:Date.now()}));}catch{}
+}
 function validMenu(user,view){
  if(user.role==='member'&&view==='cards')view='withdrawals';
  if(user.role==='admin'&&view==='admin-cards')view='admin-withdrawals';
@@ -900,6 +910,7 @@ function restoreMenu(){
  if(user.role==='member'&&new URLSearchParams(location.search).get('telegram')==='cards'){state.payoutMethod='card';const url=new URL(location.href);url.searchParams.delete('telegram');history.replaceState(history.state,'',url);return 'withdrawals';}
  try{
   const saved=JSON.parse(sessionStorage.getItem(menuKey(user))||'null');
+  if(user.role==='member'&&menuAwayTooLong(saved)){sessionStorage.removeItem(menuKey(user));state.taskFilter='link';return 'overview';}
   if(user.role==='member'&&(saved?.view==='cards'||saved?.payoutMethod==='card'))state.payoutMethod='card';
   if(saved?.filter==='app'||saved?.filter==='link')state.taskFilter=saved.filter;
   return validMenu(user,saved?.view);
@@ -907,7 +918,7 @@ function restoreMenu(){
 }
 function rememberMenu(view){
  const user=state.me?.user;if(!user)return;
- try{sessionStorage.setItem(menuKey(user),JSON.stringify({view:validMenu(user,view),filter:state.taskFilter,payoutMethod:state.payoutMethod}));}catch{}
+ try{sessionStorage.setItem(menuKey(user),JSON.stringify({view:validMenu(user,view),filter:state.taskFilter,payoutMethod:state.payoutMethod,leftAt:0}));}catch{}
 }
 function overviewNoticeKey(user){return 'tram-lua.overview-notice.v1.'+user.id;}
 let overviewNoticePending=false;
@@ -2406,6 +2417,21 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden)reloadTaskPageOnHistoryReturn();
 });
 // Refresh only a pending Telegram link on return; do not interrupt other menus.
+// Normal reloads retain the tab menu; a long background absence starts at overview.
+function resumeMemberMenu(){
+ const user=state.me?.user;
+ if(document.hidden||user?.role!=='member'||taskPageReturnReloading||state.returnChallenge||new URLSearchParams(location.search).has('link_return')||!document.getElementById('viewContent'))return;
+ try{
+  const key=menuKey(user),saved=JSON.parse(sessionStorage.getItem(key)||'null');
+  if(menuAwayTooLong(saved)){
+   sessionStorage.removeItem(key);taskPageReturnReloading=true;window.location.reload();return;
+  }
+  if(saved?.leftAt)rememberMenu(state.view);
+ }catch{}
+}
+window.addEventListener('pagehide',noteMenuDeparture);
+window.addEventListener('pageshow',resumeMemberMenu);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)noteMenuDeparture();else resumeMemberMenu();});
 let telegramRefreshBusy=false;
 async function refreshTelegramCardLink(){
  const section=document.querySelector('#telegram-card-link[data-pending="1"]'),user=state.me?.user;
@@ -2717,12 +2743,13 @@ app.addEventListener('click',async e=>{
   body.referral_code=f?.querySelector('[name="referral_code"]')?.value||'';
  }
  const response=await api('/api/auth/google/start','POST',body);
+ if(intent!=='link')clearMenuMemory();
  location.assign(response.url);return;
 }
 if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));return;}
   if(act==='close-menu'){setMenuOpen(false,true);return;}
   if(act==='retry-startup'){el.disabled=true;await boot();return;}
-  if(act==='logout'){setMenuOpen(false);await api('/api/auth/logout','POST',{});rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
+  if(act==='logout'){setMenuOpen(false);await api('/api/auth/logout','POST',{});clearMenuMemory();rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
   if(act==='resume-link-confirmation'){await startTask(el.dataset.id);return;}
   if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(t?.category==='app'){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
@@ -2984,14 +3011,14 @@ app.addEventListener('submit',async e=>{
    await navigate('admin-security');return;
   }
   if(kind==='google-complete'){
-     await api('/api/auth/google/complete','POST',b);
+     await api('/api/auth/google/complete','POST',b);clearMenuMemory();
      state.googlePending=null;await loadMe();renderShell();await navigate('overview');
      toast('Đăng ký Google thành công. Chào mừng thành viên mới!');
    }
    if(kind==='setup'){await api('/api/setup','POST',b);state.meta=await api('/api/meta');await loadMe();renderShell();await navigate('admin-overview');toast('Admin đã được tạo. Hãy xóa khóa thiết lập SETUP_KEY sau khi hoàn tất.');}
   if(kind==='login'||kind==='register'){
     const authResult=await api('/api/auth/'+kind,'POST',b);
-    await loadMe();
+    clearMenuMemory();await loadMe();
     if(state.accountHold){renderLocked();return;}
     if(await processLinkReturn())return;
     if(state.me?.user?.role==='member'&&resumeStoredReturn())return;
