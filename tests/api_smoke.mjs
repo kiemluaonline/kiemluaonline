@@ -3050,3 +3050,32 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  for(const method of ['','quick','developer']){show(entry,method);assert.equal(choice.value,method);assert.equal(panels.filter(p=>!p.hidden).length,1);assert.equal(panels.find(p=>!p.hidden).dataset.sourceEditPanel,method);}
  console.log('PASS: one visible source API editor, existing profiles selectable without new duplicate forms.');
 }
+
+
+{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('function memberHistoryDate('),source.indexOf('async function profile(){'));
+ const {renderMemberHistory,memberHistoryDate,applyMemberHistoryFilter,handleMemberHistoryAction}=new Function('esc','fmt','chip','heading','api',code+'\nreturn {renderMemberHistory,memberHistoryDate,applyMemberHistoryFilter,handleMemberHistoryAction};')(v=>String(v??'').replace(/</g,'&lt;'),String,v=>'<span class="chip '+v+'">'+v+'</span>',String,()=>{throw Error('Unexpected request')});
+ assert.deepEqual(memberHistoryDate('2026-11-30 17:00:01'),{day:'01/12/2026',time:'00:00:01'});
+ assert.deepEqual(memberHistoryDate('2026-12-01T10:47:45.720Z'),{day:'01/12/2026',time:'17:47:45'});
+ const html=renderMemberHistory({wallet_entries:[{created_at:'2026-12-01 10:00:00',reason:'<test>',amount:20,reference_type:'checkin'},{created_at:'2026-12-01 09:00:00',reason:'Rút tiền',amount:-11500}],completions:[{created_at:'2026-12-01 08:00:00',title:'BBMKTS',reward:300,status:'pending'},{created_at:'2026-12-01 08:00:00',title:'PCS',reward:200,status:'approved'}]});
+ assert.match(html,/Lịch sử Lúa/);assert.match(html,/Lịch sử nhiệm vụ/);
+ assert.match(html,/data-mh-panel="tasks" hidden/);assert.match(html,/data-mh-row="in"/);assert.match(html,/data-mh-row="out"/);
+ assert.match(html,/data-mh-row="pending"/);assert.match(html,/data-mh-row="approved"/);assert.match(html,/&lt;test>/);
+ assert.doesNotMatch(html,/<table|<test>/);
+ const row=value=>({dataset:{mhRow:value},hidden:false});
+ const day=(...rows)=>({hidden:false,rows,querySelectorAll:()=>rows});
+ const first=day(row('in'),row('out')),second=day(row('out'));
+ const buttons=['all','in','out'].map(filter=>({dataset:{filter},setAttribute(k,v){this[k]=v;}}));
+ const blank={hidden:true},panel={dataset:{mhPanel:'lua'},querySelectorAll:s=>s==='[data-filter]'?buttons:[first,second],querySelector:()=>blank};
+ applyMemberHistoryFilter(panel,'in');assert.equal(first.rows[0].hidden,false);assert.equal(first.rows[1].hidden,true);assert.equal(second.hidden,true);assert.equal(blank.hidden,true);
+ applyMemberHistoryFilter(panel,'all');assert.equal(second.hidden,false);assert.equal(first.rows[1].hidden,false);
+ const pending=day(row('pending')),approved=day(row('approved')),taskBlank={hidden:true};
+ const taskButtons=['all','pending','approved','rejected'].map(filter=>({dataset:{filter},setAttribute(k,v){this[k]=v;}}));
+ const taskPanel={dataset:{mhPanel:'tasks'},querySelectorAll:s=>s==='[data-filter]'?taskButtons:[pending,approved],querySelector:()=>taskBlank};
+ const tabs=['lua','tasks'].map(tab=>({dataset:{tab,action:'member-history-tab'},setAttribute(k,v){this[k]=v;}}));
+ const root={querySelectorAll:s=>s==='[data-tab]'?tabs:[panel,taskPanel]};tabs[1].closest=()=>root;
+ handleMemberHistoryAction(tabs[1]);assert.equal(panel.hidden,true);assert.equal(taskPanel.hidden,false);assert.equal(tabs[1]['aria-pressed'],'true');
+ applyMemberHistoryFilter(taskPanel,'rejected');assert.equal(taskBlank.hidden,false);assert.equal(pending.hidden,true);assert.equal(approved.hidden,true);
+ console.log('PASS: member history tabs, Vietnamese day boundaries, signed ledger, task statuses, safe text and local filters.');
+}
