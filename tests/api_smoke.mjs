@@ -2472,7 +2472,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const member=await call('/api/auth/register','POST',{name:'Test nhãn',email:'label-fixture@example.com',password:'test-password-2026',accept_terms:'yes'},'',ip,device);assert.equal(member.status,201);
  const before=(await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance;
  const seen=[],oldFetch=globalThis.fetch;
- globalThis.fetch=async raw=>{const u=new URL(raw);const label=u.searchParams.get('label');assert.match(label,/^LUA[a-f0-9]{32}$/);assert.ok(!u.searchParams.get('url').includes(label));seen.push(label);return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/labelFixture'+seen.length}),{headers:{'Content-Type':'application/json'}});};
+ globalThis.fetch=async raw=>{const u=new URL(raw);const label=u.searchParams.get('label');assert.match(label,/^[A-HJ-NP-Z2-9]{6}$/);assert.ok(!u.searchParams.get('url').includes(label));seen.push(label);return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/labelFixture'+seen.length}),{headers:{'Content-Type':'application/json'}});};
  try{
   const p='/api/tasks/'+task.data.id;
   const start=await call(p+'/start','POST',{},member.cookie,ip,device);assert.equal(start.status,200,JSON.stringify(start));
@@ -2489,6 +2489,9 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,before);
   assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(completion.id).n,0);
   assert.ok(!JSON.stringify((await call('/api/history','GET',undefined,member.cookie,ip,device)).data).includes(snapshot.label));
+  const diagnostic=await call('/api/admin/link-sources/check','POST',{id:source.id,kind:'create'},admCookie);assert.equal(diagnostic.status,200,JSON.stringify(diagnostic));
+  assert.equal(diagnostic.data.label,seen[1]);assert.notEqual(diagnostic.data.label,snapshot.label);
+  assert.match(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_label:'+diagnostic.data.label).value,/^test:/);
  }finally{globalThis.fetch=oldFetch;}
  console.log('PASS: stored label survives refresh, visible in Admin review only, no automatic reward.');
 }
@@ -2593,6 +2596,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const label='LUA0123456789abcdef0123456789abcdef';
  const labeled=render({...audit,link_reconcile_label:label});
  assert.match(labeled,/Nhãn đối soát/);assert.ok(labeled.includes(label));assert.match(labeled,/data-action="copy-reconcile-label"/);
+ const compact=render({...audit,link_reconcile_label:'AB7K9Q'});assert.match(compact,/Nhãn đối soát/);assert.match(compact,/AB7K9Q/);assert.match(compact,/data-action="copy-reconcile-label"/);
  assert.doesNotMatch(html,/Nhãn đối soát/);assert.doesNotMatch(render({...audit,link_reconcile_label:'<img>'}),/<img>/);
 
  assert.equal(render({...audit,category:'app'}),'');

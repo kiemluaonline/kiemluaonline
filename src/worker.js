@@ -8,7 +8,7 @@ import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
-import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,resolveSharedSecret,presentSource,sourceReady,viewReady,sourceToken,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
+import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,resolveSharedSecret,presentSource,sourceReady,viewReady,sourceToken,reserveSourceLabel,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
 // Trạm Có Lúa - Cloudflare Worker API. Chỉ server mới được cộng/trừ Lúa.
 const DAY = 86400000;
 const SESSION_MS = 14 * DAY;
@@ -1967,7 +1967,8 @@ async function handler(req, env) {
       try{
         const returnSession=attempt;
         const destination='https://nhiemvu.click/verify-link?link_return='+encodeURIComponent(task.id)+'&link_session='+encodeURIComponent(returnSession);
-        const link=await createSourceLink(source,destination,sourceToken(env,source));
+        const label=await reserveSourceLabel(env,source,attempt);
+        const link=await createSourceLink(source,destination,sourceToken(env,source),fetch,label);
         let baseline=null;
         if(sourceConfig.verification==='api_auto'&&autoRewardEnabled(env,source))try{baseline=await checkSourceView(source,link.alias,sourceToken(env,source,'view'));}catch{}
         // Alias cannot be assigned to two attempts. No fallback to a shared link.
@@ -1977,7 +1978,6 @@ async function handler(req, env) {
         if(await env.DB.prepare('SELECT key FROM settings WHERE key=?').bind(aliasKey).first())throw new SourceDiagnosticError('Nhà cung cấp trả lại Alias đã cấp. Không thể sử dụng chung link.');
         await env.DB.batch([
           env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(aliasKey,attempt),
-          ...(link.label?[env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('link_source_label:'+link.label,attempt)]:[]),
           env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(ATTEMPT_SOURCE_PREFIX+attempt,JSON.stringify({id:source.id,...link,config:JSON.stringify(source),verification:sourceConfig.verification,baseline,returnSession,...(sourceConfig.method?{method:sourceConfig.method}:{}),...(source.profile_method?{profile:source.profile_method,source_key:sourceConfigKey(source)}:{})}))
         ]);
         assignedUrl=link.shortUrl;
@@ -2282,7 +2282,8 @@ async function handler(req, env) {
       if(!source)fail(404,'Không tìm thấy nguồn.');
       try{
         if(body.kind==='create'){
-          const result=await createSourceLink(source,'https://nhiemvu.click/',sourceToken(env,source));
+          const label=await reserveSourceLabel(env,source,'test:'+crypto.randomUUID());
+          const result=await createSourceLink(source,'https://nhiemvu.click/',sourceToken(env,source),fetch,label);
           return json({ok:true,...result,profile:source.profile_method||'',api_kind:(source.create_url?.includes('api.phienchoso.com/tukhoa-dev.php?')||source.create_url?.includes('api.phienchoso.com/tukhoa.php?'))?'tk':source.create_url?.includes('api.phienchoso.com/review-dev.php?')?'rv':'',message:'Đã tạo link kiểm thử; không có thưởng.'});
         }
         if(body.kind!=='view')fail(400,'Loại kiểm tra không hợp lệ.');
