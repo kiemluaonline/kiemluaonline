@@ -211,3 +211,20 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await assert.rejects(createSourceLink(review,destination,'fixture-secret',async()=>response({status:'success',url:'https://phienchoso.com/fixture123.rv?site='})));
  console.log('PASS: observed empty keyword site parameter preserved; alias and provider restrictions unchanged.');
 }
+
+{
+ const template='https://api.phienchoso.com/tukhoa.php?token={token}&url={destination}';
+ const quick=normalizeSource({id:'pcs_quick_fixture',name:'PCS Quick fixture',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:template,create_format:'redirect'});
+ const dest='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
+ let calls=0;
+ const url='https://phienchoso.com/fixture123.tk?site=';
+ assert.deepEqual(await createSourceLink(quick,dest,'fixture-secret',async(raw,options)=>{calls++;const u=new URL(raw);assert.equal(u.pathname,'/tukhoa.php');assert.equal(u.searchParams.get('url'),dest);assert.equal(u.searchParams.get('token'),'fixture-secret');assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{Location:url}});}),{alias:'fixture123',shortUrl:url});
+ assert.equal(calls,1);
+ for(const location of ['https://evil.org/fixture123.tk','https://phienchoso.com/fixture123.rv','https://phienchoso.com/fixture123.tk?site=fixture-secret','https://phienchoso.com/fixture-secret.tk','https://phienchoso.com/fixture123.tk?site=&x=1','https://nhiemvu.click/'])await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:location}})));
+ await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response('<script>location.href="test"</script>',{headers:{'Content-Type':'text/html'}})),/chuyển hướng HTTP/);
+ await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response(null,{status:302})),/chuyển hướng HTTP/);
+ assert.throws(()=>normalizeSource({...quick,create_format:'json',short_path:'url'}));
+ assert.throws(()=>normalizeSource({...quick,create_url:template+'&url_duphong=https://evil.org'}));
+ assert.throws(()=>normalizeSource({...quick,create_url:'https://api.phienchoso.com/review-dev.php?token={token}&url={destination}'}));
+ console.log('PASS: PCS Keyword Quick accepts only one safe HTTP redirect and rejects unsupported or mismatched responses.');
+}
