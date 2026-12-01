@@ -1,5 +1,9 @@
 /* Hmoob Dawb (RPA) – ntawv txhais rau tswv cuab, Admin thiab ntawv raws cai. */
 window.TramExtraTranslations = {
+  "IP KHÔNG HỢP LỆ": "IP SIV TSIS TAU",
+  "IP này đã được tài khoản khác sử dụng cho nhiệm vụ hôm nay. Vui lòng sử dụng IP hợp lệ, chưa được sử dụng cho nhiệm vụ này, để bắt đầu lượt mới nếu đủ điều kiện.": "Tus IP no twb raug lwm tus as khauj siv ua txoj haujlwm no hnub no lawm. Thov siv tus IP uas siv tau thiab tseem tsis tau siv rau txoj haujlwm no, yog tias tseem tsim nyog pib ib zaug tshiab.",
+  "Nghiêm cấm sử dụng chung IP để thực hiện cùng một nhiệm vụ. Quy định áp dụng cho toàn bộ nhiệm vụ Link. Nếu xác minh có hành vi cố tình vi phạm, tài khoản sẽ bị": "Txwv tsis pub siv tib tug IP ua tib txoj haujlwm. Txoj cai no siv rau txhua txoj haujlwm Link. Yog kuaj pom tias txhob txwm ua txhaum, tus as khauj yuav raug",
+  "KHÓA VĨNH VIỄN VÀ TỪ CHỐI THANH TOÁN": "KAW MUS IB TXHIS THIAB TSIS KAM THEM NYIAJ",
   "Đã nhận": "Twb tau txais lawm",
   "Cộng đồng Trạm Có Lúa": "Trạm Có Lúa lub zej zog",
   "Trao đổi, nhận thông báo và hỗ trợ từ Admin.": "Sib tham, txais xov xwm thiab kev pab ntawm Admin.",
