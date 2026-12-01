@@ -1900,7 +1900,7 @@ function renderReviewCheckView(c){
  const match=evidence.match(/; Nguồn: ([a-z0-9_]{1,32}); Alias: ([A-Za-z0-9_-]{1,128}); View API: ([0-9]+|Chưa xác nhận) \(chờ đối soát doanh thu\)/);
  if(!match)return '<p class="small muted">Mã Check View: Chưa ghi nhận</p>';
  const [,source,alias,views]=match;
- const label=/^LUA[a-f0-9]{32}$/.test(c.link_reconcile_label||'')?c.link_reconcile_label:'';
+ const label=/^(?:[A-HJ-NP-Z2-9]{6}|LUA[a-f0-9]{32})$/.test(c.link_reconcile_label||'')?c.link_reconcile_label:'';
  const labelRow=label?`<div class="review-view-code"><strong>Nhãn đối soát:</strong> <code style="overflow-wrap:anywhere;word-break:break-all">${esc(label)}</code><button type="button" class="btn alt sm" data-action="copy-reconcile-label" data-value="${esc(label)}" aria-label="Sao chép nhãn đối soát">📋 Sao chép</button></div><small class="muted">Đối chiếu lượt và thu nhập theo nhãn bên nhà cung cấp.</small>`:'';
  return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button>${c.id?`<button type="button" class="btn sm" data-action="review-check-view" data-id="${esc(c.id)}">Check View</button>`:""}</div>${labelRow}<div class="review-view-result" data-review-view-result role="status" aria-live="polite"></div></div>`;
 }
