@@ -67,6 +67,8 @@ try{
  assert.equal(calls,3);assert.equal((await listing()).link_24h_count,0);
  assert.equal((await post(returnPath,{link_session:first.data.attempt_id})).status,409);
  const landed=await post(returnPath,{link_session:next.data.attempt_id});assert.equal(landed.status,200,JSON.stringify(landed));
+ assert.equal(landed.data.session_verified,true);assert.equal(landed.data.observed_ip_masked,'203.0.113.•••');
+ assert.doesNotMatch(JSON.stringify(landed.data),/203\.0\.113\.211/);
  assert.equal((await listing()).link_24h_count,1);
  assert.equal((await post(returnPath,{link_session:next.data.attempt_id})).status,200);
  assert.equal((await listing()).link_24h_count,1);
