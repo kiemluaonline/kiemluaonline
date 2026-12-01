@@ -38,7 +38,7 @@ function domain(v){
 function template(value,host,required){
   if(!value)return '';
   if(!value.includes('{'+required+'}'))throw Error('API cần biến {'+required+'}');
-  const sample=value.replace(/\{(?:destination|alias|token)\}/g,'placeholder');
+  const sample=value.replace(/\{(?:destination|alias|token|label)\}/g,'placeholder');
   if(/[{}]/.test(sample))throw Error('Biến API không được hỗ trợ');
   const u=new URL(sample);
   const authority=/^https:\/\/([^/?#]+)/i.exec(value)?.[1]||'';
@@ -83,6 +83,12 @@ export function normalizeSource(b){
   const host=domain(readText(b.host,253)),short_host=domain(readText(b.short_host,253)||host);
   const create_url=template(readText(b.create_url,1500),host,'destination');
   const view_url=template(readText(b.view_url,1500),host,'alias');
+  // A generated reconciliation label is opt-in and must be exactly one query value.
+  if(view_url.includes('{label}'))throw Error('Biến {label} chỉ dùng trong API tạo link.');
+  if(create_url.includes('{label}')){
+    const labels=new URL(create_url).searchParams.getAll('label');
+    if(labels.length!==1||labels[0]!=='{label}'||create_url.split('{label}').length!==2)throw Error('Dùng đúng một tham số label={label} trong API tạo link.');
+  }
   const redirectFormat=isPcsKeywordRedirect({create_url})&&(!b.create_format||b.create_format==='redirect');
   // JSON fields are irrelevant for a redirect, including stale hidden fields from older clients.
   const short_path=redirectFormat?'':jsonPath(readText(b.short_path,180)),alias_path=redirectFormat?'':jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
@@ -127,7 +133,7 @@ function requestUrl(source,kind,values,token){
   const tpl=kind==='create'?source.create_url:source.view_url;
   if(!tpl)throw diagnostic(kind==='create'?'Chưa cấu hình API tạo link.':'Chưa cấu hình API kiểm tra view.');
   if(tpl.includes('{token}')&&!token)throw diagnostic('Chưa cài Secret cho nguồn này.');
-  return tpl.replace(/\{(destination|alias|token)\}/g,(_,k)=>encodeURIComponent(k==='token'?token:values[k]||''));
+  return tpl.replace(/\{(destination|alias|token|label)\}/g,(_,k)=>encodeURIComponent(k==='token'?token:values[k]||''));
 }
 async function getJson(source,kind,values,token,fetcher){
   const url=requestUrl(source,kind,values,token);
@@ -166,7 +172,9 @@ async function getJson(source,kind,values,token,fetcher){
   return data;
 }
 export async function createSourceLink(source,destination,token,fetcher=fetch){
-  const data=await getJson(source,'create',{destination},token,fetcher);
+  // Independent of account, device and return-session credentials; generated once per create call.
+  const label=source.create_url.includes('{label}')?'LUA'+crypto.randomUUID().replace(/-/g,''):'';
+  const data=await getJson(source,'create',{destination,...(label?{label}:{})},token,fetcher);
   const plain=isTextCreate(source);
   const pcsType=phienChoSoType(source);
   const redirect=isPcsKeywordRedirect(source)&&source.create_format==='redirect';
@@ -199,7 +207,7 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
   }
   const alias=pcsAlias?pcsAlias[1]:!plain&&source.alias_path?valueAt(data,source.alias_path):u.pathname.split('/').filter(Boolean).pop();
   if(typeof alias!=='string'||!aliasPattern.test(alias)||(token&&alias.includes(token)))throw diagnostic('Alias trả về không hợp lệ.');
-  return {alias,shortUrl:u.href};
+  return {alias,shortUrl:u.href,...(label?{label}:{})};
 }
 export async function checkSourceView(source,alias,token,fetcher=fetch){
   if(typeof alias!=='string'||!aliasPattern.test(alias))throw diagnostic('Alias không hợp lệ.');

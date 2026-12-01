@@ -1744,6 +1744,7 @@ function sourceProfileForm(source,method,label,sources=[]){
  <p class="note">Chỉnh cấu hình đã lưu mà nhiệm vụ cũ có thể đang sử dụng.</p>
  ${f('host','Tên miền API',config.host||source.host,'required')}${f('short_host','Tên miền link rút gọn',config.short_host||source.short_host,'required')}
  ${f('create_url','API GET tạo link',config.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ <p class="note">Nguồn hỗ trợ nhãn riêng: thêm <code>&amp;label={label}</code> để tự tạo nhãn đối soát mỗi phiên.</p>
  ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],config.create_format||(method==='quick'?'text':'json'))}
  ${s('create_auth','Xác thực API',auth,config.create_auth||'query')}${f('create_header','Tên header',config.create_header||'','placeholder="X-API-Key"')}
  <div data-source-json-fields ${(config.create_format||(method==='quick'?'text':'json'))!=='json'?'hidden':''}>${f('short_path','Trường JSON chứa link',config.short_path||'')}${f('alias_path','Trường JSON chứa alias (tùy chọn)',config.alias_path||'')}</div>
@@ -1772,6 +1773,7 @@ function sourceSettingsForm(source={},sources=[]){
  <p class="note">Đổi loại API và URL ngay tại đây rồi lưu. Không cần tạo nguồn mới. Nhiệm vụ dùng API chính sẽ dùng cấu hình mới; kiểm tra lại nhiệm vụ đã chọn loại API riêng.</p>
  ${s('create_method','Loại API (có thể đổi trực tiếp)',[['auto','Tự mô tả theo phản hồi'],['developer','Developer API'],['quick','Quick Link'],['other','API khác']],source.create_method||'auto')}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
+ <p class="note">Nguồn hỗ trợ nhãn riêng: thêm <code>&amp;label={label}</code> để tự tạo nhãn đối soát mỗi phiên.</p>
  ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
  ${f('create_header','Tên header (nếu chọn Header)',source.create_header||'','placeholder="X-API-Key"')}
@@ -1898,7 +1900,9 @@ function renderReviewCheckView(c){
  const match=evidence.match(/; Nguồn: ([a-z0-9_]{1,32}); Alias: ([A-Za-z0-9_-]{1,128}); View API: ([0-9]+|Chưa xác nhận) \(chờ đối soát doanh thu\)/);
  if(!match)return '<p class="small muted">Mã Check View: Chưa ghi nhận</p>';
  const [,source,alias,views]=match;
- return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button>${c.id?`<button type="button" class="btn sm" data-action="review-check-view" data-id="${esc(c.id)}">Check View</button>`:""}</div><div class="review-view-result" data-review-view-result role="status" aria-live="polite"></div></div>`;
+ const label=/^LUA[a-f0-9]{32}$/.test(c.link_reconcile_label||'')?c.link_reconcile_label:'';
+ const labelRow=label?`<div class="review-view-code"><strong>Nhãn đối soát:</strong> <code style="overflow-wrap:anywhere;word-break:break-all">${esc(label)}</code><button type="button" class="btn alt sm" data-action="copy-reconcile-label" data-value="${esc(label)}" aria-label="Sao chép nhãn đối soát">📋 Sao chép</button></div><small class="muted">Đối chiếu lượt và thu nhập theo nhãn bên nhà cung cấp.</small>`:'';
+ return `<div class="review-view-compact"><div class="review-view-label"><strong>Mã Check View</strong><small>${esc(source.toUpperCase())} · View API lúc xác minh: ${esc(views)}</small></div><div class="review-view-code"><code>${esc(alias)}</code><button type="button" class="btn alt sm" data-action="copy-check-view" data-value="${esc(alias)}" aria-label="Sao chép mã Check View">📋 Sao chép</button>${c.id?`<button type="button" class="btn sm" data-action="review-check-view" data-id="${esc(c.id)}">Check View</button>`:""}</div>${labelRow}<div class="review-view-result" data-review-view-result role="status" aria-live="polite"></div></div>`;
 }
 function reviewIPType(ip){return String(ip||'').includes(':')?'IPv6':/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip||'')?'IPv4':'IP';}
 function renderReviewIPv4(observation,stage,rawIP){
@@ -2873,6 +2877,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
     catch(err){output.textContent=err.message||'Không kiểm tra được View.';}finally{el.disabled=false;}return;
    }
    if(act==='copy-check-view'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép mã Check View.');return;}
+   if(act==='copy-reconcile-label'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép nhãn đối soát.');return;}
   if(act==='copy-ip'){await navigator.clipboard.writeText(el.dataset.value||'');toast('Đã sao chép địa chỉ IP.');return;}
   if(act==='check-ipv4'){await detectPublicIPv4(el,false);return;}
   if(act==='use-manual-ipv4'){showPastedIPv4();return;}

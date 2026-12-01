@@ -1977,6 +1977,7 @@ async function handler(req, env) {
         if(await env.DB.prepare('SELECT key FROM settings WHERE key=?').bind(aliasKey).first())throw new SourceDiagnosticError('Nhà cung cấp trả lại Alias đã cấp. Không thể sử dụng chung link.');
         await env.DB.batch([
           env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(aliasKey,attempt),
+          ...(link.label?[env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('link_source_label:'+link.label,attempt)]:[]),
           env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(ATTEMPT_SOURCE_PREFIX+attempt,JSON.stringify({id:source.id,...link,config:JSON.stringify(source),verification:sourceConfig.verification,baseline,returnSession,...(sourceConfig.method?{method:sourceConfig.method}:{}),...(source.profile_method?{profile:source.profile_method,source_key:sourceConfigKey(source)}:{})}))
         ]);
         assignedUrl=link.shortUrl;
@@ -2512,12 +2513,13 @@ async function handler(req, env) {
         CASE WHEN json_valid(rv.value) THEN json_extract(rv.value,'$.last') END AS auto_retry_last,
         CASE WHEN json_valid(rv.value) THEN json_extract(rv.value,'$.views') END AS auto_retry_views,
         CASE WHEN json_valid(rv.value) THEN json_extract(rv.value,'$.stopped') END AS auto_retry_stopped,
-        CASE WHEN json_valid(snap.value) THEN json_extract(snap.value,'$.verification') END AS link_verification_mode,
+        CASE WHEN c.status='pending' AND json_valid(snap.value) THEN json_extract(snap.value,'$.verification') END AS link_verification_mode,
+        CASE WHEN json_valid(snap.value) THEN json_extract(snap.value,'$.label') END AS link_reconcile_label,
         CASE WHEN c.created_at>=datetime('now','-72 hours') THEN 1 ELSE 0 END AS auto_retry_window_open
         FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id
         LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id
         LEFT JOIN settings rv ON rv.key='link_view_retry:'||c.id AND c.status='pending' AND t.category='link'
-        LEFT JOIN settings snap ON snap.key='link_source_attempt:'||a.id AND c.status='pending' AND t.category='link'
+        LEFT JOIN settings snap ON snap.key='link_source_attempt:'||a.id AND t.category='link'
         WHERE ${visibleWhere}${scoped?` AND ${categoryWhere}${taskWhere} AND c.status=?`:''}
         ORDER BY CASE WHEN c.status='pending' THEN 0 ELSE 1 END, CASE WHEN c.status='pending' AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')>0 THEN 0 ELSE 1 END, ${scoped&&reviewStatus!=='pending'?'COALESCE(c.reviewed_at,c.created_at)':'c.created_at'} DESC,c.id DESC LIMIT 150${scoped?' OFFSET ?':''}`);
       const rows=await (scoped?rowsQuery.bind(...scopeArgs,reviewStatus,(safePage-1)*pageSize):rowsQuery).all();
