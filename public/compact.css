@@ -481,3 +481,37 @@
 .layout .review-more .admin-task-ip>code{grid-column:1;min-width:0;width:fit-content;max-width:100%;overflow-wrap:anywhere;font-size:12px}
 .layout .review-more .admin-task-ip>.btn.sm{grid-column:2;grid-row:1 / span 2;min-width:40px;min-height:40px;padding:4px}
 .layout .review-more .admin-task-ip>.small{grid-column:1 / -1;font-size:11px}
+
+/* Member history: two independent compact views, no wide tables. */
+.layout .member-history{display:grid;gap:10px;min-width:0}
+.layout .member-history [hidden]{display:none!important}
+.layout .mh-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.layout .mh-tabs button,.layout .mh-filters button{font:inherit;cursor:pointer;border:1px solid #dbe7dc;background:#edf3ed;color:#315943;font-weight:650;min-width:0}
+.layout .mh-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:66px;padding:8px 4px;border-radius:12px;font-size:13px;line-height:1.35;text-align:center}
+.layout .mh-tabs button span{font-size:21px;line-height:1.15}
+.layout .mh-tabs button[aria-pressed="true"],.layout .mh-filters button[aria-pressed="true"]{background:#176b50;color:#fff;border-color:#176b50}
+.layout .mh-tabs button:focus-visible,.layout .mh-filters button:focus-visible{outline:2px solid #c9a349;outline-offset:2px}
+.layout .mh-panel.card{padding:10px;min-width:0;margin:0}
+.layout .mh-filters{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0 0 10px}
+.layout .mh-filters button{padding:5px 2px;min-height:40px;border-radius:8px;font-size:12px;line-height:1.3;white-space:normal;overflow-wrap:normal;text-align:center}
+.layout .mh-day{margin:0 0 9px;min-width:0}
+.layout .mh-day:last-child{margin-bottom:0}
+.layout .mh-date{margin:0;background:#f0f4ef;color:#547361;font-size:12px;font-weight:650;padding:7px 8px;border-radius:7px;line-height:1.35}
+.layout .mh-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:7px;padding:10px 0;border-bottom:1px solid #edf1ed;min-width:0}
+.layout .mh-row:last-child{border-bottom:0}
+.layout .mh-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#edf3ed;color:#176b50;font-size:17px;font-weight:700}
+.layout .mh-icon.in{background:#e6f3e9;color:#167650}
+.layout .mh-icon.out{background:#fcece7;color:#bd4938}
+.layout .mh-info{display:grid;gap:3px;min-width:0}
+.layout .mh-info strong{font-size:13px;line-height:1.35;color:#244f3c;overflow-wrap:anywhere}
+.layout .mh-info small{font-size:11px;line-height:1.3;color:#657c6d}
+.layout .mh-amount{font-size:14px;line-height:1.3;color:#244f3c;white-space:nowrap;font-variant-numeric:tabular-nums}
+.layout .mh-amount.in{color:#137950}
+.layout .mh-amount.out{color:#bd4938}
+.layout .mh-task-value{display:grid;gap:4px;justify-items:end;min-width:0}
+.layout .mh-task-value .chip{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:10px;padding:3px 7px;line-height:1.3;border-radius:6px;max-width:none}
+.layout .mh-task-value .chip.pending{background:#fcf0d5;color:#956515}
+.layout .mh-task-value .chip.approved{background:#e4f2e8;color:#167450}
+.layout .mh-task-value .chip.rejected{background:#fcebe7;color:#bd4938}
+.layout .mh-empty{text-align:center;color:#657c6d;padding:22px 8px;font-size:13px;margin:0}
+@media(max-width:360px){.layout .mh-panel.card{padding:8px}.layout .mh-row{grid-template-columns:28px minmax(0,1fr) auto;gap:5px}.layout .mh-icon{width:28px;height:28px;font-size:15px}.layout .mh-amount{font-size:13px}.layout .mh-info strong{font-size:12px}.layout .mh-filters button{font-size:11px}}
