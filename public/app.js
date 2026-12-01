@@ -322,7 +322,7 @@ function showReturnGate(content,verifiedLayout=false){
  app.className='';
  app.innerHTML=`<main class="return-gate${verifiedLayout?' return-gate-verified':''}"><section class="return-gate-card" aria-labelledby="linkReturnTitle">
  <header class="return-gate-head"><span class="return-gate-icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" fill="#176c50" stroke="#0e513c" stroke-width="1.6"/><path d="m16 24 6 6 11-13" stroke="#f6d56a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 3v8M36 7h8" stroke="#d4a12d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
- <div><h1 id="linkReturnTitle">${verifiedLayout?'Xác thực kết quả nhiệm vụ':'Xác minh nhiệm vụ'}</h1><p class="return-gate-brand">Trạm Có Lúa</p></div></header>${content}</section></main>`;
+ <div><h1 id="linkReturnTitle">Xác minh nhiệm vụ</h1><p class="return-gate-brand">Trạm Có Lúa</p></div></header>${content}</section></main>`;
 }
 function renderLinkIPWarning(){
  app.className='';
@@ -340,16 +340,16 @@ function renderLinkReturnModal(){
  const verified=c.sessionVerified===true;
  const ipBadge=verified&&c.observedIP?`<div class="return-network"><span>${c.country==='VN'?'🇻🇳 ':''}IP: ${esc(c.observedIP)}</span></div>`:'';
  const sessionStatus=verified?`<div class="return-session-status" role="status"><span aria-hidden="true">✓</span><strong>Phiên nhiệm vụ hợp lệ</strong></div>`:'';
- showReturnGate(`${ipBadge}${sessionStatus}<div class="return-security-panel">
+ showReturnGate(`${verified?`<div class="return-session-panel">${sessionStatus}${ipBadge}</div>`:'' }<div class="return-security-panel">
  <p class="return-security-title">Kiểm tra bảo mật</p>
- <p class="return-gate-intro">Hoàn thành phép tính để xác minh lượt thực hiện nhiệm vụ.</p>
+ ${verified?'':'<p class="return-gate-intro">Hoàn thành phép tính để xác minh lượt thực hiện nhiệm vụ.</p>'}
  <form data-form="link-return-captcha">
- <label for="return-answer"><span>Phép tính</span><strong>${Number(c.a)} + ${Number(c.b)} = ?</strong></label>
+ <label for="return-answer"><strong>${Number(c.a)} + ${Number(c.b)} = ?</strong></label>
  <input id="return-answer" name="answer" aria-label="Kết quả phép tính" type="number"
  inputmode="numeric" min="0" max="30" required autocomplete="off" placeholder="Nhập kết quả">
  <button class="btn" type="submit">Xác nhận nhiệm vụ</button></form></div>
  <button type="button" class="btn alt return-gate-back" data-action="leave-link-return">Quay lại nhiệm vụ</button>
- <p class="return-gate-foot">⚠️ Vui lòng hoàn thành phép tính trước khi rời trang. Nếu tự ý thoát khi chưa xác minh, lượt nhiệm vụ vẫn được ghi nhận nhưng bạn sẽ không nhận được Lúa.</p>`,verified);
+ <p class="return-gate-foot">⚠️ Thoát khi chưa xác minh sẽ mất Lúa và không được hoàn lại lượt.</p>`,verified);
 }
 async function leaveLinkReturn(){
  const c=state.returnChallenge;
