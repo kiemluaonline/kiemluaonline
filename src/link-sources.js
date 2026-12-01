@@ -171,9 +171,26 @@ async function getJson(source,kind,values,token,fetcher){
   if(data?.status==='error'||data?.success===false)throw diagnostic('Nhà cung cấp báo lỗi trong JSON. Kiểm tra Token, URL đích và quyền tạo link.');
   return data;
 }
-export async function createSourceLink(source,destination,token,fetcher=fetch){
-  // Independent of account, device and return-session credentials; generated once per create call.
-  const label=source.create_url.includes('{label}')?'LUA'+crypto.randomUUID().replace(/-/g,''):'';
+const labelAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const shortLabelPattern=/^[A-HJ-NP-Z2-9]{6}$/;
+export function generateSourceLabel(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>labelAlphabet[b&31]).join('');
+}
+// Reserve before contacting the provider, including test calls. Never recycle a
+// reservation even on timeout: the remote link may already have been created.
+export async function reserveSourceLabel(env,source,owner,generate=generateSourceLabel){
+  if(!source.create_url.includes('{label}'))return '';
+  for(let n=0;n<24;n++){
+    const label=generate();
+    if(!shortLabelPattern.test(label))throw diagnostic('Nhãn đối soát không hợp lệ.');
+    const inserted=await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING').bind('link_source_label:'+label,owner).run();
+    if(inserted.meta?.changes===1)return label;
+  }
+  throw diagnostic('Chưa cấp được nhãn đối soát riêng. Vui lòng thử lại.');
+}
+export async function createSourceLink(source,destination,token,fetcher=fetch,reservedLabel=''){
+  const label=source.create_url.includes('{label}')?reservedLabel:'';
+  if(source.create_url.includes('{label}')&&!shortLabelPattern.test(label))throw diagnostic('Chưa cấp nhãn đối soát riêng.');
   const data=await getJson(source,'create',{destination,...(label?{label}:{})},token,fetcher);
   const plain=isTextCreate(source);
   const pcsType=phienChoSoType(source);
