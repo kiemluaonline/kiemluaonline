@@ -307,7 +307,7 @@ async function finishLinkReturn(result){
  const key=returnStorageKey();
  try{
   renderShell();
-  await afterAction('history');
+  await afterAction('tasks');
   if(!state.me)throw new Error('Không tải được tài khoản. Hãy thử lại để xem kết quả đã lưu.');
   if(result.status==='rejected')toast('Nhiệm vụ đã được xử lý: Từ chối.',true);
   else renderTaskResultModal(result,{linkReturn:true});
