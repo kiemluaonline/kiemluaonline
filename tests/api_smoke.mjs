@@ -1981,7 +1981,7 @@ assert.doesNotMatch(outcomeRoot.innerHTML,/task-result-success|Bạn vừa nhậ
 assert.match(outcomeRoot.innerHTML,/task-result-pending/);
 assert.match(outcomeClient,/await afterAction\('tasks'\);renderTaskResultModal\(r\);/,
  'Task claim should show result popup only after server response and wallet refresh');
-assert.match(outcomeClient,/await afterAction\('history'\);[\s\S]*?renderTaskResultModal\(result,\{linkReturn:true\}\)/,
+assert.match(outcomeClient,/async function finishLinkReturn\(result\)\{[\s\S]*?await afterAction\('tasks'\);[\s\S]*?renderTaskResultModal\(result,\{linkReturn:true\}\)/,
  'Link return must show amber pending popup after server response');
 assert.match(outcomeClient,/if\(act==='close-task-result'\)/);
 assert.match(outcomeClient,/e\.target\.classList\?\.contains\('task-result-cover'\)/);
