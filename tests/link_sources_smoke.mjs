@@ -223,6 +223,9 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  for(const location of ['https://evil.org/fixture123.tk','https://phienchoso.com/fixture123.rv','https://phienchoso.com/fixture123.tk?site=fixture-secret','https://phienchoso.com/fixture-secret.tk','https://phienchoso.com/fixture123.tk?site=&x=1','https://nhiemvu.click/'])await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:location}})));
  await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response('<script>location.href="test"</script>',{headers:{'Content-Type':'text/html'}})),/chuyển hướng HTTP/);
  await assert.rejects(createSourceLink(quick,dest,'fixture-secret',async()=>new Response(null,{status:302})),/chuyển hướng HTTP/);
+ assert.deepEqual(normalizeSource({...quick,short_path:'url',alias_path:'data.alias'}),quick);
+ assert.equal(normalizeSource({...quick,create_url:'https://api.phienchoso.com/tukhoa.php?url={destination}&token={token}'}).create_format,'redirect');
+ assert.throws(()=>normalizeSource({...quick,view_url:'https://api.phienchoso.com/check?alias={alias}',view_path:'views'}),/API View/);
  assert.throws(()=>normalizeSource({...quick,create_format:'json',short_path:'url'}));
  assert.throws(()=>normalizeSource({...quick,create_url:template+'&url_duphong=https://evil.org'}));
  assert.throws(()=>normalizeSource({...quick,create_url:'https://api.phienchoso.com/review-dev.php?token={token}&url={destination}'}));

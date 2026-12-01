@@ -1679,17 +1679,13 @@ function sourceSettingsForm(source={},sources=[]){
  <div class="source-body">
  ${source.id?`<p class="source-identity">Đang quản lý: <strong>${label}</strong> · <code>${esc(source.code||source.id)}</code></p>`:''}
  ${source.id?`<details class="source-part"><summary>${label} · Đổi mã / tên nguồn</summary><div class="source-part-body"><form data-form="link-source-identity"><input type="hidden" name="id" value="${esc(source.id)}">${f('code','Mã nguồn',source.code||source.id,'required maxlength="32"')}${f('name','Tên nhà cung cấp',source.name,'required maxlength="80"')}<p class="note">Đổi mã và tên hiển thị không đổi khóa nội bộ, Secret Cloudflare, lịch sử hoặc hạn mức.</p><button class="btn sm" type="submit">Lưu mã và tên</button></form></div></details>`:''}
- <details class="source-part" data-source-api-group ${source.id?'':'open'}><summary>Cấu hình API và Secret</summary><div class="source-part-body">
- <details class="source-part" data-base-api ${source.id?'':'open'}><summary>${esc(sourceApiLabel(source,'API chính'))}</summary><div class="source-part-body">
+ <details class="source-part" data-source-api-group data-base-api ${source.id?'':'open'}><summary>${esc(sourceApiLabel(source,'Cấu hình API và Secret'))}</summary><div class="source-part-body">
  <form data-form="link-source-save" data-source-name="${label}">
- <details class="source-part" ${source.id?'':'open'}><summary>Thông tin kết nối</summary><div class="source-part-body">
  ${source.id?`<input type="hidden" name="id" value="${esc(source.id)}"><input type="hidden" name="name" value="${esc(source.config_name||source.name)}">`:`${f('id','Mã nguồn','','required maxlength="32"')}${f('name','Tên nhà cung cấp','','required maxlength="80"')}`}
  ${f('host','Tên miền API',source.host||'','required placeholder="example.com"')}
  ${f('short_host','Tên miền link rút gọn',source.short_host||'','placeholder="example.com"')}
- </div></details>
- <details class="source-part"><summary>Tạo link và Secret</summary><div class="source-part-body">
- <p class="note">Dùng chung mọi nguồn: Developer API hoặc Quick Link có trả link riêng. Chọn đúng định dạng phản hồi theo tài liệu đối tác. Không có API View vẫn dùng Admin đối soát.</p>
- ${s('create_method','Hình thức tạo link',[['auto','Tự mô tả theo phản hồi'],['developer','Developer API'],['quick','Quick Link'],['other','API khác']],source.create_method||'auto')}
+ <p class="note">Đổi loại API và URL ngay tại đây rồi lưu. Không cần tạo nguồn mới. Nhiệm vụ dùng API chính sẽ dùng cấu hình mới; kiểm tra lại nhiệm vụ đã chọn loại API riêng.</p>
+ ${s('create_method','Loại API (có thể đổi trực tiếp)',[['auto','Tự mô tả theo phản hồi'],['developer','Developer API'],['quick','Quick Link'],['other','API khác']],source.create_method||'auto')}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
  ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
@@ -1698,7 +1694,6 @@ function sourceSettingsForm(source={},sources=[]){
  ${f('alias_path','Trường JSON chứa alias (tùy chọn)',source.alias_path||'','placeholder="data.alias"')}</div>
  ${s('shared_secret_id','Secret tạo link',sharedSecretChoices(sources,source.shared_secret_id,source.host,source.id),source.shared_secret_id||'')}
  <p class="note">Secret đang lưu: <code>${esc(secret)}</code><br>${source.token_configured?'Đã có Secret.':'Chưa có Secret.'} Chọn nguồn cùng tên miền để dùng chung, rồi lưu. Không dán key thật vào ô API.</p>
- </div></details>
  <details class="source-part"><summary>API kiểm tra lượt (tùy chọn)</summary><div class="source-part-body">
  <p class="note">Không có API kiểm tra lượt: để trống mục này và chọn Admin đối soát khi tạo nhiệm vụ.</p>
  ${f('view_url','API GET kiểm tra lượt (JSON)',source.view_url||'','placeholder="https://.../api/view/{alias}"')}
@@ -1707,10 +1702,8 @@ function sourceSettingsForm(source={},sources=[]){
  ${f('view_header','Tên header (nếu chọn Header)',source.view_header||'','placeholder="X-API-Key"')}
  <details class="source-help"><summary>Hướng dẫn Secret và trường dữ liệu</summary><p class="note">Header/Bearer dùng Secret riêng <code>${esc(viewSecret)}</code>. ${source.view_auth?(source.view_token_configured?'Đã có key kiểm tra lượt.':'Chưa có key kiểm tra lượt.'):''} Với {token} trong URL, dùng Secret tạo link. data.chart.*.views cộng các dòng của kỳ thống kê API trả về; không mặc định là lượt được tính tiền.</p></details>
  </div></details>
- <button class="btn sm source-save" type="submit">Lưu API chính</button></form></div></details>
- ${source.id?`${sourceMethods.filter(([method])=>source.profiles?.[method]).map(([method,title])=>sourceProfileForm(source,method,title,sources)).join('')}
- ${sourceMethods.some(([method])=>!source.profiles?.[method])?`<details class="source-part"><summary>Thêm API khác (tùy chọn)</summary><div class="source-part-body"><p class="note">Chỉ thêm nếu đối tác có thêm API khác. Không cần nhập lại API chính.</p>${sourceMethods.filter(([method])=>!source.profiles?.[method]).map(([method,title])=>sourceProfileForm(source,method,title,sources)).join('')}</div></details>`:''}`:''}
- </div></details>
+ <button class="btn sm source-save" type="submit">Lưu cấu hình API</button></form></div></details>
+ ${source.id?`<details class="source-part"><summary>Nâng cao · API bổ sung${Object.keys(source.profiles||{}).length?' ('+Object.keys(source.profiles||{}).length+' đã lưu)':''}</summary><div class="source-part-body"><p class="note">Chỉ dùng khi muốn lưu nhiều API cùng lúc. Đổi API hiện tại thì dùng mục Cấu hình API và Secret ở trên.</p>${sourceMethods.map(([method,title])=>sourceProfileForm(source,method,title,sources)).join('')}</div></details>`:''}
  ${source.id?`<details class="source-part"><summary>Kiểm tra kết nối</summary><div class="source-part-body">
  <form data-form="link-source-test" data-source-name="${label}" data-test-apis="${esc(JSON.stringify(sourceTestChoices(source).map(([method,title,config])=>({method,title,view:Boolean(config.view_url&&config.view_path)}))))}"><input type="hidden" name="id" value="${esc(source.id)}">
  ${s('profile_method','API cần kiểm tra',sourceTestChoices(source).map(([method,title])=>[method,title]),'')}
@@ -2577,6 +2570,7 @@ app.addEventListener('change',e=>{
  if(e.target.matches('form[data-form="link-source-save"] [name="create_format"]')){
   const form=e.target.closest('form'),fields=form.querySelector('[data-source-json-fields]');
   if(fields)fields.hidden=e.target.value!=='json';
+  if(e.target.value==='redirect'&&form.elements.short_path){form.elements.short_path.value='';form.elements.alias_path.value='';}
  }
  if(e.target.matches('#task-form [name="link_source_id"]')){
   const form=e.target.closest('form'),options=form.querySelector('#task-source-api-options');

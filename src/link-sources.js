@@ -83,7 +83,9 @@ export function normalizeSource(b){
   const host=domain(readText(b.host,253)),short_host=domain(readText(b.short_host,253)||host);
   const create_url=template(readText(b.create_url,1500),host,'destination');
   const view_url=template(readText(b.view_url,1500),host,'alias');
-  const short_path=jsonPath(readText(b.short_path,180)),alias_path=jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
+  const redirectFormat=isPcsKeywordRedirect({create_url})&&(!b.create_format||b.create_format==='redirect');
+  // JSON fields are irrelevant for a redirect, including stale hidden fields from older clients.
+  const short_path=redirectFormat?'':jsonPath(readText(b.short_path,180)),alias_path=redirectFormat?'':jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
   const legacyText=isAzlinkQuick({host,create_url});
   const pcsRedirect=isPcsKeywordRedirect({create_url});
   const format=readText(b.create_format,12)||(legacyText?'text':pcsRedirect?'redirect':'json');
@@ -95,9 +97,11 @@ export function normalizeSource(b){
   if(shared&&!slugPattern.test(shared))throw Error('Nguồn dùng chung Secret không hợp lệ.');
   const pcsType=phienChoSoType({create_url});
   if(pcsRedirect){
-    const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
-    if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||short_path||alias_path||view_url||view_path||Object.keys(createAuth).length||Object.keys(viewAuth).length||create_url!=='https://api.phienchoso.com/tukhoa.php?token={token}&url={destination}'||u.searchParams.size!==2)
-      throw Error('API Từ khóa thường cần đúng mẫu tukhoa.php, phản hồi chuyển hướng HTTP, Secret và Admin đối soát.');
+    const u=new URL(create_url);
+    if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com')throw Error('Từ khóa thường: tên miền API là api.phienchoso.com, tên miền link là phienchoso.com.');
+    if(view_url||view_path||Object.keys(viewAuth).length)throw Error('Từ khóa thường chưa hỗ trợ API View. Xóa cấu hình API kiểm tra lượt hoặc giữ API cũ; dùng Admin đối soát.');
+    if(Object.keys(createAuth).length)throw Error('Từ khóa thường dùng xác thực Query và biến {token}.');
+    if(u.searchParams.size!==2||u.searchParams.get('token')!=='{token}'||u.searchParams.get('url')!=='{destination}')throw Error('URL Từ khóa thường cần đúng hai tham số token={token} và url={destination}.');
   }else if(pcsType){
     if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Phiên Chợ Số cần API JSON đúng tên miền, trường url và Admin đối soát.');
     const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
