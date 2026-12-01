@@ -1794,6 +1794,31 @@ assert.match(cardCss,/@media\(max-width:600px\)/,'Responsive Android / iPhone la
 assert.match(cardCss,/min-height:58px/,'Mobile touch target must be large');
 console.log('PASS: redesigned task cards use real API quota counts, status, blocked reasons, rewards and mobile-sized buttons.');
 
+{
+ const render=new Function('esc','fmt','chip',cardBlock+'\nreturn renderMemberTaskCard;')(v=>String(v??''),String,String);
+ const base={id:'fixture',category:'link',title:'Fixture',reward:275,link_24h_limit:3,link_24h_count:1,repeat_policy:'daily'};
+ const out=render({...base,description:'90s'});
+ assert.match(out,/task-card-link-premium/);
+ assert.match(out,/task-card-modern-clock[^>]*>[\s\S]*?90s<\/span>\s*<span class="task-card-modern-reward">🌾 \+275 Lúa/);
+ assert.doesNotMatch(out,/task-card-modern-description/);
+ assert.match(out,/Còn 2\/3 lượt hôm nay/);
+ assert.match(render({...base,description:'120 giây'}),/120 giây<\/span>/);
+ const long=render({...base,description:'Chờ 90s rồi làm theo hướng dẫn'});
+ assert.match(long,/task-card-modern-description">Chờ 90s rồi làm theo hướng dẫn/);
+ assert.doesNotMatch(long,/task-card-modern-clock/);
+ const app=render({...base,category:'app',description:'90s'});
+ assert.doesNotMatch(app,/task-card-link-premium|task-card-modern-clock/);
+ assert.match(app,/task-card-modern-description">90s/);
+ assert.match(render({...base,description:'90s',link_blocked:'link_task_limit'}),/is-disabled/);
+ assert.match(render({...base,description:'90s',link_needs_confirmation:true}),/data-action="resume-link-confirmation"/);
+ const previewCss=readFileSync(new URL('../public/member-sample-a.css',import.meta.url),'utf8');
+ assert.match(previewCss,/\.task-card-link-premium\{min-height:208px\}/);
+ assert.match(previewCss,/\.task-card-link-premium \.task-card-modern-clock/);
+ assert.match(previewCss,/\.task-card-link-premium \.task-card-modern-action:not\(\.is-disabled\):not\(:disabled\):active\{[\s\S]*?transform:none/);
+ console.log('PASS: link-only emerald and gold cards, true duration beside reward, descriptions retained and stable controls.');
+}
+
+
 const latestAdminClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const adminTaskCode=latestAdminClient.slice(latestAdminClient.indexOf('async function adminTasks(){'),
  latestAdminClient.indexOf('async function adminUsers(){'));
