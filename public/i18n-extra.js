@@ -1,5 +1,11 @@
 /* Hmoob Dawb (RPA) – ntawv txhais rau tswv cuab, Admin thiab ntawv raws cai. */
 window.TramExtraTranslations = {
+  "Xác thực kết quả nhiệm vụ": "Txheeb xyuas qhov tshwm sim ntawm txoj haujlwm",
+  "Phiên nhiệm vụ hợp lệ": "Lub sijhawm ua txoj haujlwm siv tau",
+  "Đã kiểm tra phiên. Chưa xác nhận lượt hợp lệ từ đối tác.": "Twb xyuas lub sijhawm ua haujlwm lawm. Tus khub tseem tsis tau lees tias lượt siv tau.",
+  "IP đã nhận diện": "Twb paub tus IP lawm",
+  "Kiểm tra bảo mật": "Kuaj kev ruaj ntseg",
+  "Xác nhận nhiệm vụ": "Lees paub txoj haujlwm",
   "IP KHÔNG HỢP LỆ": "IP SIV TSIS TAU",
   "IP này đã được tài khoản khác sử dụng cho nhiệm vụ hôm nay. Vui lòng sử dụng IP hợp lệ, chưa được sử dụng cho nhiệm vụ này, để bắt đầu lượt mới nếu đủ điều kiện.": "Tus IP no twb raug lwm tus as khauj siv ua txoj haujlwm no hnub no lawm. Thov siv tus IP uas siv tau thiab tseem tsis tau siv rau txoj haujlwm no, yog tias tseem tsim nyog pib ib zaug tshiab.",
   "Nghiêm cấm sử dụng chung IP để thực hiện cùng một nhiệm vụ. Quy định áp dụng cho toàn bộ nhiệm vụ Link. Nếu xác minh có hành vi cố tình vi phạm, tài khoản sẽ bị": "Txwv tsis pub siv tib tug IP ua tib txoj haujlwm. Txoj cai no siv rau txhua txoj haujlwm Link. Yog kuaj pom tias txhob txwm ua txhaum, tus as khauj yuav raug",
