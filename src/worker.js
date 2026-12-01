@@ -2533,8 +2533,35 @@ async function handler(req, env) {
           ORDER BY created_at DESC LIMIT ${group.length*3+10}`).bind(...group).all();
         deviceEvents.push(...result.results);
       }
+      const audited=attachTaskDeviceAudit(rows.results,deviceEvents);
+      // Admin-only reconciliation. Match the exact observed IPv6, account, browser
+      // and a prior report within six hours; never infer IPv4 from an IPv6 prefix.
+      const stages=audited.filter(c=>c.category==='link').flatMap(c=>[
+        {id:c.id,stage:'started',user:c.user_id,device:c.started_device_code,ip:c.started_ip,at:c.started_at},
+        {id:c.id,stage:'submitted',user:c.user_id,device:c.device_code,ip:c.submitted_ip,at:c.submitted_at}
+      ]);
+      const candidates=stages.filter(s=>s.device&&s.at&&ipv6Network(s.ip));
+      const observations=new Map();
+      if(candidates.length){
+        const found=await env.DB.prepare(`SELECT json_extract(j.value,'$.id') AS id,json_extract(j.value,'$.stage') AS stage,
+          (SELECT json_object('ip',r.detail,'at',r.created_at) FROM risk_events r
+           WHERE r.event_type='browser_ipv4_report' AND r.user_id=json_extract(j.value,'$.user')
+             AND r.device_code=json_extract(j.value,'$.device') AND r.ip=json_extract(j.value,'$.ip')
+             AND julianday(r.created_at)<=julianday(json_extract(j.value,'$.at'))
+             AND julianday(r.created_at)>=julianday(json_extract(j.value,'$.at'))-0.25
+           ORDER BY r.created_at DESC,r.id DESC LIMIT 1) AS observation
+          FROM json_each(?) j`).bind(JSON.stringify(candidates)).all();
+        for(const r of found.results){
+          const o=JSON.parse(r.observation||'null');
+          if(o&&isPublicIPv4(o.ip))observations.set(r.id+':'+r.stage,{ip:o.ip,at:o.at,source:'browser'});
+        }
+      }
+      for(const s of stages){
+        const o=isPublicIPv4(s.ip)?{ip:s.ip,at:s.at,source:'cloudflare'}:observations.get(s.id+':'+s.stage)||null;
+        const row=audited.find(c=>c.id===s.id);row[s.stage+'_ipv4']=o;
+      }
       return json({
-        reviews: attachTaskDeviceAudit(rows.results,deviceEvents).map(c=>({...c,evidence:c.has_photo?decodeURIComponent(c.evidence):c.evidence})),
+        reviews: audited.map(c=>({...c,evidence:c.has_photo?decodeURIComponent(c.evidence):c.evidence})),
         processed_evidence_count: scoped&&!taskId&&!retryOnly&&reviewStatus!=='pending'?statusCounts[reviewStatus]:0,
         ...(scoped?{status_counts:statusCounts,task_options:taskOptions,page:safePage,page_size:pageSize,total:statusCounts[reviewStatus]}:{})
       });
