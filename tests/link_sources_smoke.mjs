@@ -231,3 +231,22 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  assert.throws(()=>normalizeSource({...quick,create_url:'https://api.phienchoso.com/review-dev.php?token={token}&url={destination}'}));
  console.log('PASS: PCS Keyword Quick accepts only one safe HTTP redirect and rejects unsupported or mismatched responses.');
 }
+
+
+// Label-only reconciliation, no real provider calls or paid views.
+{
+ const labeled=normalizeSource({id:'traffichub_fixture',name:'TrafficHub fixture',host:'system.traffichub.vn',create_url:'https://system.traffichub.vn/api/api?api_key={token}&type=url&url={destination}&label={label}',short_path:'shortenedUrl'});
+ const seen=[];
+ const mock=async raw=>{const u=new URL(raw);assert.equal(u.searchParams.get('api_key'),'fixture-secret');assert.equal(u.searchParams.get('url'),'https://nhiemvu.click/');const label=u.searchParams.get('label');assert.match(label,/^LUA[a-f0-9]{32}$/);seen.push(label);return response({shortenedUrl:'https://system.traffichub.vn/s/fixture'+seen.length});};
+ const first=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock);
+ const second=await createSourceLink(labeled,'https://nhiemvu.click/','fixture-secret',mock);
+ assert.equal(first.label,seen[0]);assert.equal(second.label,seen[1]);assert.notEqual(first.label,second.label);
+ assert.throws(()=>normalizeSource({...labeled,view_url:'https://system.traffichub.vn/view/{alias}?label={label}',view_path:'views'}));
+ for(const invalid of ['&label={label}&label=x','&name={label}','&label=prefix{label}','&label={label}&x={label}']){
+  assert.throws(()=>normalizeSource({...labeled,create_url:labeled.create_url.replace('&label={label}',invalid)}));
+ }
+ const fixed=normalizeSource({...labeled,create_url:labeled.create_url.replace('{label}','test001')});
+ const old=await createSourceLink(fixed,'https://nhiemvu.click/','fixture-secret',async raw=>{assert.equal(new URL(raw).searchParams.get('label'),'test001');return response({shortenedUrl:'https://system.traffichub.vn/s/fixed'});});
+ assert.equal(old.label,undefined);
+ console.log('PASS: independent unique reconciliation labels, strict placeholder placement, unchanged fixed labels.');
+}
