@@ -6,6 +6,7 @@ import { shopOrdersAPI } from './shop-orders.js';
 import { telegramCardsAPI } from './telegram-cards.js';
 import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
+import { gmailSubmissionsAPI, cleanupGmailSubmissions } from './gmail-submissions.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
 import { fetchBbmktsViewJson, bbmktsTaskConfig } from './bbmkts.js';
 import { SOURCE_PREFIX,SOURCE_IDENTITY_PREFIX,normalizeSourceIdentity,SOURCE_METHOD_PREFIX,SOURCE_PROFILE_PREFIX,SOURCE_PROFILES,profileSource,sourceConfigKey,normalizeCreationMethod,TASK_SOURCE_PREFIX,ATTEMPT_SOURCE_PREFIX,SourceDiagnosticError,autoRewardEnabled,autoRewardEligible,normalizeSource,getSource,resolveSharedSecret,presentSource,sourceReady,viewReady,sourceToken,reserveSourceLabel,createSourceLink,checkSourceView,validateTaskSource,getTaskSource,getAttemptSource } from './link-sources.js';
@@ -1212,6 +1213,12 @@ async function handler(req, env) {
   if(p==='/api/telegram/card-webhook')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) requireSameOrigin(req);
   if(p==='/api/telegram/cards'||p==='/api/admin/telegram/cards')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
+  // Tiếp nhận Gmail độc lập: chỉ tiếp nhận, không thay đổi quy tắc thưởng Link/App.
+  if (p === '/api/gmail-submissions' || p.startsWith('/api/gmail-submissions/') ||
+      p === '/api/admin/gmail-submissions' || p.startsWith('/api/admin/gmail-submissions/')) {
+    const result=await gmailSubmissionsAPI(req,env,{auth,readBody,fail,json,id});
+    if(result)return result;
+  }
   // Sổ tài khoản nhận tiền của chính thành viên; không áp dụng cho người dùng khác.
   if (p === '/api/payout-accounts' || p.startsWith('/api/payout-accounts/')) {
     const result=await payoutAccountsAPI(req,env,{auth,readBody,fail,json,id,str});
@@ -3024,6 +3031,9 @@ export default {
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'google_oauth_flow:%' AND json_extract(value,'$.expires')<?").bind(now()),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'google_signup_pending:%' AND json_extract(value,'$.expires')<?").bind(now())
     ]);
+    // Expiry is also enforced by every reveal, independently of cron timing.
+    try { await cleanupGmailSubmissions(env); }
+    catch { console.error('Gmail credential cleanup unavailable'); }
   },
   async fetch(req, env) {
     const path=new URL(req.url).pathname;

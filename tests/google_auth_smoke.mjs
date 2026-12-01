@@ -6,6 +6,7 @@ import worker from '../src/worker.js';
 
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url),'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0010_gmail_submissions.sql', import.meta.url),'utf8'));
 class Statement {
   constructor(q){ this.q=q;this.values=[]; }
   bind(...args){ this.values=args;return this; }

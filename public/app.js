@@ -1,3 +1,4 @@
+import { gmailSubmissionsPage, adminGmailSubmissionsPage, handleGmailAction, handleGmailSubmit, clearGmailSecrets } from './gmail-submissions-ui.js?v=20261201-gmail-v1';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
@@ -125,12 +126,12 @@ const BANK_LIST = [
   ['other','Ngân hàng khác (nhập tên)']
 ];
 const NAV = [
-  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
+  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['gmail-submissions','✉','Gửi Gmail'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
   ['benefits','✦','Phúc lợi'],['withdrawals','⇢','Rút tiền'],['history','◷','Lịch sử'],['member-rules','▧','Nội quy & Chính sách'],['profile','☻','Hồ sơ']
 ];
 const ADMIN_NAV = [
   ['admin-overview','◈','Tổng quan Admin'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-shop','🛍️','Quản lý mua sắm'],['admin-shop-orders','📦','Duyệt đơn TikTok'],
-  ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],
+  ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],['admin-gmail-submissions','✉','Tiếp nhận Gmail'],
   ['admin-withdrawals','⇢','Quản lý giao dịch'],['admin-security','♙','Chống gian lận'],
   ['admin-sources','↗','Nguồn API'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
@@ -269,6 +270,7 @@ async function api(path, method='GET', body=null, linkSignals=''){
 }
 const PUBLIC_TITLE = 'Trạm Có Lúa – Làm nhiệm vụ, tích Lúa mỗi ngày';
 function renderHome(){
+ clearGmailSecrets();
  app.className='';
  app.innerHTML=publicHomeHTML;
  document.title=PUBLIC_TITLE;
@@ -497,6 +499,7 @@ async function loadMe({strict=false}={}){
  }
 }
 function renderLocked(){
+ clearGmailSecrets();
  const info=state.accountHold||{};
  const severe=info.suspension_type==='confirmed';
  const pending=info.pending_withdrawals;
@@ -557,6 +560,7 @@ function googleProfilePanel(){
 }
 
 function renderAuth(){
+ clearGmailSecrets();
  if(state.googlePending){
   app.className='';
   app.innerHTML=`<div class="auth-page auth-page-login">
@@ -825,14 +829,15 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-gmail-submissions','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
+  if(user.role==='member'&&key==='gmail-submissions')return '';
   if(user.role!=='member'||key!=='tasks')return `<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${symbol}</span>${esc(name)}</button>`;
-  const open=state.view==='tasks';
+  const open=['tasks','gmail-submissions'].includes(state.view);
   return `<div class="task-nav-group"><button type="button" id="task-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-task-nav" aria-expanded="${open}" aria-controls="task-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
-   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
+   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${state.view==='tasks'&&state.taskFilter===filter?'active':''}" ${state.view==='tasks'&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}<button type="button" data-go="gmail-submissions" class="${state.view==='gmail-submissions'?'active':''}" ${state.view==='gmail-submissions'?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>✉ Gửi Gmail</span></button></div></div>`;
  }).join('');
 }
 function setTaskNavOpen(open){
@@ -844,15 +849,16 @@ function setTaskNavOpen(open){
 function syncSidebarSelection(view){
  document.querySelectorAll('[data-go]').forEach(btn=>{
   const sub=btn.closest('.task-nav-children');
-  const active=btn.dataset.go===view&&(!sub||btn.dataset.filter===state.taskFilter);
+  const active=btn.dataset.go===view&&(!sub||!btn.dataset.filter||btn.dataset.filter===state.taskFilter);
   btn.classList.toggle('active',active);
   if(sub){if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');}
  });
  const parent=document.getElementById('task-nav-toggle');
- if(parent){parent.classList.toggle('active',view==='tasks');setTaskNavOpen(view==='tasks');}
+ if(parent){parent.classList.toggle('active',['tasks','gmail-submissions'].includes(view));setTaskNavOpen(['tasks','gmail-submissions'].includes(view));}
 }
 let adminNoticeTimer=null;
 function renderShell(){
+ clearGmailSecrets();
  if(adminNoticeTimer!==null){clearInterval(adminNoticeTimer);adminNoticeTimer=null;}
  document.body.classList.remove('task-result-open');
  stopPaidRotation(); // tránh giữ timer của người đăng nhập trước
@@ -952,6 +958,7 @@ function closeOverviewNotice(){
 }
 let navigationSequence=0;
 async function navigate(view,{checkedMe=false}={}){
+ clearGmailSecrets();
  const user=state.me?.user;if(!user)return;
  // Existing card actions and old menu links keep opening the correct method.
  if(user.role==='member'&&view==='cards')state.payoutMethod='card';
@@ -1007,6 +1014,8 @@ async function navigate(view,{checkedMe=false}={}){
 }
 async function page(view){
  switch(view){
+ case 'gmail-submissions':return gmailSubmissionsPage({api,esc,dt,heading});
+ case 'admin-gmail-submissions':return adminGmailSubmissionsPage({api,esc,dt,heading});
  case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
@@ -2768,6 +2777,7 @@ app.addEventListener('click',async e=>{
  const act=el.dataset.action;
  const toast=(msg,bad=false)=>inlineToast(el,msg,bad);
  try{
+  if(act.startsWith('gmail-')){if(await handleGmailAction(act,el,{api,toast,navigate,state}))return;}
   if(act==='member-history-tab'||act==='member-history-filter'){if(state.me?.user?.role==='member'&&state.view==='history')handleMemberHistoryAction(el);return;}
   if(act==='payout-method'){
    if(state.me?.user?.role!=='member'||state.view!=='withdrawals'||!['bank','card'].includes(el.dataset.method))return;
@@ -2851,7 +2861,7 @@ app.addEventListener('click',async e=>{
 if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));return;}
   if(act==='close-menu'){setMenuOpen(false,true);return;}
   if(act==='retry-startup'){el.disabled=true;await boot();return;}
-  if(act==='logout'){setMenuOpen(false);await api('/api/auth/logout','POST',{});clearMenuMemory();rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
+  if(act==='logout'){clearGmailSecrets();setMenuOpen(false);await api('/api/auth/logout','POST',{});clearMenuMemory();rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
   if(act==='resume-link-confirmation'){await startTask(el.dataset.id);return;}
   if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(t?.category==='app'){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
@@ -3076,11 +3086,14 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 });
 app.addEventListener('submit',async e=>{
  const form=e.target.closest('form[data-form]');if(!form)return;
- e.preventDefault();const kind=form.dataset.form;const b=formData(form),button=form.querySelector('button[type="submit"]');
+ e.preventDefault();const kind=form.dataset.form,button=form.querySelector('button[type="submit"]');
+ if(kind==='gmail-submit'&&button?.disabled)return;
+ const b=formData(form);
  const toast=(msg,bad=false)=>inlineToast(form,msg,bad);
  if(kind==='link-source-test'&&button?.disabled)return;
  if(button)button.disabled=true;
  try{
+  if(kind==='gmail-submit'){if(await handleGmailSubmit(kind,b,{api,toast,navigate,state,form}))return;}
   if(kind==='link-return-captcha'){
    const c=state.returnChallenge;
    if(!c)throw new Error('Phiên xác minh không còn. Hãy mở lại nhiệm vụ.');
@@ -3211,4 +3224,7 @@ app.addEventListener('submit',async e=>{
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkApprovedTaskPopups().catch(()=>{});});
 window.addEventListener('pageshow',()=>checkApprovedTaskPopups().catch(()=>{}));
 window.addEventListener('focus',()=>checkApprovedTaskPopups().catch(()=>{}));
+window.addEventListener('pagehide',clearGmailSecrets);
+window.addEventListener('pageshow',clearGmailSecrets);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearGmailSecrets();});
 boot();
