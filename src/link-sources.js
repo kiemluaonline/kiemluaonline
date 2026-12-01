@@ -71,7 +71,8 @@ function authOptions(b,kind,url){
  if(!/^x-[a-z0-9-]{1,60}$/i.test(header)||/^(?:x-forwarded-|x-real-ip|x-tram-|x-tl-)/i.test(header))throw Error('Tên header API phải có dạng X-API-Key hoặc header X-… hợp lệ.');
  return {[kind+'_auth']:mode,[kind+'_header']:header};
 }
-const phienChoSoType=source=>{try{const u=new URL(source?.create_url);if(u.hostname!=='api.phienchoso.com')return '';return u.pathname==='/tukhoa-dev.php'?'tk':u.pathname==='/review-dev.php'?'rv':'';}catch{return '';}};
+const phienChoSoType=source=>{try{const u=new URL(source?.create_url);if(u.hostname!=='api.phienchoso.com')return '';return ['/tukhoa-dev.php','/tukhoa.php'].includes(u.pathname)?'tk':u.pathname==='/review-dev.php'?'rv':'';}catch{return '';}};
+const isPcsKeywordRedirect=source=>{try{const u=new URL(source?.create_url);return u.hostname==='api.phienchoso.com'&&u.pathname==='/tukhoa.php';}catch{return false;}};
 const isAzlinkQuick=source=>source.host==='azlink.io'&&source.create_url===AZLINK_DRAFT.create_url;
 function isTextCreate(source){return source.create_format==='text'||isAzlinkQuick(source);}
 export function normalizeSource(b){
@@ -84,23 +85,28 @@ export function normalizeSource(b){
   const view_url=template(readText(b.view_url,1500),host,'alias');
   const short_path=jsonPath(readText(b.short_path,180)),alias_path=jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
   const legacyText=isAzlinkQuick({host,create_url});
-  const format=readText(b.create_format,12)||(legacyText?'text':'json');
-  if(!['json','text'].includes(format))throw Error('Định dạng tạo link không hợp lệ.');
+  const pcsRedirect=isPcsKeywordRedirect({create_url});
+  const format=readText(b.create_format,12)||(legacyText?'text':pcsRedirect?'redirect':'json');
+  if(!['json','text','redirect'].includes(format)||(format==='redirect')!==pcsRedirect)throw Error('Định dạng tạo link không hợp lệ.');
   const textCreate=format==='text'||legacyText;
   if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
   const createAuth=authOptions(b,'create',create_url),viewAuth=authOptions(b,'view',view_url);
   const shared=typeof b.shared_secret_id==='string'?b.shared_secret_id.trim().toLowerCase():'';
   if(shared&&!slugPattern.test(shared))throw Error('Nguồn dùng chung Secret không hợp lệ.');
   const pcsType=phienChoSoType({create_url});
-  if(pcsType){
+  if(pcsRedirect){
+    const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
+    if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||short_path||alias_path||view_url||view_path||Object.keys(createAuth).length||Object.keys(viewAuth).length||create_url!=='https://api.phienchoso.com/tukhoa.php?token={token}&url={destination}'||u.searchParams.size!==2)
+      throw Error('API Từ khóa thường cần đúng mẫu tukhoa.php, phản hồi chuyển hướng HTTP, Secret và Admin đối soát.');
+  }else if(pcsType){
     if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Phiên Chợ Số cần API JSON đúng tên miền, trường url và Admin đối soát.');
     const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
     if(create_url.split('?')[1]?.split('&').length!==3||!create_url.includes('token={token}')||!create_url.includes('url={destination}')||u.searchParams.get('url_duphong')!=='https://nhiemvu.click/'||u.searchParams.getAll('url_duphong').length!==1)throw Error('Dùng đúng API Developer với URL dự phòng về trang chủ không có phiên xác minh.');
   }
-  if(create_url&&!short_path&&!textCreate)throw Error('Nhập trường JSON chứa link rút gọn');
+  if(create_url&&!short_path&&!textCreate&&!pcsRedirect)throw Error('Nhập trường JSON chứa link rút gọn');
   if(view_url.includes('{destination}')||create_url.includes('{alias}'))throw Error('Biến API không đúng loại');
   // The diagnostic never approves rewards. Paid semantics still need independent reconciliation.
-  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(textCreate&&!legacyText?{create_format:'text'}:{}),...createAuth,...viewAuth,...(shared?{shared_secret_id:shared}:{})};
+  return {id,name,host,short_host,create_url,short_path,alias_path,view_url,view_path,paid_confirmed:false,...(pcsRedirect?{create_format:'redirect'}:textCreate&&!legacyText?{create_format:'text'}:{}),...createAuth,...viewAuth,...(shared?{shared_secret_id:shared}:{})};
 }
 export function valueAt(data,path){
   if(!path)return undefined;
@@ -122,8 +128,9 @@ function requestUrl(source,kind,values,token){
 async function getJson(source,kind,values,token,fetcher){
   const url=requestUrl(source,kind,values,token);
   const plain=kind==='create'&&isTextCreate(source);
+  const redirect=kind==='create'&&isPcsKeywordRedirect(source)&&source.create_format==='redirect';
   const mode=source[kind+'_auth']||'query';
-  const headers={Accept:plain?'text/plain':'application/json'};
+  const headers={Accept:redirect?'*/*':plain?'text/plain':'application/json'};
   if(mode!=='query'){
    if(!token)throw diagnostic('Chưa cài Secret cho API này.');
    if(mode==='bearer')headers.Authorization='Bearer '+token;
@@ -132,6 +139,14 @@ async function getJson(source,kind,values,token,fetcher){
   let response;
   try{response=await fetcher(url,{method:'GET',redirect:'manual',headers,signal:AbortSignal.timeout(8000)});}
   catch(error){throw diagnostic(error?.name==='TimeoutError'||error?.name==='AbortError'?'API không phản hồi trong 8 giây.':'Không kết nối được API; kiểm tra đường dẫn và hỏi nhà cung cấp.');}
+  if(redirect){
+    // Only accept an explicit HTTP Location; do not follow, execute HTML, or retry.
+    const target=response.headers.get('location');
+    await response.body?.cancel().catch(()=>{});
+    if(![301,302,303,307,308].includes(response.status)||!target)
+      throw diagnostic('API Từ khóa thường chưa trả chuyển hướng HTTP có Location. Không tạo lại tự động; hãy đối chiếu với nhà cung cấp.');
+    return target;
+  }
   if(response.status>=300&&response.status<400)throw diagnostic('API trả chuyển hướng HTTP '+Number(response.status)+'. Cần URL API trực tiếp; không chuyển tiếp Token.');
   if(!response.ok)throw diagnostic('API trả HTTP '+Number(response.status)+'. '+([401,403].includes(response.status)?'Kiểm tra Token hoặc quyền truy cập API.':'Kiểm tra đường dẫn và trạng thái nhà cung cấp.'));
   const ct=response.headers.get('content-type')||'';
@@ -150,8 +165,9 @@ export async function createSourceLink(source,destination,token,fetcher=fetch){
   const data=await getJson(source,'create',{destination},token,fetcher);
   const plain=isTextCreate(source);
   const pcsType=phienChoSoType(source);
-  if(pcsType&&data?.status!=='success')throw diagnostic('Phiên Chợ Số chưa xác nhận tạo link thành công.');
-  const link=plain?data:valueAt(data,source.short_path);
+  const redirect=isPcsKeywordRedirect(source)&&source.create_format==='redirect';
+  if(pcsType&&!redirect&&data?.status!=='success')throw diagnostic('Phiên Chợ Số chưa xác nhận tạo link thành công.');
+  const link=plain||redirect?data:valueAt(data,source.short_path);
   if(typeof link!=='string')throw diagnostic('Không tìm thấy link trong trường JSON đã cấu hình. Kiểm tra tên trường chứa link, phân biệt chữ hoa và chữ thường.');
   if(link.length>700||(token&&link.includes(token)))throw diagnostic('Link trả về không hợp lệ.');
   let u;try{u=new URL(link);}catch{throw diagnostic('Trường JSON chứa link không phải URL hợp lệ.');}
@@ -237,7 +253,7 @@ export function sourceToken(env,source,kind='create'){
 }
 export function viewReady(env,source){return Boolean(source?.view_url&&source.view_path&&(!(source.view_auth||source.view_url.includes('{token}'))||sourceToken(env,source,'view')));}
 export function sourceReady(env,source){
-  const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
+  const ready=Boolean(source?.create_url&&(isTextCreate(source)||source.create_format==='redirect'||source.short_path)&&(!(source.create_auth||source.create_url.includes('{token}'))||sourceToken(env,source)));
   return ready;
 }
 // Separate deployment gate. Never enabled merely by saving a provider or task.
@@ -247,7 +263,7 @@ export function autoRewardEnabled(env,source){
 export function autoRewardEligible({views,baseline,fastReturn,confirmed,unchanged}){
   return confirmed===true&&unchanged===true&&fastReturn===false&&baseline===0&&views===1;
 }
-export function presentSource(env,source,method='auto'){return {...source,create_method:method,create_format:isTextCreate(source)?'text':'json',secret_name:creationSecret(source),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
+export function presentSource(env,source,method='auto'){return {...source,create_method:method,create_format:isPcsKeywordRedirect(source)?'redirect':isTextCreate(source)?'text':'json',secret_name:creationSecret(source),view_secret_name:viewSecretName(source),token_configured:Boolean(sourceToken(env,source)),view_token_configured:Boolean(sourceToken(env,source,'view')),view_ready:viewReady(env,source),create_ready:sourceReady(env,source),auto_reward_ready:autoRewardEnabled(env,source)};}
 export function taskSourceConfig(body,category){
   if(category!=='link')return {id:'',creation:'manual',verification:'manual'};
   const id=readText(body.link_source_id,32),creation=body.link_source_creation||'manual',verification=body.link_source_verification||'manual';
