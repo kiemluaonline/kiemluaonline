@@ -338,8 +338,8 @@ function renderLinkReturnModal(){
  const c=state.returnChallenge;
  if(!c)return;
  const verified=c.sessionVerified===true;
- const ipBadge=verified&&c.observedIP?`<div class="return-network"><span>IP đã nhận diện</span><code>${c.country==='VN'?'🇻🇳 ':''}${esc(c.observedIP)}</code></div>`:'';
- const sessionStatus=verified?`<div class="return-session-status" role="status"><span aria-hidden="true">✓</span><div><strong>Phiên nhiệm vụ hợp lệ</strong><p>Đã kiểm tra phiên. Chưa xác nhận lượt hợp lệ từ đối tác.</p></div></div>`:'';
+ const ipBadge=verified&&c.observedIP?`<div class="return-network"><span>${c.country==='VN'?'🇻🇳 ':''}IP: ${esc(c.observedIP)}</span></div>`:'';
+ const sessionStatus=verified?`<div class="return-session-status" role="status"><span aria-hidden="true">✓</span><strong>Phiên nhiệm vụ hợp lệ</strong></div>`:'';
  showReturnGate(`${ipBadge}${sessionStatus}<div class="return-security-panel">
  <p class="return-security-title">Kiểm tra bảo mật</p>
  <p class="return-gate-intro">Hoàn thành phép tính để xác minh lượt thực hiện nhiệm vụ.</p>
