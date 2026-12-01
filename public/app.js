@@ -1326,6 +1326,17 @@ function renderMemberTaskCard(t){
  const symbol=t.category==='link'?'🔗':t.category==='video'?'🎬':t.category==='app'?'📱':'✨';
  const timing=t.category==='video'?Math.max(5,Number(t.min_seconds)||5)+' giây tối thiểu':
    t.category==='link'?'Thực hiện qua liên kết':'Theo hướng dẫn';
+ // Move only a standalone duration supplied by Admin, never invent a timer
+ // or discard a longer description containing other instructions.
+ const description=t.description||'Làm theo hướng dẫn của quản trị viên.';
+ const duration=isLink&&typeof description==='string'&&/^\s*\d{1,5}\s*(?:s|giây)\s*$/i.test(description)?description.trim():'';
+ const linkIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a4.5 4.5 0 0 0 6.4 0l4-4a4.5 4.5 0 0 0-6.4-6.4l-2.3 2.3M14 11a4.5 4.5 0 0 0-6.4 0l-4 4a4.5 4.5 0 0 0 6.4 6.4l2.3-2.3"/></svg>';
+ const clockIcon='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l2.5 1.5"/></svg>';
+ const chips=`<div class="task-card-modern-chips">
+     <span class="task-card-modern-timing">${isLink?'':'◷ '}${esc(timing)}</span>
+     ${duration?`<span class="task-card-modern-clock">${clockIcon} ${esc(duration)}</span>`:''}
+     <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa</span>
+    </div>`;
  const usedLabel=isLink&&maxUses>1?`${used}/${maxUses}`:null;
  const badge=usedLabel||`${used}/${maxUses}`;
  const countText=t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
@@ -1348,20 +1359,18 @@ function renderMemberTaskCard(t){
   t.my_status?
    `<div class="task-card-modern-completed">${chip(t.my_status)}<span>Trạng thái được cập nhật từ hệ thống.</span></div>`:
    `<button class="btn task-card-modern-action" type="button" data-action="start-task" data-id="${esc(t.id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> ${t.category==='app'?'Bắt đầu / Tiếp tục xác nhận':'Làm nhiệm vụ'} <span aria-hidden="true">›</span></button>`;
- return `<article class="card task-card task-card-modern">
+ return `<article class="card task-card task-card-modern${isLink?' task-card-link-premium':''}">
   <div class="task-card-modern-head">
-   <span class="task-card-modern-icon" aria-hidden="true">${t.category==='app'&&/^data:image\/(?:webp|jpeg|png);base64,/.test(t.app_logo||'')?`<img src="${esc(t.app_logo)}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:14px">`:symbol}</span>
+   <span class="task-card-modern-icon" aria-hidden="true">${t.category==='app'&&/^data:image\/(?:webp|jpeg|png);base64,/.test(t.app_logo||'')?`<img src="${esc(t.app_logo)}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:14px">`:isLink?linkIcon:symbol}</span>
    <div class="task-card-modern-identity">
     <span class="task-card-modern-type">${name}</span>
     <h3>${esc(t.title)}</h3>
-    <div class="task-card-modern-chips">
-     <span class="task-card-modern-timing">◷ ${esc(timing)}</span>
-     <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa</span>
-    </div>
+    ${isLink?'':chips}
    </div>
    <div class="task-card-modern-count" aria-label="Đã làm ${used} trong ${maxUses} lượt"><strong>${badge}</strong><small>lượt</small></div>
   </div>
-  <p class="task-card-modern-description">${esc(t.description||'Làm theo hướng dẫn của quản trị viên.')}</p>
+  ${isLink?chips:''}
+  ${duration?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
   ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Lúa khi Admin duyệt.</p>`:''}
   <div class="task-card-modern-bottom">
    <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span>${esc(countText)}</span></div>
