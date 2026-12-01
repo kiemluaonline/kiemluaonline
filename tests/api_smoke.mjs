@@ -2923,6 +2923,21 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
 }
 
 {
+ // Convert an existing source without creating a new identity or changing its secret.
+ const base={id:'pcs_switch_fixture',name:'PCS switch fixture',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/review-dev.php?token={token}&url={destination}&url_duphong=https%3A%2F%2Fnhiemvu.click%2F',short_path:'url',create_method:'developer'};
+ assert.equal((await call('/api/admin/link-sources','POST',base,admCookie)).status,200);
+ const before=(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources;
+ const switched=await call('/api/admin/link-sources','POST',{...base,create_url:'https://api.phienchoso.com/tukhoa.php?token={token}&url={destination}',create_method:'quick',create_format:'redirect'},admCookie);
+ assert.equal(switched.status,200,JSON.stringify(switched));
+ assert.equal(switched.data.source.id,base.id);assert.equal(switched.data.source.create_method,'quick');assert.equal(switched.data.source.short_path,'');
+ assert.equal(switched.data.source.secret_name,'LINK_PROVIDER_TOKEN_PCS_SWITCH_FIXTURE');
+ const after=(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources;
+ assert.equal(after.length,before.length);assert.equal(after.find(x=>x.id===base.id).create_format,'redirect');
+ console.log('PASS: same source can switch API type with old hidden JSON field; identity and secret unchanged.');
+}
+
+
+{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=src.indexOf("  if(act==='withdraw-admin'){");
  const end=src.indexOf("\n }catch(err)",start);
