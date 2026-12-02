@@ -1780,8 +1780,11 @@ async function handler(req, env) {
       const mark=await env.DB.prepare(`UPDATE task_attempts SET available_at=?,expires_at=?
         WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at>=0 AND (expires_at<>0 OR (?=1 AND expires_at=0 AND available_at>0 AND available_at+86400000>?))
           AND NOT EXISTS (SELECT 1 FROM task_attempts x WHERE x.user_id=? AND x.task_id=? AND x.id<>? AND x.consumed_by IS NULL AND x.available_at<0 AND x.expires_at<>0)
+          AND ((SELECT COUNT(*) FROM task_completions WHERE user_id=? AND task_id=? AND date(created_at,'+7 hours')=date('now','+7 hours'))
+            + (SELECT COUNT(*) FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND available_at<0
+              AND date(datetime(-available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours'))) < ?
           AND (${LINK_START_CONFLICT}) IS NULL`)
-        .bind(-arrivedAt,LINK_CONFIRM_OPEN,attempt.id,me.id,recoverRetired?1:0,arrivedAt,me.id,task.id,attempt.id,...arrivalConflict).run();
+        .bind(-arrivedAt,LINK_CONFIRM_OPEN,attempt.id,me.id,recoverRetired?1:0,arrivedAt,me.id,task.id,attempt.id,me.id,task.id,me.id,task.id,perTaskLimit,...arrivalConflict).run();
       if(!mark.meta?.changes){
         const same=await env.DB.prepare('SELECT * FROM task_attempts WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0 AND device_code=?').bind(attempt.id,me.id,attempt.device_code).first();
         if(!same){
