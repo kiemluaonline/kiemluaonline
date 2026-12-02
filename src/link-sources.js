@@ -72,7 +72,8 @@ function authOptions(b,kind,url){
  return {[kind+'_auth']:mode,[kind+'_header']:header};
 }
 const phienChoSoType=source=>{try{const u=new URL(source?.create_url);if(u.hostname!=='api.phienchoso.com')return '';return ['/tukhoa-dev.php','/tukhoa.php'].includes(u.pathname)?'tk':['/review-dev.php','/review.php'].includes(u.pathname)?'rv':'';}catch{return '';}};
-const isPcsQuickRedirect=source=>{try{const u=new URL(source?.create_url);return u.hostname==='api.phienchoso.com'&&['/tukhoa.php','/review.php'].includes(u.pathname);}catch{return false;}};
+const isPcsQuickRedirect=source=>{try{const u=new URL(source?.create_url);return u.hostname==='api.phienchoso.com'&&u.pathname==='/tukhoa.php';}catch{return false;}};
+const isPcsReviewJson=source=>{try{const u=new URL(source?.create_url);return u.hostname==='api.phienchoso.com'&&u.pathname==='/review.php';}catch{return false;}};
 const isAzlinkQuick=source=>source.host==='azlink.io'&&source.create_url===AZLINK_DRAFT.create_url;
 function isTextCreate(source){return source.create_format==='text'||isAzlinkQuick(source);}
 export function normalizeSource(b){
@@ -89,12 +90,15 @@ export function normalizeSource(b){
     const labels=new URL(create_url).searchParams.getAll('label');
     if(labels.length!==1||labels[0]!=='{label}'||create_url.split('{label}').length!==2)throw Error('Dùng đúng một tham số label={label} trong API tạo link.');
   }
+  // Correct previously saved Review Quick redirect configs without changing their shared secret or source id.
+  const reviewJson=isPcsReviewJson({create_url});
+  const legacyReview=reviewJson&&b.create_format==='redirect'&&!b.short_path&&!b.alias_path;
   const redirectFormat=isPcsQuickRedirect({create_url})&&(!b.create_format||b.create_format==='redirect');
   // JSON fields are irrelevant for a redirect, including stale hidden fields from older clients.
-  const short_path=redirectFormat?'':jsonPath(readText(b.short_path,180)),alias_path=redirectFormat?'':jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
+  const short_path=redirectFormat?'':reviewJson&&!b.short_path?'url':jsonPath(readText(b.short_path,180)),alias_path=redirectFormat?'':jsonPath(readText(b.alias_path,180)),view_path=viewPath(readText(b.view_path,180));
   const legacyText=isAzlinkQuick({host,create_url});
   const pcsRedirect=isPcsQuickRedirect({create_url});
-  const format=readText(b.create_format,12)||(legacyText?'text':pcsRedirect?'redirect':'json');
+  const format=(legacyReview?'json':readText(b.create_format,12))||(legacyText?'text':pcsRedirect?'redirect':'json');
   if(!['json','text','redirect'].includes(format)||(format==='redirect')!==pcsRedirect)throw Error('Định dạng tạo link không hợp lệ.');
   const textCreate=format==='text'||legacyText;
   if(legacyText&&format!=='text')throw Error('Mẫu Quick Link Azlink này phải dùng định dạng text.');
@@ -108,6 +112,10 @@ export function normalizeSource(b){
     if(view_url||view_path||Object.keys(viewAuth).length)throw Error('Phiên Chợ Số Quick chưa hỗ trợ API View. Xóa cấu hình API kiểm tra lượt hoặc giữ API cũ; dùng Admin đối soát.');
     if(Object.keys(createAuth).length)throw Error('Phiên Chợ Số Quick dùng xác thực Query và biến {token}.');
     if(u.searchParams.size!==2||u.searchParams.get('token')!=='{token}'||u.searchParams.get('url')!=='{destination}')throw Error('URL Phiên Chợ Số Quick cần đúng hai tham số token={token} và url={destination}.');
+  }else if(reviewJson){
+    if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path||Object.keys(createAuth).length||Object.keys(viewAuth).length)throw Error('Review thường dùng JSON, trường url, Token Query và Admin đối soát.');
+    const u=new URL(create_url);
+    if(u.searchParams.size!==2||u.searchParams.get('token')!=='{token}'||u.searchParams.get('url')!=='{destination}')throw Error('URL Review thường cần đúng hai tham số token={token} và url={destination}.');
   }else if(pcsType){
     if(host!=='api.phienchoso.com'||short_host!=='phienchoso.com'||format!=='json'||short_path!=='url'||alias_path||view_url||view_path)throw Error('Nguồn Phiên Chợ Số cần API JSON đúng tên miền, trường url và Admin đối soát.');
     const u=new URL(create_url.replace(/\{(?:destination|token)\}/g,'placeholder'));
@@ -154,7 +162,7 @@ async function getJson(source,kind,values,token,fetcher){
     const target=response.headers.get('location');
     await response.body?.cancel().catch(()=>{});
     if(![301,302,303,307,308].includes(response.status)||!target)
-      throw diagnostic('API Phiên Chợ Số Quick chưa trả chuyển hướng HTTP có Location. Không tạo lại tự động; hãy đối chiếu với nhà cung cấp.');
+      throw diagnostic('API Từ khóa thường chưa trả chuyển hướng HTTP có Location. Không tạo lại tự động; hãy đối chiếu với nhà cung cấp.');
     return target;
   }
   if(response.status>=300&&response.status<400)throw diagnostic('API trả chuyển hướng HTTP '+Number(response.status)+'. Cần URL API trực tiếp; không chuyển tiếp Token.');
