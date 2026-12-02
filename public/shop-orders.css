@@ -237,3 +237,5 @@
  .sorder-report-modal .sorder-admin-form{margin-top:10px;padding-top:11px;gap:7px}
  .sorder-report-modal .sorder-admin-form textarea{min-height:70px}
 }
+
+.shop-order-paste-row{display:flex;align-items:center;gap:6px;min-width:0}.sorder-report-modal .shop-order-paste-row input{flex:1;width:0;min-width:0}.shop-order-paste-row .shop-paste{flex:0 0 auto}.sorder-report-modal .sorder-report-howto{padding:8px 0;margin:0;background:transparent;border:0}.sorder-report-modal .sorder-report-howto summary{font-size:13px;color:#166534;cursor:pointer}.sorder-report-modal .sorder-report-policy{margin:2px 0}.sorder-report-modal .sorder-admin-form{border-top:0;padding-top:0;margin-top:8px}.sorder-report-modal h3,.sorder-report-modal>p{text-align:center}

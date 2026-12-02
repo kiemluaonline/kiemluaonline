@@ -37,7 +37,7 @@ const DIRECT_REQUEST_PREFIX='shop_request_direct:';
 const DIRECT_REPLY_PREFIX='shop_request_reply:';
 const SHOP_IMAGE_PREFIX='shop_product_image:';
 const SHOP_GUIDE_IMAGE_PREFIX='shop_guide_image:';
-const SHOP_GUIDES=['showcase','catalog','request'];
+const SHOP_GUIDES=['showcase','catalog','request','order'];
 const SHOP_IMAGE_MAX_BYTES=160000;
 function shopImageBase64(raw,fail){
  const value=String(raw||'');
@@ -86,7 +86,7 @@ export async function shopAPI(req, env, H) {
       showcase_url:normalizeShopShowcaseURL(values.shop_showcase_url)||''
     };
   };
-  const guideImageMatch=path.match(/^\/api\/shop\/guide-images\/(showcase|catalog|request)$/);
+  const guideImageMatch=path.match(/^\/api\/shop\/guide-images\/(showcase|catalog|request|order)$/);
   if(guideImageMatch&&method==='GET'){
     await auth(req,env);
     const row=await db.prepare('SELECT value FROM settings WHERE key=?')
@@ -100,7 +100,7 @@ export async function shopAPI(req, env, H) {
     }});
   }
   const guideImages=async()=>{
-    const rows=await db.prepare("SELECT key FROM settings WHERE key IN ('shop_guide_image:showcase','shop_guide_image:catalog','shop_guide_image:request')").all();
+    const rows=await db.prepare("SELECT key FROM settings WHERE key IN ('shop_guide_image:showcase','shop_guide_image:catalog','shop_guide_image:request','shop_guide_image:order')").all();
     const found=new Set(rows.results.map(x=>x.key));
     return Object.fromEntries(SHOP_GUIDES.map(type=>[type,found.has(SHOP_GUIDE_IMAGE_PREFIX+type)]));
   };
@@ -125,7 +125,7 @@ export async function shopAPI(req, env, H) {
     const user = await auth(req,env);
     const [products, requests, contacts, guides] = await Promise.all([
       db.prepare(`SELECT id,title,description,link,category,created_at,${productImageColumn} FROM shop_products WHERE is_active=1 ORDER BY created_at DESC LIMIT 100`).all(),
-      db.prepare("SELECT r.id,r.code,r.note,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,CASE WHEN a.key IS NOT NULL THEN 'Sản phẩm theo yêu cầu' ELSE p.title END AS product_title,COALESCE(a.value,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END) AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 60").bind(user.id).all(),
+      db.prepare("SELECT r.id,r.code,r.note,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,CASE WHEN a.key IS NOT NULL THEN 'Sản phẩm theo yêu cầu' ELSE p.title END AS product_title,COALESCE(a.value,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END) AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 60").bind(user.id).all(),
       shopContacts(),guideImages()
     ]);
     return json({products:products.results,requests:requests.results,contacts,showcase_url:contacts.showcase_url,guide_images:guides});
@@ -171,12 +171,12 @@ export async function shopAPI(req, env, H) {
   if (path === '/api/admin/shop' && method === 'GET') {
     const [products, requests, contacts, guides] = await Promise.all([
       db.prepare(`SELECT id,title,description,link,category,is_active,created_at,${productImageColumn} FROM shop_products WHERE id!='shop-order-unassigned' ORDER BY created_at DESC LIMIT 200`).all(),
-      db.prepare("SELECT r.id,r.code,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,a.value AS reply_link,r.note,r.status,r.product_id,r.created_at,r.updated_at,u.name,u.email,p.title AS product_title FROM shop_requests r JOIN users u ON u.id=r.user_id LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 200").all(),
+      db.prepare("SELECT r.id,r.code,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed,a.value AS reply_link,r.note,r.status,r.product_id,r.created_at,r.updated_at,u.name,u.email,p.title AS product_title FROM shop_requests r JOIN users u ON u.id=r.user_id LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 200").all(),
       shopContacts(),guideImages()
     ]);
     return json({products:products.results,requests:requests.results,contacts,showcase_url:contacts.showcase_url,guide_images:guides});
   }
-  const guideEdit=path.match(/^\/api\/admin\/shop\/guide-images\/(showcase|catalog|request)$/);
+  const guideEdit=path.match(/^\/api\/admin\/shop\/guide-images\/(showcase|catalog|request|order)$/);
   if(guideEdit&&method==='PUT'){
     const body=await readBody(req,230000);
     const value=String(body.image_data||'');
@@ -251,7 +251,18 @@ export async function shopAPI(req, env, H) {
   const requestMatch = path.match(/^\/api\/admin\/shop\/requests\/([0-9a-f-]{36})$/i);
   if (requestMatch && method === 'POST') {
     const body=await readBody(req), status=str(body.status,16);
-    if (!['ready','ready_new','ready_link','rejected'].includes(status)) fail(400,'Trạng thái yêu cầu không hợp lệ.');
+    if (!['ready','ready_new','ready_link','ready_showcase','rejected'].includes(status)) fail(400,'Trạng thái yêu cầu không hợp lệ.');
+    if(status==='ready_showcase'){
+      const contacts=await shopContacts();
+      if(!contacts.showcase_url)fail(409,'Hãy lưu link trang trưng bày TikTok trước.');
+      const rid=requestMatch[1],key='shop_request_showcase:'+rid;
+      const result=await db.batch([
+        db.prepare("INSERT INTO settings(key,value) SELECT ?, '1' WHERE EXISTS(SELECT 1 FROM shop_requests WHERE id=? AND status='pending')").bind(key,rid),
+        db.prepare("UPDATE shop_requests SET status='ready',updated_at=CURRENT_TIMESTAMP,seen_at=NULL WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM settings WHERE key=?)").bind(rid,key)
+      ]);
+      if(!result[0].meta?.changes||!result[1].meta?.changes)fail(409,'Yêu cầu đã được xử lý hoặc không tồn tại.');
+      return json({ok:true,message:'Đã thông báo thành viên vào trang trưng bày TikTok.'});
+    }
     if(status==='ready_link'){
       const link=normalizeShopShowcaseURL(typeof body.link==='string'?body.link:'');
       if(!link)fail(400,'Nhập link mua sản phẩm TikTok Shop HTTPS hợp lệ.');

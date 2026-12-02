@@ -1,3 +1,4 @@
+import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-showcase-only';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);
@@ -29,20 +30,26 @@ export function shopMaskOrderReference(reference) {
 }
 
 export async function shopOrdersPage(ctx){
- const {api,esc,heading,fmt,dt}=ctx;
+ const {api,esc,heading,fmt,dt,state}=ctx;
+ const active=state?.shopHistoryTab==='requests'?'requests':'orders';
+ if(state)state.shopHistoryTab='orders';
+ if(active==='requests'){
+  const data=await api('/api/shop');
+  if((data.requests||[]).some(r=>r.status==='ready'&&!r.seen_at))await api('/api/shop/requests/read','POST',{}).catch(()=>{});
+  return `<div class="shop-new"><button class="btn alt sm" data-go="shop">‹ Mua sắm</button>${heading('Lịch sử mua sắm','Theo dõi yêu cầu và đơn hàng.')}${shopHistoryTabs('requests')}${shopRequestHistory(data,esc,dt)}</div>`;
+ }
  const [info,alerts]=await Promise.all([api('/api/shop/orders'),api('/api/shop/orders/alerts')]);
  if(alerts.unread)await api('/api/shop/orders/read','POST',{}).catch(()=>{});
  const orders=info.orders||[],history=info.events||[];
  const accrued=orders.filter(x=>x.status==='resolved').reduce((s,x)=>s+Number(x.reward_lua||0),0);
  const pending=orders.filter(x=>['pending','provisional'].includes(x.status)).length;
- return `<div class="sorder-page sorder-customer">${heading('Đơn hàng & Lúa','Theo dõi tình trạng đơn hàng, Lúa dự kiến và phần thưởng đã nhận sau khi giải quyết.')}
+ return `<div class="sorder-page sorder-customer"><button type="button" class="btn alt sm" data-go="shop">‹ Mua sắm</button>${heading('Lịch sử mua sắm','Theo dõi đơn hàng và Lúa.')}${shopHistoryTabs('orders')}
    <section class="sorder-summary" aria-label="Tổng quan đơn hàng">
     <div class="sorder-summary-card"><span>🛍️ Đơn đã báo</span><strong>${fmt(orders.length)}</strong><small>Đơn đang lưu trong tài khoản</small></div>
     <div class="sorder-summary-card"><span>⌛ Đang xử lý</span><strong>${fmt(pending)}</strong><small>Chờ xác minh / giải quyết</small></div>
     <div class="sorder-summary-card sorder-summary-lua"><span>🌾 Lúa đã nhận</span><strong>${fmt(accrued)}</strong><small>Không tính Lúa dự kiến</small></div>
    </section>
-   <section class="sorder-intro"><div><strong>Bạn đã đặt hàng trên TikTok Shop?</strong><p>Sau khi mua qua gian hàng hoặc liên kết của Admin, trở lại Mua sắm nhận Lúa và bấm “Đã mua? Báo đơn” để nhập ID đơn TikTok. Không cần chọn sản phẩm; Admin sẽ kiểm tra nguồn mua trước khi xét Lúa.</p></div><button type="button" class="btn" data-go="shop">🛍️ Đến gian hàng</button></section>
-   <aside class="sorder-origin-policy" role="note"><strong>⚠️ Chỉ xét Lúa cho đơn mua đúng trang trưng bày của Admin</strong><p>Đơn phải được đặt qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm tại Trạm Có Lúa. Mua ở nơi khác sẽ không được tính thưởng Lúa, kể cả khi gửi ID đơn hàng.</p></aside>
+   <aside class="sorder-origin-policy" role="note"><strong>⚠️ Chỉ xét Lúa cho đơn mua đúng trang trưng bày của Admin</strong><p>Mua ở nơi khác sẽ không được tính thưởng Lúa, kể cả khi gửi ID đơn hàng.</p></aside>
    ${alerts.unread?`<div class="sorder-notice" role="status" aria-live="polite">🔔 Có <strong>${fmt(alerts.unread)} đơn hàng vừa được cập nhật</strong>. Xem trạng thái mới và phần thưởng bên dưới.</div>`:''}
    <div class="sorder-section-heading"><h2>Lịch sử đơn hàng</h2><span>${fmt(orders.length)} đơn</span></div>
    ${orders.length?`<div class="sorder-list">${orders.map(o=>{
@@ -76,7 +83,7 @@ export async function shopOrdersPage(ctx){
        <ol>${events.map(e=>`<li><strong>${shopOrderMeta(e.status).text}</strong><small>${esc(dt(e.created_at))}</small><p>${e.status==='pending'?'Đã tiếp nhận ID đơn hàng.':e.status==='provisional'?'ID đơn đã được xác minh, đang chờ hoàn tất.':e.status==='resolved'?'Đơn đã giải quyết và phần thưởng đã vào ví.':e.status==='rejected'?'Đơn hàng không đủ điều kiện nhận thưởng.':'Trạng thái đã cập nhật.'}</p></li>`).join('')}</ol>
        </details>
      </article>`;
-   }).join('')}</div>`:`<div class="sorder-empty"><span>📦</span><h3>Chưa có đơn hàng nào</h3><p>Sau khi mua qua gian hàng của Admin, vào Mua sắm nhận Lúa và bấm “Đã mua? Báo đơn” để gửi ID, sau đó theo dõi thưởng Lúa tại đây.</p><button type="button" class="btn" data-go="shop">Xem sản phẩm →</button></div>`}
+   }).join('')}</div>`:`<div class="sorder-empty"><span>📦</span><h3>Chưa có đơn hàng nào</h3><p>Mua qua trang trưng bày TikTok của Admin rồi bấm Đã mua – Báo ID đơn hàng.</p><button type="button" class="btn" data-go="shop">Về mua sắm →</button></div>`}
    <div class="sorder-footnote">Đây là trạng thái cập nhật trên Trạm Có Lúa, không phải dữ liệu đơn hàng đồng bộ trực tiếp từ TikTok. Lúa dự kiến không phải phần thưởng đã nhận. Lúa chính thức chỉ được cộng khi đơn hợp lệ và được giải quyết.</div>
  </div>`;
 }
@@ -131,45 +138,34 @@ export async function adminShopOrdersPage(ctx){
    </div>`;
 }
 
+
 export async function handleShopOrderAction(action,el,ctx){
- const {esc}=ctx;
+ const {toast,navigate,state}=ctx;
+ if(action==='shop-order-history-open'){document.getElementById('modal-root').innerHTML='';if(state)state.shopHistoryTab='orders';await navigate('shop-orders');return true;}
+ if(action==='shop-paste-id'){await pasteShopField(el,'id',toast);return true;}
  if(action!=='shop-report-order')return false;
- const id=el.dataset.id||'',name=el.dataset.title||'';
  const root=document.getElementById('modal-root');
- root.innerHTML=`<div class="modal-cover"><section class="modal sorder-report-modal" role="dialog" aria-modal="true" aria-label="Báo đã đặt hàng">
-   <button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
-   <div class="sorder-report-icon">🛍️</div><h3>Báo đã đặt hàng</h3>${name?`<p><b>${esc(name)}</b></p>`:''}
-   <div class="sorder-report-howto" role="note">
-     <strong>📋 Cách báo đơn sau khi đã đặt hàng</strong>
-     <ol>
-       <li>Trong <b>TikTok Shop</b>, mở <b>Đơn hàng</b> → chọn đơn vừa đặt → <b>Chi tiết đơn hàng</b>.</li>
-       <li>Ở mục <b>Số đơn hàng / ID đơn hàng</b>, bấm <b>Sao chép</b>.</li>
-       <li>Quay về Trạm Có Lúa, <b>dán ID đơn hàng</b> vào ô bên dưới.</li>
-       <li>Bấm <b>“Gửi xác minh đơn hàng”</b> để Admin kiểm tra.</li>
-     </ol>
-   </div>
-   <p class="note">Chỉ cần mã đơn hàng TikTok, không cần chọn sản phẩm hoặc gửi ảnh.</p>
-   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Bạn phải mua qua trang trưng bày TikTok Shop của Admin hoặc liên kết sản phẩm do Trạm Có Lúa giới thiệu. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa dù bạn gửi về website.</p></div>
-   <form data-form="shop-order-report" class="sorder-admin-form">
-     <input type="hidden" name="product_id" value="${esc(id)}">
-     <label for="sorder-report-id">Mã đơn hàng TikTok <span aria-hidden="true">*</span></label><input id="sorder-report-id" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Dán ID đơn hàng đã sao chép tại đây">
-     <label for="sorder-report-note">Ghi chú thêm (không bắt buộc)</label><textarea id="sorder-report-note" name="note" maxlength="220" placeholder="Ngày đặt hoặc thông tin giúp Admin kiểm tra..."></textarea>
-     <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
-   </form>
-   <p class="note">Không tải ảnh lên website. Đơn đang báo sẽ xuất hiện trong mục Đơn hàng & Lúa.</p>
-   </section></div>`;
- // Không tự focus ô input 13px trên iPhone Safari: hành vi này làm cả modal bị auto-zoom.
- // Đợi khách chủ động chạm vào input; CSS đặt 16px để Safari không zoom khi nhập.
+ root.innerHTML=`<div class="modal-cover"><section class="modal sorder-report-modal" role="dialog" aria-modal="true" aria-label="Báo ID đơn hàng">
+ <button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
+ <div class="sorder-report-icon">📦</div><h3>Báo ID đơn hàng</h3><p>Bạn đã đặt hàng thành công trên TikTok Shop?</p>
+ <form data-form="shop-order-report" class="sorder-admin-form">
+  <label for="sorder-report-id">ID đơn hàng TikTok</label><div class="shop-order-paste-row"><input id="sorder-report-id" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Nhập ID đơn hàng..."><button type="button" class="shop-paste" data-action="shop-paste-id">Dán ID</button></div>
+  <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol><li>Mở TikTok Shop → Đơn hàng.</li><li>Chọn đơn vừa đặt → Chi tiết đơn hàng.</li><li>Sao chép Số đơn hàng / ID đơn hàng.</li><li>Quay lại website → Dán ID.</li></ol></details>
+  <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.</p></div>
+  <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
+ </form><p class="note">Admin sẽ kiểm tra đơn hàng trước khi xét thưởng.</p></section></div>`;
  return true;
 }
-
 export async function handleShopOrderSubmit(kind,b,ctx){
- const {api,toast,navigate}=ctx;
+ const {api,toast,navigate,state}=ctx;
  if(!kind.startsWith('shop-order-'))return false;
  if(kind==='shop-order-report'){
-  const result=await api('/api/shop/orders','POST',{order_reference:b.order_reference,note:b.note||'',...(b.product_id?{product_id:b.product_id}:{})});
-  document.getElementById('modal-root').innerHTML='';
-  toast(result.message);await navigate('shop-orders');return true;
+  const order=String(b.order_reference||'').trim().replace(/\s/g,'');
+  await api('/api/shop/orders','POST',{order_reference:order});
+  if(state)state.shopHistoryTab='orders';
+  const root=document.getElementById('modal-root');
+  root.innerHTML=`<div class="modal-cover"><section class="modal sorder-report-modal" role="dialog" aria-modal="true" aria-label="Báo đơn thành công"><button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button><div class="sorder-report-icon">✅</div><h3>Báo đơn thành công!</h3><p>Admin đã tiếp nhận ID đơn hàng của bạn.</p><p>ID đơn hàng: <strong>${order.replace(/[^A-Za-z0-9_-]/g,'')}</strong></p><p><span class="sorder-status sorder-status-pending">◷ Chờ xác minh</span></p><button type="button" class="btn" data-action="shop-order-history-open">Xem lịch sử đơn hàng</button><button type="button" class="btn alt" data-action="close-modal">Đóng</button></section></div>`;
+  return true;
  }
  if(!['shop-order-provisional','shop-order-estimate','shop-order-resolve','shop-order-reject'].includes(kind))return false;
  const id=encodeURIComponent(b.id||'');
