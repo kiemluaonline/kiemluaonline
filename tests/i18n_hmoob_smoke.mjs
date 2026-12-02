@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {shopPage,adminShopPage,shopCard} from '../public/shop-ui.js';
+import {shopPage,adminShopPage,shopCard,shopRequestHistory} from '../public/shop-ui.js';
 import {shopOrdersPage,adminShopOrdersPage} from '../public/shop-orders-ui.js';
 const read=(file)=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
 
@@ -95,7 +95,7 @@ const pages=[
  }})})
 ];
 const required=[
- 'MUA SẮM THÔNG MINH • TÍCH LÚA','Gian hàng của Trạm','Theo dõi yêu cầu của bạn',
+ 'Đã mua – Báo ID đơn hàng','Dán ID','Dán link','Lịch sử mua sắm','Vào trang trưng bày TikTok ↗',
  '🌾 Lúa dự kiến nhận','Kết quả kiểm tra ID đơn hàng (chỉ Admin xem)',
  'Nếu từ chối, chọn lý do có sẵn','Mã đơn / mã đối soát TikTok đã giải quyết',
  'Chưa có Lúa dự kiến','Đã kiểm tra ID đơn hàng, thông tin sản phẩm trùng khớp. Đơn đang chờ hoàn tất.'
@@ -106,7 +106,9 @@ for(const item of required){
 }
 // All pages have UI labels that can be translated while content entered by customers is untouched.
 for(const page of pages)assert.ok(page.length>100);
-assert.ok(pages[1].includes('Tôi muốn dầu gội đặc biệt'));
+assert.ok(shopRequestHistory({requests:[request]},esc).includes('Tôi muốn dầu gội đặc biệt'));
+assert.ok(pages[2].includes('Tôi muốn dầu gội đặc biệt'));
+assert.doesNotMatch(pages[1],/Tôi muốn dầu gội đặc biệt|shop-product-card/);
 // Các đoạn thông tin trong hai trang điều khoản có bản Hmoob nhưng giữ bản Việt làm gốc.
 for(const filename of ['terms.html','privacy.html']){
  const html=read(filename);

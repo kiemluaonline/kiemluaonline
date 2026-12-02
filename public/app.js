@@ -1,6 +1,6 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-direct-request';
-import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-showcase-only';
+import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261202-showcase-only';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
@@ -741,7 +741,7 @@ async function collectHeaderNotices(){
     title:c.status==='approved'?'Nhiệm vụ đã được duyệt':'Nhiệm vụ bị từ chối',
     body:String(c.title||'Kiểm tra lịch sử nhiệm vụ'),at:c.reviewed_at||c.created_at,go:'history'});
   }
-  if(Number(shop.unread)>0)items.push({id:'shop-requests',title:'Có sản phẩm theo yêu cầu đã được tìm thấy',
+  if(Number(shop.unread)>0)items.push({id:'shop-requests',title:'Yêu cầu mua sắm có cập nhật',
    body:fmt(shop.unread)+' cập nhật chưa xem • Mở Mua sắm',go:'shop',at:null,serverUnread:true});
   if(Number(orders.unread)>0)items.push({id:'shop-orders',title:'Đơn hàng mua sắm có cập nhật',
    body:fmt(orders.unread)+' cập nhật chưa xem • Mở Đơn hàng & Lúa',go:'shop-orders',at:null,serverUnread:true});
@@ -1037,7 +1037,7 @@ async function navigate(view,{checkedMe=false}={}){
 }
 async function page(view){
  switch(view){
- case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt});case 'referrals':return referrals();
+ case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
  case 'admin-reviews':return adminReviews();case 'admin-withdrawals':case 'admin-cards':return adminPayoutPage();
@@ -1075,7 +1075,7 @@ async function overview(){
  const [stats,shoppingAlerts,orderAlerts]=await Promise.all([api('/api/member-overview'),api('/api/shop/alerts').catch(()=>({unread:0})),api('/api/shop/orders/alerts').catch(()=>({unread:0}))]);
  return `
  ${orderAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Lúa trong Đơn hàng & Lúa.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
- ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} sản phẩm theo yêu cầu đã được tìm thấy!</strong><p>Nhấn để xem liên kết mua hàng trong gian hàng Trạm Có Lúa.</p></div><button type="button" class="btn sm" data-go="shop">Xem sản phẩm →</button></div>`:''}
+ ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} yêu cầu mua sắm đã cập nhật!</strong><p>Xem lịch sử yêu cầu và vào trang trưng bày TikTok.</p></div><button type="button" class="btn sm" data-go="shop">Xem yêu cầu →</button></div>`:''}
 
  ${stats.telegram_group_url&&/^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{5,200}|joinchat\/[A-Za-z0-9_-]{5,200}|[A-Za-z][A-Za-z0-9_]{3,31})$/.test(stats.telegram_group_url)?`<section class="card section" style="margin:0 0 8px;padding:8px 10px;display:flex;align-items:center;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:#229ED9;color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 3.4 18.3 20c-.2 1.1-.8 1.3-1.7.8l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.3L5.8 13.3.9 11.8c-1.1-.3-1.1-1.1.2-1.6L20.2 2.8c.9-.3 1.6.2 1.3.6Z"/></svg></span><div style="min-width:0;border-left:1px solid #dce6dc;padding-left:8px"><strong style="display:block;font-size:12px;line-height:1.3">Cộng đồng Trạm Có Lúa</strong><p class="small muted" style="margin:2px 0 0;font-size:10px;line-height:1.3">Thông báo • Hỗ trợ • Trao đổi</p></div></div><a class="btn" style="display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;background:#fff;color:#176c50;border:1px solid #176c50;border-radius:999px;margin:0;min-height:36px;padding:5px 10px;font-size:12px;white-space:nowrap;text-decoration:none" href="${esc(stats.telegram_group_url)}" target="_blank" rel="noopener noreferrer" aria-label="Tham gia nhóm Telegram">Tham gia →</a></section>`:''}
  ${memberOverviewMarkup(m,stats,state.meta)}`;

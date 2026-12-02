@@ -68,23 +68,18 @@ const form=await adminShopPage({
  esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
  field:(name,label)=>'<label>'+label+'</label><input name="'+name+'">',select:()=>'',heading:()=>'',state:{shopEdit:null}
 });
-assert.match(form,/data-form="shop-fulfill"/);
-assert.match(form,/Thêm sản phẩm & thông báo khách/);
-assert.match(form,/name="request_id"/);
-assert.match(form,/data-form="shop-showcase"/,'Admin should have a dedicated showcase link form.');
-assert.match(form,/shop-showcase-url/,'Admin link input must be present.');
-assert.match(form,/name="shop-product-photo"/,'Admin can select a photo for new or existing products.');
-assert.match(form,/name="shop-quick-photo"/,'Quick product fulfillment can include a photo.');
-assert.match(form,/data-shop-image-input/,'iPhone photo picker must be available.');
-assert.equal((form.match(/data-form="shop-guide-image"/g)||[]).length,3,'Admin should upload three approved tutorial images separately.');
-for(const type of ['showcase','catalog','request'])assert.match(form,new RegExp('value="'+type+'"'), 'Admin guide slot: '+type);
+assert.match(form,/data-action="shop-showcase-ready"/);
+assert.match(form,/data-form="shop-showcase"/);
+assert.doesNotMatch(form,/data-form="shop-fulfill"|name="shop-product-photo"|data-form="shop-contact"/);
+assert.equal((form.match(/data-form="shop-guide-image"/g)||[]).length,2);
+for(const type of ['showcase','order'])assert.match(form,new RegExp('value="'+type+'"'));
 const mockGuidePhoto=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.alloc(1200,55),Buffer.from([255,217])]);
 const mockImage='data:image/jpeg;base64,'+mockGuidePhoto.toString('base64');
 const unauthorized=await call('/api/admin/shop/guide-images/showcase','PUT',{image_data:mockImage});
 assert.equal(unauthorized.status,403,'Members cannot change guide images.');
 const malformed=await call('/api/admin/shop/guide-images/showcase','PUT',{image_data:'data:image/png;base64,ABCD'},'admin');
 assert.equal(malformed.status,400);
-for(const type of ['showcase','catalog','request']){
+for(const type of ['showcase','catalog','request','order']){
  const put=await call('/api/admin/shop/guide-images/'+type,'PUT',{image_data:mockImage},'admin');
  assert.equal(put.status,200);
  assert.equal(put.data.image_url,'/api/shop/guide-images/'+type);
@@ -94,10 +89,10 @@ for(const type of ['showcase','catalog','request']){
  assert.equal(Buffer.from(await res.arrayBuffer()).equals(mockGuidePhoto),true);
 }
 const guidesAvailable=(await call('/api/shop')).data;
-assert.deepEqual(guidesAvailable.guide_images,{showcase:true,catalog:true,request:true});
+assert.deepEqual(guidesAvailable.guide_images,{showcase:true,catalog:true,request:true,order:true});
 assert.equal(JSON.stringify(guidesAvailable).includes(mockImage),false,'Guide payload must never be embedded in listing JSON.');
 const guidesPage=await shopPage({api:async()=>guidesAvailable,esc:x=>String(x),state:{shopCategory:'all'}});
-for(const type of ['showcase','catalog','request'])assert.match(guidesPage,new RegExp('src="/api/shop/guide-images/'+type+'"'));
+for(const type of ['showcase','order'])assert.match(guidesPage,new RegExp('src="/api/shop/guide-images/'+type+'"'));
 assert.match(guidesPage,/📷 Xem ảnh hướng dẫn/);
 assert.match(guidesPage,/Chạm vào ảnh để xem lớn/);
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM wallet_entries').get().n,0,'Saving tutorials must never touch wallets.');
@@ -124,46 +119,13 @@ const showcasePage=await shopPage({
 });
 assert.match(showcasePage,/href="https:\/\/www\.tiktok\.com\/@tramcolua\/shop\?tab=products"/);
 assert.match(showcasePage,/Vào trang trưng bày/);
-assert.match(showcasePage,/HƯỚNG DẪN CHO KHÁCH HÀNG/);
-assert.match(showcasePage,/Có 2 cách mua hàng để được xét Lúa/);
-assert.match(showcasePage,/Cách 1: Mua tại trang trưng bày TikTok Shop/);
-assert.match(showcasePage,/Cách 2: Mua từ gian hàng trên website/);
-assert.match(showcasePage,/Xem &amp; mua ngay – Tích Lúa/,'Website shopping instructions must mention Buy now CTA.');
-assert.match(showcasePage,/Đặt hàng xong\? Làm đủ 4 bước để báo đơn nhận Lúa!/);
-assert.match(showcasePage,/TikTok Shop/);
-assert.match(showcasePage,/Chi tiết đơn hàng/);
-assert.match(showcasePage,/Số đơn hàng \/ ID đơn hàng/);
-assert.match(showcasePage,/Sao chép/);
-assert.match(showcasePage,/📦 Đã mua\? Báo đơn/);
-assert.match(showcasePage,/Dán ID đơn hàng/);
-assert.match(showcasePage,/Gửi xác minh đơn hàng/);
-assert.match(showcasePage,/chưa gửi ID thì website chưa ghi nhận báo đơn/);
-assert.match(showcasePage,/class="shop-buy-after-steps"/);
-assert.match(showcasePage,/Lịch sử đơn hàng/);
-assert.match(showcasePage,/href="#shop-showcase"/,'Method 1 should jump to Admin showcase.');
-assert.match(showcasePage,/href="#shop-catalog"/,'Method 2 should jump to product listings.');
-assert.match(showcasePage,/href="#shop-report-order"/,'Instructions should jump to report button.');
-assert.match(showcasePage,/id="shop-showcase"/);
-assert.ok(showcasePage.indexOf('class="shop-buy-guide"')<showcasePage.indexOf('class="shop-showcase-entry"'),
- 'Two purchasing methods must appear before customers shop.');
-
-assert.match(showcasePage,/data-action="shop-report-order"(?![^>]*disabled)/,
- 'Báo đơn phải là nút có thể bấm.');
-const shopStyles=readFileSync(new URL('../public/shop.css',import.meta.url),'utf8');
-assert.match(shopStyles,/\.shop-showcase-entry \.shop-report-open\.btn:not\(:disabled\)\s*\{[^}]*color:#fff!important;/,
- 'Nút báo đơn phải có chữ trắng nổi bật.');
-assert.match(shopStyles,/\.shop-showcase-entry \.shop-report-open\.btn:not\(:disabled\)\s*\{[^}]*background:linear-gradient\(120deg,#125f42,/,
- 'Nút báo đơn phải có nền xanh rõ ràng.');
-
-assert.match(showcasePage,/rel="noopener noreferrer sponsored"/);
-assert.match(showcasePage,/class="shop-showcase-entry"[\s\S]*?class="shop-order-entry shop-report-section"/,
- 'When a showcase URL exists, order reporting must be inside the same showcase card.');
-assert.equal((showcasePage.match(/id="shop-report-order"/g)||[]).length,1,'One report section ID per page');
-assert.equal((showcasePage.match(/data-action="shop-report-order"/g)||[]).length,1,'One reporting button per page');
-assert.ok(showcasePage.indexOf('id="shop-report-order"')<showcasePage.indexOf('id="shop-catalog"'),
- 'Reporting should appear with the showcase above the product catalogue.');
-assert.match(showcasePage,/data-go="shop-orders"/,'Order history remains reachable beside the showroom.');
-
+assert.match(showcasePage,/Hướng dẫn &amp; quy định/);
+assert.match(showcasePage,/Đã mua – Báo ID đơn hàng/);
+assert.match(showcasePage,/data-action="shop-paste-link"/);
+assert.match(showcasePage,/data-action="shop-report-order"/);
+assert.match(showcasePage,/data-action="shop-history-requests"/);
+assert.match(showcasePage,/data-action="shop-history-orders"/);
+assert.doesNotMatch(showcasePage,/shop-catalog|shop-product-card|shop-start-request|Zalo|Telegram/);
 assert.doesNotMatch(showcasePage,/hoa hồng|tiếp thị liên kết|Affiliate/i);
 const hiddenShowcase=await call('/api/admin/shop/showcase','PUT',{url:''},'admin');
 assert.equal(hiddenShowcase.status,200);
@@ -172,21 +134,9 @@ const hiddenPage=await shopPage({
  api:async()=>({products:[],requests:[],contacts:{zalo:'',telegram:''},showcase_url:''}),
  esc:x=>String(x),state:{shopCategory:'all'}
 });
-assert.doesNotMatch(hiddenPage,/class="shop-showcase-entry"/);
-assert.match(hiddenPage,/Cách 1: Mua tại trang trưng bày TikTok Shop/);
 assert.match(hiddenPage,/Trang trưng bày đang được cập nhật/);
-assert.doesNotMatch(hiddenPage,/href="#shop-showcase"/,
- 'Without a showcase URL, do not offer a broken showcase anchor.');
-assert.match(hiddenPage,/href="#shop-catalog"/,'Website catalog remains accessible.');
-
-assert.match(hiddenPage,/id="shop-report-order"/,'Without a showcase link, buyers can still report their orders.');
-assert.equal((hiddenPage.match(/data-action="shop-report-order"/g)||[]).length,1);
-assert.ok(hiddenPage.indexOf('id="shop-report-order"')>hiddenPage.indexOf('id="shop-catalog"'),
- 'No showcase link: keep existing reporting area below products.');
-
-await call('/api/admin/shop/showcase','PUT',{url:showroom},'admin');
-assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0,
- 'Setting a storefront must not affect Lúa or rewards.');
+assert.match(hiddenPage,/data-action="shop-report-order"/);
+assert.doesNotMatch(hiddenPage,/shop-catalog|shop-product-card/);
 const created=await call('/api/admin/shop/requests/'+req1,'POST',payload,'admin');
 assert.equal(created.status,200);
 assert.equal(sql.prepare('SELECT COUNT(*) n FROM shop_products').get().n,1);
@@ -239,18 +189,7 @@ const adminWithPhoto=await adminShopPage({
  esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
  field:()=>'',select:()=>'',heading:()=>'',state:{shopEdit:null}
 });
-assert.match(adminWithPhoto,/class="shop-admin-product-icon"><img src="\/api\/shop\/images\//,
- 'Saved image should appear as a thumbnail only in the Admin product list.');
-const thumbCSS=readFileSync(new URL('../public/shop.css',import.meta.url),'utf8');
-assert.match(thumbCSS,/\.shop-admin-product-icon\s*\{[^}]*display:flex;[^}]*flex:0 0 56px;[^}]*width:56px;height:56px;[^}]*overflow:hidden;/,
- 'iPhone thumbnail container must cap intrinsic image dimensions.');
-assert.match(thumbCSS,/\.shop-admin-product-icon img\s*\{[^}]*max-width:100%;max-height:100%;[^}]*object-fit:contain;/,
- 'Admin thumbnail should contain image with explicit maximum dimensions.');
-assert.match(thumbCSS,/\.shop-admin-product\s*\{[^}]*width:100%;min-width:0;max-width:100%;[^}]*overflow:hidden;/,
- 'Product list row must never stretch the viewport horizontally.');
-assert.match(thumbCSS,/@media\(max-width:730px\)\s*\{\s*\.shop-admin-layout,\.shop-admin-list,\.shop-admin-requests\s*\{\s*grid-template-columns:minmax\(0,1fr\)/,
- 'Admin shop must remain a single column on narrow phone screens.');
-
+assert.doesNotMatch(adminWithPhoto,/shop-admin-product-icon|shop-product-form/,'Saved product data is retained but no catalogue UI.');
 const imageRemoval=await call('/api/admin/shop/products/'+done.product_id+'/image','PUT',{image_data:''},'admin');
 assert.equal(imageRemoval.status,200);
 assert.equal((await call('/api/shop')).data.products.find(x=>x.id===done.product_id).image_url,'');
@@ -306,7 +245,7 @@ assert.match(memberShop,/Quy định quan trọng để nhận Lúa/);
 assert.match(memberShop,/trang trưng bày TikTok Shop của Admin/);
 assert.match(memberShop,/dù là cùng sản phẩm và có gửi ID đơn hàng/);
 assert.match(memberShop,/Mua ngoài rồi gửi ID không được tính/);
-assert.match(memberShop,/href="https:\/\/vt\.tiktok\.com\/ZS123456\//,'Product link remains exactly the Admin-supplied link');
+assert.doesNotMatch(memberShop,/shop-product-card|ZS123456/,'No product catalogue on member page');
 const adminShop=await adminShopPage({
  api:async()=>({products:[],requests:[],contacts:{zalo:'',telegram:''}}),
  esc:x=>String(x),field:()=>'',select:()=>'',heading:(title,sub)=>title+sub,
@@ -342,6 +281,26 @@ console.log('PASS: direct product creation, one-time fulfillment, per-member not
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0);
  const member=await shopPage({api:async()=> (await call('/api/shop')).data,esc:x=>String(x),state:{shopCategory:'all'}});
  assert.match(member,/data-form="shop-direct-request"/);
- assert.ok(member.includes(reply));
+ assert.ok(!member.includes(reply));
  console.log('PASS: direct product request, private reply, ownership, notification, duplicate resolution and no wallet mutation.');
+}
+
+{
+ const url='https://www.tiktok.com/@tramcolua/shop';
+ const request=await call('/api/shop/requests','POST',{channel:'web',link:'https://vt.tiktok.com/ZSNew123/'});
+ assert.equal(request.status,201);
+ const rid=request.data.id;
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_showcase'},'admin')).status,409);
+ assert.equal((await call('/api/admin/shop/showcase','PUT',{url},'admin')).status,200);
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_showcase'},'u2')).status,403);
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_showcase'},'admin')).status,200);
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_showcase'},'admin')).status,409);
+ const own=(await call('/api/shop')).data;
+ assert.equal(own.requests.find(r=>r.id===rid).showcase_confirmed,1);
+ assert.equal(own.requests.find(r=>r.id===rid).status,'ready');
+ assert.ok(!(await call('/api/shop','GET',undefined,'u2')).data.requests.some(r=>r.id===rid));
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0);
+ const {shopRequestHistory}=await import('../public/shop-ui.js');
+ const html=shopRequestHistory(own,x=>String(x));
+ assert.ok(html.includes(url));assert.ok(!html.includes('ZSReply123'));assert.match(html,/Đã thêm/);
 }
