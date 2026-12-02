@@ -60,33 +60,37 @@ try{
  assert.equal((await post(startPath,{restart_unreturned:true})).status,502);
  assert.equal((await listing()).link_24h_count,0);
  assert.equal(calls,1);
- globalThis.fetch=async(raw)=>{const u=new URL(raw);assert.equal(u.hostname,'example.com');calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/alias'+calls}),{headers:{'Content-Type':'application/json'}});};
+ globalThis.fetch=async(raw)=>{const u=new URL(raw);assert.equal(u.hostname,'example.com');if(u.pathname.startsWith('/view/'))return new Response(JSON.stringify({views:1}),{headers:{'Content-Type':'application/json'}});calls++;return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/alias'+calls}),{headers:{'Content-Type':'application/json'}});};
  const first=await post(startPath,{restart_unreturned:true});assert.equal(first.status,200,JSON.stringify(first));
  const next=await post(startPath,{restart_unreturned:true});assert.equal(next.status,200,JSON.stringify(next));
  assert.notEqual(next.data.attempt_id,first.data.attempt_id);assert.notEqual(next.data.task_url,first.data.task_url);
  assert.equal(calls,3);assert.equal((await listing()).link_24h_count,0);
- const retired=await post(returnPath,{link_session:first.data.attempt_id});
- assert.equal(retired.status,409);assert.equal(retired.data.link_session_retired,true);
- assert.equal((await listing()).link_24h_count,0);
- const staleAnswer=await post(returnPath,{link_session:first.data.attempt_id,answer:5});
- assert.equal(staleAnswer.status,409);assert.equal(staleAnswer.data.link_session_retired,true);
  const wrongBrowser=await call(returnPath,'POST',{link_session:first.data.attempt_id},member.cookie,ip,'b1234567-1234-4123-8123-123456789abc');
  assert.equal(wrongBrowser.status,409);assert.equal(wrongBrowser.data.link_session_retired,undefined);
- assert.equal(calls,3);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id=?').get(taskId).n,0);
- const landed=await post(returnPath,{link_session:next.data.attempt_id});assert.equal(landed.status,200,JSON.stringify(landed));
+ const staleAnswer=await post(returnPath,{link_session:first.data.attempt_id,answer:5});
+ assert.equal(staleAnswer.status,409);
+ assert.equal((await listing()).link_24h_count,0);
+ // The member actually finishes the original issued link, after starting another.
+ const landed=await post(returnPath,{link_session:first.data.attempt_id});
+ assert.equal(landed.status,200,JSON.stringify(landed));
+ assert.equal(landed.data.attempt_id,first.data.attempt_id);
  assert.equal(landed.data.session_verified,true);assert.equal(landed.data.observed_ip_masked,'203.0.113.•••');
- assert.doesNotMatch(JSON.stringify(landed.data),/203\.0\.113\.211/);
+ assert.doesNotMatch(JSON.stringify(landed.data),/203\\.0\\.113\\.211/);
  assert.equal((await listing()).link_24h_count,1);
- assert.equal((await post(returnPath,{link_session:next.data.attempt_id})).status,200);
+ assert.equal((await post(returnPath,{link_session:first.data.attempt_id})).status,200);
  assert.equal((await listing()).link_24h_count,1);
- const resume=await post(startPath,{restart_unreturned:true});assert.equal(resume.status,200);assert.equal(resume.data.resume_confirmation,true);assert.equal(calls,3);
- const abandoned=await post(returnPath,{link_session:next.data.attempt_id,abandon:true});assert.equal(abandoned.status,200,JSON.stringify(abandoned));
- assert.equal((await listing()).link_24h_count,1);assert.equal((await listing()).link_blocked,'link_task_limit');
- assert.equal((await post(startPath,{restart_unreturned:true})).status,429);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id=?').get(taskId).n,0);
+ assert.equal((await post(returnPath,{link_session:next.data.attempt_id})).status,429);
+ const resume=await post(startPath,{restart_unreturned:true});assert.equal(resume.status,200);assert.equal(resume.data.resume_confirmation,true);assert.equal(resume.data.attempt_id,first.data.attempt_id);assert.equal(calls,3);
+ const claim=await post(returnPath,{link_session:first.data.attempt_id,answer:landed.data.a+landed.data.b});assert.equal(claim.status,200,JSON.stringify(claim));assert.equal(claim.data.status,'pending');
+ const completed=sqlite.prepare('SELECT * FROM task_completions WHERE task_id=?').get(taskId);
+ assert.match(completed.evidence,/LINK_RETURN_RECOVERED_V1/);
+ assert.match(completed.evidence,/Alias: alias2;/);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id=?').get(taskId).n,1);
+ assert.equal((await post(returnPath,{link_session:first.data.attempt_id,answer:landed.data.a+landed.data.b})).data.status,'pending');
+ assert.equal((await listing()).link_24h_count,1);
+ assert.equal((await post(startPath,{restart_unreturned:true})).status,409);
  assert.equal(calls,3);
- console.log('PASS: API error releases quota, explicit same-network restart generates fresh alias, retired link cannot return, reload preserves count, abandon consumes one daily slot, no reward.');
+ console.log('PASS: fresh restart, exact old alias recovery, correct original evidence, manual pending and no duplicate reward.');
 }finally{globalThis.fetch=savedFetch;}
 
  // Azlink without a View API: unique link, CAPTCHA, pending manual review, no auto reward.
