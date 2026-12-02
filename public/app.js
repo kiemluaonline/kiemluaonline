@@ -1431,9 +1431,10 @@ async function referrals(){
 }
 async function benefits(){
  const c=await api('/api/checkin');
- return `${heading('Phúc lợi thành viên','Quà điểm danh hằng ngày theo cấu hình thực tế của Admin.')}
- <div class="grid two"><section class="card"><span class="eyebrow">QUÀ MỖI NGÀY</span><h3>☀ Điểm danh hôm nay</h3><div class="metric">+${fmt(state.meta.checkin_reward)} Lúa</div><p>Ngày Việt Nam: ${esc(c.today)}. Mỗi tài khoản chỉ được điểm danh một lần trong ngày.</p>
- ${c.checked_today?'<span class="chip approved">Đã nhận</span>':`<button class="btn" data-action="checkin">Điểm danh ngay</button>`}</section></div>`;
+ return `${heading('Phúc lợi thành viên','Điểm danh mỗi ngày, tích thêm Lúa.')}
+ <section class="card daily-checkin-card"><span class="eyebrow">QUÀ MỖI NGÀY</span><h3>☀️ Điểm danh hôm nay</h3><div class="metric">+${fmt(state.meta.checkin_reward)} Lúa</div>
+ <p class="daily-checkin-rule"><span aria-hidden="true">📅</span> Nhận quà mỗi ngày một lần.</p>
+ ${c.checked_today?'<span class="chip approved daily-checkin-received" role="status">✓ Đã nhận quà hôm nay</span><p class="daily-checkin-next">🌾 Quay lại vào 00:00 ngày mai nhé!</p>':`<button class="btn daily-checkin-action" data-action="checkin">Điểm danh ngay</button>`}</section>`;
 }
 function withdrawalHistoryRows(items){return items.map(w=>`<article class="withdraw-history-item payout-record" data-payout-status="${esc(w.status)}" data-payout-type="bank" data-created-at="${esc(w.created_at)}">
   <div class="withdraw-history-head"><strong>🏦 Rút tiền ngân hàng</strong><span class="payout-state">${esc(({pending:"Chờ duyệt",approved:"Đã duyệt",held:"Tạm giữ",rejected:"Từ chối",invalid_account:"Sai số tài khoản",paid:"Đã thanh toán"})[w.status]||w.status)}</span></div>
