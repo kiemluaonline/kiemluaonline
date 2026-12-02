@@ -852,16 +852,6 @@ html[data-theme="dark"] .shop-buy-guide-finish .shop-buy-after-note{background:#
 html[data-theme="dark"] .sorder-report-howto{background:linear-gradient(135deg,#1c311d,#392c14);border:1px solid #40553f}
 html[data-theme="dark"] .sorder-report-howto>strong{color:#c0e8d6}
 html[data-theme="dark"] .sorder-report-howto li{background:rgba(33,44,38,0.95)}
-html[data-theme="dark"] .shop-guide-image-details{border:1px solid #44583c;background:linear-gradient(140deg,#1f3517,#392c14)}
-html[data-theme="dark"] .shop-guide-image-details summary{color:#bfe8d7}
-html[data-theme="dark"] .shop-guide-image-details summary:focus-visible{outline:3px solid #66562e}
-html[data-theme="dark"] .shop-guide-image-details[open] summary{border-bottom:1px solid #40573d}
-html[data-theme="dark"] .shop-guide-image-details img{border:1px solid #4b553f;background:#212c26}
-html[data-theme="dark"] .shop-guide-image-tip{color:#bccdc5!important}
-html[data-theme="dark"] .shop-guide-admin{border:1px solid #3e563f!important}
-html[data-theme="dark"] .shop-guide-admin>h3{color:#c0e7d5}
-html[data-theme="dark"] .shop-guide-upload{border:1px solid #405441;background:linear-gradient(140deg,#1e331a,#393114)}
-html[data-theme="dark"] .shop-guide-upload h4{color:#bfe8d8}
 
 /* shop-orders.css */
 html[data-theme="dark"] .sorder-page{color:#c7e0d7}

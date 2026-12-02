@@ -126,14 +126,13 @@ export async function shopPage(ctx){
  const data=await api('/api/shop');
  const url=data.showcase_url||data.contacts?.showcase_url||'';
  const fresh=(data.requests||[]).filter(r=>['ready','rejected'].includes(r.status)&&!r.seen_at);
- const image=(type,title)=>data.guide_images?.[type]?`<details class="shop-guide-image-details"><summary>📷 Xem ảnh hướng dẫn</summary><a href="/api/shop/guide-images/${type}" target="_blank" rel="noopener noreferrer"><img src="/api/shop/guide-images/${type}" alt="${title}" loading="lazy" decoding="async"></a><p>Chạm vào ảnh để xem lớn.</p></details>`:'';
  const guide=[
-  ["1. Hướng dẫn mua hàng",["Mở trang trưng bày TikTok Shop của Admin từ Trạm Có Lúa.","Chọn sản phẩm, màu sắc, kích thước và số lượng phù hợp.","Đặt hàng trên TikTok Shop, sau đó quay lại website báo đơn."],image('showcase','Cách mua qua trang trưng bày')],
-  ["2. Mua theo yêu cầu",["Tìm sản phẩm trên TikTok Shop → Chia sẻ → Sao chép liên kết.","Dán link vào mục Mua theo yêu cầu rồi bấm Gửi.","Chờ Admin thêm sản phẩm vào trang trưng bày và gửi thông báo.","Khi nhận thông báo, vào trang trưng bày để tìm và mua sản phẩm. Không mua từ link gốc đã gửi."],''],
-  ["3. Cách báo ID đơn hàng",[...shopOrderIdSteps,"Quay lại Trạm Có Lúa, bấm Đã mua – Báo ID đơn hàng.","Bấm Dán ID rồi Gửi xác minh đơn hàng. Chưa gửi ID thì website chưa ghi nhận báo đơn."],image('order','Cách sao chép ID đơn hàng')],
-  ["4. Quy trình xét thưởng",["Chờ xác minh: Admin tiếp nhận ID và kiểm tra nguồn mua.","Tạm duyệt – Chờ giải quyết: Lúa dự kiến chưa được cộng vào ví.","Đã giải quyết: Đơn đủ điều kiện, Lúa chính thức đã vào ví.","Từ chối: Đơn không hợp lệ, bị hủy, hoàn trả hoặc không tìm thấy."],''],
-  ["5. Quy định quan trọng để nhận Lúa",["Chỉ mua qua trang trưng bày TikTok Shop của Admin.","Mua ngoài rồi gửi ID không được tính, dù là cùng sản phẩm và có gửi ID đơn hàng.","ID phải chính xác, thuộc đơn hàng của bạn. Mỗi ID chỉ được xét thưởng một lần.","Đơn hàng phải được giao và thanh toán thành công, không bị hủy, hoàn trả hoặc hoàn tiền.","Đơn hàng phải đáp ứng điều kiện ghi nhận và quyết toán của TikTok Shop.","Nghiêm cấm sử dụng ID đơn hàng của người khác hoặc gian lận."],''],
-  ["6. Lưu ý khi mua sắm",["Không giới hạn số lượng sản phẩm yêu cầu và đơn hàng hợp lệ.","Sau khi đặt hàng thành công, hãy nhớ gửi ID đơn hàng để Admin xác minh.","Thời gian xét thưởng phụ thuộc vào quá trình giao hàng và quyết toán của TikTok Shop.","Lúa dự kiến có thể thay đổi theo kết quả xác minh thực tế.","Lúa chỉ được cộng vào ví khi đơn hàng đã giải quyết và đủ điều kiện nhận thưởng."],'']
+  ["1. Hướng dẫn mua hàng",["Đăng nhập Trạm Có Lúa và mở mục Mua sắm nhận Lúa.","Bấm Vào trang trưng bày TikTok để mở trang trưng bày của Admin.","Tìm và chọn sản phẩm bạn muốn mua ngay trong trang trưng bày đó.","Chọn phân loại, màu sắc, kích thước và số lượng phù hợp, rồi bấm Mua ngay.","Kiểm tra thông tin giao hàng, tổng tiền và phương thức thanh toán trước khi đặt hàng trên TikTok Shop.","Sau khi đặt hàng thành công, sao chép ID đơn hàng và quay lại Trạm Có Lúa để báo đơn."]],
+  ["2. Mua theo yêu cầu",["Nếu không thấy sản phẩm cần mua trong trang trưng bày, hãy tìm sản phẩm đó trong ứng dụng TikTok.","Mở trang sản phẩm, bấm Chia sẻ rồi chọn Sao chép liên kết.","Quay lại Trạm Có Lúa, vào Mua theo yêu cầu, bấm Dán link rồi bấm Gửi.","Website tạo mã yêu cầu riêng để bạn theo dõi. Chờ Admin thêm sản phẩm, không cần gửi lại cùng một yêu cầu.","Khi chuông báo Sản phẩm của bạn đã có!, bấm thông báo hoặc mở Lịch sử mua sắm → Yêu cầu.","Bấm Vào trang trưng bày TikTok, tìm đúng sản phẩm vừa được thêm và đặt hàng tại đó.","Không mua từ link gốc đã gửi. Nếu Admin không thể thêm sản phẩm, bạn có thể gửi yêu cầu khác."]],
+  ["3. Cách báo ID đơn hàng",[...shopOrderIdSteps,...["Quay lại Trạm Có Lúa, mở Mua sắm và bấm Đã mua – Báo ID đơn hàng.","Bấm Dán ID hoặc dán thủ công vào ô nhập. Kiểm tra đúng ID đơn hàng, không phải ID sản phẩm hay mã yêu cầu.","Bấm Gửi xác minh đơn hàng. Khi báo đơn thành công, trạng thái ban đầu là Chờ xác minh.","Vào Lịch sử mua sắm → Đơn hàng để xem trạng thái và số Lúa. Chưa gửi ID thì website chưa ghi nhận báo đơn."]]],
+  ["4. Quy trình xét thưởng",["Chờ xác minh: Admin tiếp nhận ID và kiểm tra nguồn mua.","Tạm duyệt – Chờ giải quyết: Lúa dự kiến chưa được cộng vào ví.","Đã giải quyết: Đơn đủ điều kiện, Lúa chính thức đã vào ví.","Từ chối: Đơn không hợp lệ, bị hủy, hoàn trả hoặc không tìm thấy."]],
+  ["5. Quy định quan trọng để nhận Lúa",["Chỉ mua qua trang trưng bày TikTok Shop của Admin.","Mua ngoài rồi gửi ID không được tính, dù là cùng sản phẩm và có gửi ID đơn hàng.","ID phải chính xác, thuộc đơn hàng của bạn. Mỗi ID chỉ được xét thưởng một lần.","Đơn hàng phải được giao và thanh toán thành công, không bị hủy, hoàn trả hoặc hoàn tiền.","Đơn hàng phải đáp ứng điều kiện ghi nhận và quyết toán của TikTok Shop.","Nghiêm cấm sử dụng ID đơn hàng của người khác hoặc gian lận."]],
+  ["6. Lưu ý khi mua sắm",["Không giới hạn số lượng sản phẩm yêu cầu và đơn hàng hợp lệ.","Sau khi đặt hàng thành công, hãy nhớ gửi ID đơn hàng để Admin xác minh.","Thời gian xét thưởng phụ thuộc vào quá trình giao hàng và quyết toán của TikTok Shop.","Lúa dự kiến có thể thay đổi theo kết quả xác minh thực tế.","Lúa chỉ được cộng vào ví khi đơn hàng đã giải quyết và đủ điều kiện nhận thưởng."]]
  ];
  return `<div class="shop-page shop-new">
   <section class="shop-new-showcase" id="shop-showcase"><h2>🛍️ Mua hàng – Tích Lúa</h2><p>Tự chọn món bạn thích trên TikTok Shop.</p>${shopShowcaseLink(url,esc)}</section>
@@ -141,7 +140,7 @@ export async function shopPage(ctx){
   <section class="shop-direct-request" id="shop-request"><div class="shop-direct-head"><h2>🛍️ Mua theo yêu cầu</h2><button type="button" class="shop-new-text" data-action="shop-history-requests">◷ Lịch sử</button></div><p>Không thấy sản phẩm bạn muốn? Gửi link để Admin thêm vào trang trưng bày.</p>
    <form data-form="shop-direct-request" class="shop-direct-form"><div class="shop-direct-fields"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><input id="shop-direct-link" aria-describedby="shop-link-hint" name="link" type="url" maxlength="900" required placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="button" class="shop-paste" data-action="shop-paste-link">Dán link</button><button type="submit" class="btn sm">Gửi ↗</button></div><div class="shop-paste-hint" id="shop-link-hint" data-shop-paste-hint role="status" aria-live="polite"></div><div class="shop-submit-notice" data-shop-submit-notice></div></form><small>✓ Không giới hạn số lượng yêu cầu</small></section>
   <button type="button" class="shop-new-report" id="shop-report-order" data-action="shop-report-order"><span aria-hidden="true">📦</span><span><strong>Đã mua – Báo ID đơn hàng</strong><small>Mua hàng xong? Gửi ID để được xét Lúa.</small></span><b aria-hidden="true">›</b></button>
-  <div class="shop-new-links"><button type="button" data-action="shop-history-orders">◷ Lịch sử mua sắm <b>›</b></button><details class="shop-new-guide"><summary>📖 Hướng dẫn &amp; quy định <b>›</b></summary>${guide.map(([title,items,img],index)=>`<details><summary>${esc(title)}</summary><${index<3?'ol':'ul'} class="shop-guide-points">${items.map(item=>`<li>${esc(item)}</li>`).join('')}</${index<3?'ol':'ul'}>${img}</details>`).join('')}</details></div>
+  <div class="shop-new-links"><button type="button" data-action="shop-history-orders">◷ Lịch sử mua sắm <b>›</b></button><details class="shop-new-guide"><summary>📖 Hướng dẫn &amp; quy định <b>›</b></summary>${guide.map(([title,items],index)=>`<details><summary>${esc(title)}</summary><${index<3?'ol':'ul'} class="shop-guide-points">${items.map(item=>`<li>${esc(item)}</li>`).join('')}</${index<3?'ol':'ul'}></details>`).join('')}</details></div>
   <p class="shop-new-policy">⚠️ Chỉ đơn hàng mua qua đúng trang trưng bày TikTok của Admin mới được xét Lúa.</p>
  </div>`;
 }
@@ -154,7 +153,6 @@ export async function adminShopPage(ctx){
  <form class="card shop-showcase-admin" data-form="shop-showcase"><h3>Trang trưng bày TikTok</h3><input aria-label="Link trang trưng bày TikTok Shop" name="shop-showcase-url" type="url" maxlength="900" value="${esc(d.showcase_url||'')}" placeholder="https://www.tiktok.com/..."><button type="submit" class="btn">Lưu link trang trưng bày</button></form>
  <section class="shop-admin-section"><div class="shop-direct-head"><h2>Yêu cầu mua sắm</h2><span class="shop-count">${pending.length} đang chờ</span></div><p class="note">Mở link khách gửi, tự thêm sản phẩm trên TikTok rồi mới bấm báo khách.</p><div class="shop-admin-requests">${pending.length?pending.map(requestCard).join(''):'<p>Không có yêu cầu đang chờ.</p>'}</div><details class="shop-new-guide"><summary>Đã xử lý (${done.length})</summary><div class="shop-admin-requests">${done.map(requestCard).join('')}</div></details></section>
  <button type="button" class="btn alt" data-go="admin-shop-orders">📦 Duyệt đơn TikTok ›</button>
- <div class="shop-guide-admin"><h3>Ảnh hướng dẫn</h3>${[['showcase','Mua qua trang trưng bày'],['order','Sao chép ID đơn hàng']].map(([type,title])=>`<form data-form="shop-guide-image" class="shop-guide-upload"><input type="hidden" name="guide_type" value="${type}"><label>${title}</label>${d.guide_images?.[type]?`<a href="/api/shop/guide-images/${type}" target="_blank" rel="noopener noreferrer">Xem ảnh hiện tại ↗</a>`:''}<div class="shop-product-photo-field"><input type="file" name="shop-guide-photo" accept="image/*" data-shop-image-input required><div class="shop-photo-preview" data-shop-photo-preview></div></div><button type="submit" class="btn sm">Lưu ảnh</button>${d.guide_images?.[type]?`<button type="button" class="btn alt sm" data-action="shop-guide-image-remove" data-guide-type="${type}">Xóa ảnh</button>`:''}</form>`).join('')}</div>
  </div>`;
 }
 
@@ -171,12 +169,6 @@ export async function handleShopAction(action,el,ctx){
   if(action==='shop-filter'){state.shopCategory=el.dataset.category||'all';await navigate('shop');return true;}
   if(action==='shop-edit-product'){state.shopEdit=el.dataset.id;await navigate('admin-shop');document.getElementById('shop-product-form')?.scrollIntoView({behavior:'smooth'});return true;}
   if(action==='shop-reset-product'){state.shopEdit=null;await navigate('admin-shop');return true;}
-  if(action==='shop-guide-image-remove'){
-   const type=el.dataset.guideType;
-   if(!['showcase','catalog','request','order'].includes(type)||!await askShopConfirm('Xóa ảnh hướng dẫn này? Nội dung hướng dẫn chữ vẫn giữ nguyên.'))return true;
-   await api('/api/admin/shop/guide-images/'+type,'PUT',{image_data:''});
-   toast('Đã xóa ảnh hướng dẫn.');await navigate('admin-shop');return true;
-  }
   if(action==='shop-remove-image'){
    const pid=el.dataset.id;
    if(!pid||!await askShopConfirm('Xóa ảnh sản phẩm hiện tại? Sản phẩm và đơn hàng vẫn được giữ nguyên.'))return true;
@@ -243,15 +235,6 @@ export async function handleShopSubmit(kind,b,ctx){
     if(!await askShopConfirm('Gửi link mua hàng này cho đúng thành viên?'))return true;
     const result=await api('/api/admin/shop/requests/'+encodeURIComponent(b.request_id),'POST',{status:'ready_link',link:b.link});
     await navigate('admin-shop');toast(result.message);return true;
-  }
-  if(kind==='shop-guide-image'){
-    const type=b.guide_type;
-    if(!['showcase','catalog','request','order'].includes(type))throw new Error('Loại ảnh hướng dẫn không hợp lệ.');
-    const file=b['shop-guide-photo'];
-    if(!file?.size)throw new Error('Bạn cần chọn một ảnh hướng dẫn trước khi lưu.');
-    const imageData=await shopPhotoData(file);
-    await api('/api/admin/shop/guide-images/'+type,'PUT',{image_data:imageData});
-    toast('Đã lưu ảnh hướng dẫn cho khách.');await navigate('admin-shop');return true;
   }
   if(kind==='shop-product'){
     const raw=document.getElementById('shop-product-form');
