@@ -138,7 +138,7 @@ export async function shopPage(ctx){
   <section class="shop-new-showcase" id="shop-showcase"><h2>🛍️ Mua hàng – Tích Lúa</h2><p>Tự chọn món bạn thích trên TikTok Shop.</p>${shopShowcaseLink(url,esc)}</section>
   ${fresh.length?`<div class="shop-new-notice shop-request-notice" role="status"><strong>🔔 ${fresh.length===1?(fresh[0].status==='rejected'?'Chưa thể thêm sản phẩm':fresh[0].showcase_confirmed?'Sản phẩm của bạn đã có!':'Yêu cầu mua sắm có cập nhật'):'Yêu cầu mua sắm có cập nhật'}</strong><p>${fresh.length===1?'Mã yêu cầu: #'+esc(fresh[0].code):esc(fresh.length)+' yêu cầu chưa xem.'}</p><button type="button" data-action="shop-history-requests">Xem yêu cầu ›</button>${fresh.length===1&&fresh[0].status==='ready'&&fresh[0].showcase_confirmed?shopShowcaseLink(url,esc):''}</div>`:''}
   <section class="shop-direct-request" id="shop-request"><div class="shop-direct-head"><h2>🛍️ Mua theo yêu cầu</h2><button type="button" class="shop-new-text" data-action="shop-history-requests">◷ Lịch sử</button></div><p>Không thấy sản phẩm bạn muốn? Gửi link để Admin thêm vào trang trưng bày.</p>
-   <form data-form="shop-direct-request" class="shop-direct-form"><div class="shop-direct-fields"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><input id="shop-direct-link" aria-describedby="shop-link-hint" name="link" type="url" maxlength="900" required placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="button" class="shop-paste" data-action="shop-paste-link">Dán link</button><button type="submit" class="btn sm">Gửi ↗</button></div><div class="shop-paste-hint" id="shop-link-hint" data-shop-paste-hint role="status" aria-live="polite"></div></form><small>✓ Không giới hạn số lượng yêu cầu</small></section>
+   <form data-form="shop-direct-request" class="shop-direct-form"><div class="shop-direct-fields"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><input id="shop-direct-link" aria-describedby="shop-link-hint" name="link" type="url" maxlength="900" required placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="button" class="shop-paste" data-action="shop-paste-link">Dán link</button><button type="submit" class="btn sm">Gửi ↗</button></div><div class="shop-paste-hint" id="shop-link-hint" data-shop-paste-hint role="status" aria-live="polite"></div><div class="shop-submit-notice" data-shop-submit-notice></div></form><small>✓ Không giới hạn số lượng yêu cầu</small></section>
   <button type="button" class="shop-new-report" id="shop-report-order" data-action="shop-report-order"><span aria-hidden="true">📦</span><span><strong>Đã mua – Báo ID đơn hàng</strong><small>Mua hàng xong? Gửi ID để được xét Lúa.</small></span><b aria-hidden="true">›</b></button>
   <div class="shop-new-links"><button type="button" data-action="shop-history-orders">◷ Lịch sử mua sắm <b>›</b></button><details class="shop-new-guide"><summary>📖 Hướng dẫn &amp; quy định <b>›</b></summary>${guide.map(([title,items,img],index)=>`<details><summary>${esc(title)}</summary><${index<3?'ol':'ul'} class="shop-guide-points">${items.map(item=>`<li>${esc(item)}</li>`).join('')}</${index<3?'ol':'ul'}>${img}</details>`).join('')}</details></div>
   <p class="shop-new-policy">⚠️ Chỉ đơn hàng mua qua đúng trang trưng bày TikTok của Admin mới được xét Lúa.</p>
@@ -224,10 +224,18 @@ export async function handleShopAction(action,el,ctx){
 }
 
 export async function handleShopSubmit(kind,b,ctx){
-  const {api,toast,navigate,state}=ctx;
+  const {api,toast,navigate,state,form}=ctx;
   if(kind==='shop-direct-request'){
-    const result=await api('/api/shop/requests','POST',{channel:'web',link:b.link});
-    await navigate('shop');toast(result.message);return true;
+    await api('/api/shop/requests','POST',{channel:'web',link:b.link});
+    // Stay in the current form; do not reload or move the result into the input row.
+    if(form?.isConnected){
+      const input=form.querySelector('[name="link"]');
+      if(input&&input.value===b.link)input.value='';
+      const hint=form.querySelector('[data-shop-paste-hint]');if(hint)hint.textContent='';
+      toast('Đã gửi thành công. Xem phản hồi ở Lịch sử yêu cầu.');
+      input?.addEventListener('input',()=>form.querySelector('[data-shop-submit-notice] .tl-inline-notice')?.remove(),{once:true});
+    }
+    return true;
   }
   if(kind==='shop-direct-reply'){
     if(!b.request_id)throw new Error('Không xác định được yêu cầu.');

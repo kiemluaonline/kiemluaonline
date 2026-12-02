@@ -1,4 +1,4 @@
-import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-shop-history-notices';
+import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-shop-submit-notice';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);

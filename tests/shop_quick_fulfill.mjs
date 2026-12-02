@@ -370,3 +370,22 @@ assert.match(guideSix,/Lúa chỉ được cộng vào ví khi đơn hàng đã 
  assert.ok(!(await call('/api/shop/alerts','GET',undefined,'u2')).data.items.some(x=>x.id===rid));
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0);
 }
+
+{
+ const {handleShopSubmit}=await import('../public/shop-ui.js');
+ const input={value:'https://vt.tiktok.com/ZSSubmitTest/',addEventListener:(event,fn)=>{input.clear=fn;}};
+ const hint={textContent:'hint'};let removed=false;
+ const form={isConnected:true,querySelector:q=>q==='[name="link"]'?input:q==='[data-shop-paste-hint]'?hint:{remove:()=>{removed=true;}}};
+ const calls=[],notices=[];
+ const context={form,api:async(...args)=>{calls.push(args);return {ok:true};},navigate:async()=>{throw Error('must not reload');},toast:m=>notices.push(m)};
+ await handleShopSubmit('shop-direct-request',{link:input.value},context);
+ assert.equal(input.value,'');assert.equal(hint.textContent,'');assert.equal(calls.length,1);
+ assert.match(notices[0],/Đã gửi thành công/);input.clear();assert.equal(removed,true);
+ input.value='https://vt.tiktok.com/ZSSubmitTest/';
+ await assert.rejects(handleShopSubmit('shop-direct-request',{link:input.value},{...context,api:async()=>{throw Error('network');}}),/network/);
+ assert.ok(input.value);assert.equal(notices.length,1);
+ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(app,/if\(slot\)\{slot\.append\(notice\);return;\}/);
+ assert.match(showcasePage,/<\/div><div class="shop-submit-notice" data-shop-submit-notice><\/div><\/form>/);
+ console.log('PASS: direct request confirmation stays under inputs, preserves form on failure, no reload.');
+}

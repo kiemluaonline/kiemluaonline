@@ -1,6 +1,6 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-shop-history-notices';
-import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-shop-history-notices';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-shop-submit-notice';
+import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-shop-submit-notice';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
@@ -192,12 +192,14 @@ function inlineToast(anchor,msg,bad=false){
   if(target?.matches('form'))target=target.querySelector('button[type="submit"]')||target;
  }
  const scope=target?.closest('form,.card,.modal,.auth-card')||target?.parentElement||app.querySelector('.modal,.auth-card,.content')||app;
+ const slot=scope.matches('form[data-form="shop-direct-request"]')?scope.querySelector('[data-shop-submit-notice]'):null;
  const previous=scope.querySelector('.tl-inline-notice');if(previous)previous.remove();
  const notice=document.createElement('div');notice.className='tl-inline-notice'+(bad?' bad':'');notice.setAttribute('role',bad?'alert':'status');
  const icon=document.createElement('span');icon.className='tl-inline-icon';icon.textContent=bad?'!':'✓';icon.setAttribute('aria-hidden','true');
  const copy=document.createElement('span');copy.textContent=String(msg);notice.append(icon,copy);
  const close=document.createElement('button');close.type='button';close.className='tl-inline-close';close.setAttribute('aria-label','Đóng thông báo');close.textContent='×';close.addEventListener('click',()=>notice.remove());notice.append(close);
- if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
+ if(slot){slot.append(notice);return;}
+ if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.shop-direct-fields,.shop-order-paste-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
 }
 function toast(msg,bad=false){inlineToast(null,msg,bad);}
 
@@ -3232,7 +3234,7 @@ app.addEventListener('submit',async e=>{
  if(kind==='gmail-task-submit'&&button?.disabled)return;
  const b=formData(form);
  const toast=(msg,bad=false)=>inlineToast(form,msg,bad);
- if(kind==='link-source-test'&&button?.disabled)return;
+ if(['link-source-test','shop-direct-request','shop-order-report'].includes(kind)&&button?.disabled)return;
  if(button)button.disabled=true;
  try{
   if(kind==='gmail-task-submit'){await submitGmailTaskForm(form,b);return;}
@@ -3261,7 +3263,7 @@ app.addEventListener('submit',async e=>{
    if(await handleCardSubmit(kind,b,{api,toast,navigate}))return;
   }
   if(kind.startsWith('shop-')){
-   if(await handleShopSubmit(kind,b,{api,toast,navigate,state}))return;
+   if(await handleShopSubmit(kind,b,{api,toast,navigate,state,form}))return;
    if(await handleShopOrderSubmit(kind,b,{api,toast,navigate,state}))return;
   }
   if(kind==='fraud-search'){
