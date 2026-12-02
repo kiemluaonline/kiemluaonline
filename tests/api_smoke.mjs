@@ -3202,8 +3202,9 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   const render=new Function('api','heading','state','fmt','esc',source+'\nreturn benefits;')(async()=>({today:'2026-12-02',checked_today}),()=>'',{meta:{checkin_reward:20}},String,String);
   const html=await render();
   assert.match(html,/\+20 Lúa/);
-  assert.match(html,/Mỗi tài khoản chỉ được điểm danh một lần trong ngày/);
+  assert.match(html,/Nhận quà mỗi ngày một lần/);
+  assert.equal((html.match(/<section /g)||[]).length,1);
   assert.doesNotMatch(html,/Điều kiện nhận thưởng|Admin có thể điều chỉnh mức quà|Nếu mức thưởng đang bằng 0/);
-  if(checked_today)assert.match(html,/Đã nhận/);else assert.match(html,/data-action="checkin"/);
+  if(checked_today){assert.match(html,/Đã nhận quà hôm nay/);assert.match(html,/00:00 ngày mai/);assert.doesNotMatch(html,/data-action="checkin"/);}else{assert.match(html,/data-action="checkin"/);assert.doesNotMatch(html,/Đã nhận quà hôm nay/);}
  }
 }
