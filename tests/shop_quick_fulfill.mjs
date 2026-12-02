@@ -343,3 +343,12 @@ console.log('PASS: direct product creation, one-time fulfillment, per-member not
   assert.match(readFileSync(new URL('../public/shop-orders-ui.js',import.meta.url),'utf8'),/<\/button><\/div><div class="shop-paste-hint"/);
   console.log('PASS: neutral clipboard hints for empty, invalid, denied, and valid ID/link; input row stays separate.');
  }
+
+// Six concise, collapsible guides; no unrelated credential language in shopping rules.
+assert.equal((memberShop.match(/class="shop-guide-points"/g)||[]).length,6);
+assert.equal((memberShop.match(/<ol class="shop-guide-points">/g)||[]).length,3);
+assert.equal((memberShop.match(/<ul class="shop-guide-points">/g)||[]).length,3);
+const guideSix=memberShop.split('6. Lưu ý khi mua sắm')[1].split('</details>')[0];
+assert.equal((guideSix.match(/<li>/g)||[]).length,5);
+assert.doesNotMatch(guideSix,/OTP|mật khẩu|rút tiền/);
+assert.match(guideSix,/Lúa chỉ được cộng vào ví khi đơn hàng đã giải quyết/);
