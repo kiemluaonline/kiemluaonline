@@ -1028,4 +1028,10 @@ window.TramExtraTranslations = {
   "Quay lại mua sắm": "Rov mus yuav khoom",
   "Lúa dự kiến nhận có thể tăng hoặc giảm. Chưa cộng vào ví Lúa.": "Lúa kwv yees yuav nce lossis nqis tau. Tseem tsis tau ntxiv rau hnab nyiaj Lúa.",
   "Đã gửi thành công. Xem phản hồi ở Lịch sử yêu cầu.": "Xa tiav lawm. Saib lus teb hauv keeb kwm kev thov.",
+  "Mở ứng dụng TikTok.": "Qhib TikTok app.",
+  "Bấm vào Cửa hàng.": "Nias Khw.",
+  "Bấm vào Đơn hàng.": "Nias Cov ntawv xaj.",
+  "Chọn đơn hàng bạn đã mua.": "Xaiv daim xaj uas koj twb yuav lawm.",
+  "Tìm ID đơn hàng rồi bấm Sao chép.": "Nrhiav ID daim xaj ces nias Luam.",
+  "Quay lại Trạm Có Lúa, bấm Dán ID và Gửi xác minh đơn hàng.": "Rov los Trạm Có Lúa, nias Muab ID tso thiab Xa daim xaj kuaj.",
 };

@@ -1,4 +1,4 @@
-import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-shop-submit-notice';
+import {pasteShopField,shopHistoryTabs,shopRequestHistory,shopOrderIdSteps} from './shop-ui.js?v=20261202-order-id-guide';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);
@@ -147,7 +147,7 @@ export async function handleShopOrderAction(action,el,ctx){
  <div class="sorder-report-icon">📦</div><h3>Báo ID đơn hàng</h3><p>Bạn đã đặt hàng thành công trên TikTok Shop?</p>
  <form data-form="shop-order-report" class="sorder-admin-form">
   <label for="sorder-report-id">ID đơn hàng TikTok</label><div class="shop-order-paste-row"><input id="sorder-report-id" aria-describedby="shop-id-hint" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Nhập ID đơn hàng..."><button type="button" class="shop-paste" data-action="shop-paste-id">Dán ID</button></div><div class="shop-paste-hint" id="shop-id-hint" data-shop-paste-hint role="status" aria-live="polite"></div>
-  <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol><li>Mở TikTok Shop → Đơn hàng.</li><li>Chọn đơn vừa đặt → Chi tiết đơn hàng.</li><li>Sao chép Số đơn hàng / ID đơn hàng.</li><li>Quay lại website → Dán ID.</li></ol></details>
+  <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol>${shopOrderIdSteps.map(step=>`<li>${step}</li>`).join('')}<li>Quay lại Trạm Có Lúa, bấm Dán ID và Gửi xác minh đơn hàng.</li></ol></details>
   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.</p></div>
   <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
  </form><p class="note">Admin sẽ kiểm tra đơn hàng trước khi xét thưởng.</p></section></div>`;

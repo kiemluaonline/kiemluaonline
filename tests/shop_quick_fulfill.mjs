@@ -389,3 +389,12 @@ assert.match(guideSix,/Lúa chỉ được cộng vào ví khi đơn hàng đã 
  assert.match(showcasePage,/<\/div><div class="shop-submit-notice" data-shop-submit-notice><\/div><\/form>/);
  console.log('PASS: direct request confirmation stays under inputs, preserves form on failure, no reload.');
 }
+
+{
+ const {shopOrderIdSteps}=await import('../public/shop-ui.js');
+ assert.deepEqual(shopOrderIdSteps,["Mở ứng dụng TikTok.","Bấm vào Cửa hàng.","Bấm vào Đơn hàng.","Chọn đơn hàng bạn đã mua.","Tìm ID đơn hàng rồi bấm Sao chép."]);
+ const html=showcasePage.split('3. Cách báo ID đơn hàng')[1].split('</details>')[0];
+ let pos=-1;
+ for(const step of shopOrderIdSteps){const next=html.indexOf(step);assert.ok(next>pos);pos=next;}
+ assert.match(readFileSync(new URL('../public/shop-orders-ui.js',import.meta.url),'utf8'),/shopOrderIdSteps\.map\(step=>/);
+}
