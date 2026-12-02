@@ -48,7 +48,7 @@ let action=run('review',reject);
 assert.equal(approve.disabled,true);assert.equal(reject.disabled,true);
 await run('review',reject);await run('review',approve);assert.equal(requests,0);
 decisionResolve(false);await action;assert.equal(lockSet.size,0);assert.equal(reject.disabled,false);
-action=run('review',reject);decisionResolve(true);await Promise.resolve();await Promise.resolve();assert.equal(requests,1);
+action=run('review',reject);decisionResolve(true);await new Promise(resolve=>setImmediate(resolve));assert.equal(requests,1);
 await run('review',approve);await run('review',reject);assert.equal(requests,1);
 apiResolve({ok:true});await action;assert.equal(lockSet.size,0);assert.equal(approve.disabled,false);
 console.log('PASS: single shared confirmation, cancel/reopen, prompt sequence, detached panel, duplicate review decisions and API lock.');
