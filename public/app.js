@@ -5,11 +5,18 @@ import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleC
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
+let tlActiveDialog=null;
+const reviewDecisionsPending=new Set();
 // One Admin card decision at a time, including both dialogs and the API request.
 let adminCardDecisionPending=false;
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('.tl-inline-dialog'))tlDialogAnchor=b;},true);
 document.addEventListener('submit',e=>{tlDialogAnchor=e.target;},true);
 function tlAsk(message,initial,entry){
+ // A second click must cancel its own request, never share the first confirmation.
+ if(tlActiveDialog){
+  if(tlActiveDialog.panel.isConnected)return Promise.resolve(entry?null:false);
+  tlActiveDialog.cancel();
+ }
  return new Promise(resolve=>{
   const anchor=tlDialogAnchor;
   const scope=anchor?.isConnected?anchor.closest('form,.card,.modal,.auth-card')||anchor.parentElement:app.querySelector('.modal,.auth-card,.content')||app;
@@ -19,11 +26,12 @@ function tlAsk(message,initial,entry){
   let input;if(entry){input=document.createElement('textarea');input.value=initial??'';input.setAttribute('aria-label',message);panel.append(input);}
   const actions=document.createElement('div');actions.className='tl-dialog-actions';
   const cancel=document.createElement('button'),ok=document.createElement('button');cancel.type=ok.type='button';cancel.textContent='Hủy';ok.textContent='Xác nhận';ok.className='btn';
-  let done=false;const finish=value=>{if(done)return;done=true;observer.disconnect();panel.remove();resolve(value);};
+  let done=false;const finish=value=>{if(done)return;done=true;observer.disconnect();if(tlActiveDialog?.panel===panel)tlActiveDialog=null;panel.remove();resolve(value);};
   const observer=new MutationObserver(()=>{if(!panel.isConnected)finish(entry?null:false);});
   cancel.onclick=()=>finish(entry?null:false);ok.onclick=()=>finish(entry?input.value:true);actions.append(cancel,ok);panel.append(actions);
   const target=anchor?.matches('form')?anchor.querySelector('button[type="submit"]'):anchor;
   if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.shop-direct-fields,.shop-order-paste-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
+  tlActiveDialog={panel,cancel:()=>finish(entry?null:false)};
   observer.observe(document.body,{childList:true,subtree:true});panel.scrollIntoView({block:'nearest',behavior:'smooth'});(input||cancel).focus({preventScroll:true});
  });
 }
@@ -3178,6 +3186,13 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    toast('Đã cập nhật loại khóa tài khoản.');await navigate(state.view==='admin-security'?'admin-security':'admin-users');refreshHeaderNotifications(false).catch(()=>{});return;
   }
   if(act==='review'){
+   // Lock the evidence record across both Approve and Reject, until the API finishes.
+   const reviewId=el.dataset.id;
+   if(!reviewId||reviewDecisionsPending.has(reviewId)||tlActiveDialog)return;
+   reviewDecisionsPending.add(reviewId);
+   const decisionButtons=[...app.querySelectorAll('button[data-action="review"]')].filter(b=>b.dataset.id===reviewId&&!b.disabled);
+   for(const b of decisionButtons)b.disabled=true;
+   try{
    const isReturnApproval=el.dataset.status==='approved'&&el.dataset.returnSignal==='1';
    let riskReason='';
    if(isReturnApproval&&(el.dataset.fastReturn==='1'||el.dataset.riskHold==='1')){
@@ -3193,26 +3208,33 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
          <div class="btn-row"><button type="button" class="btn" data-color-sort-reward="30">30 Lúa · Nhập mã</button>
          <button type="button" class="btn alt" data-color-sort-reward="40">40 Lúa · Nhập mã + Facebook</button></div>
          <button type="button" class="btn alt section" data-color-sort-cancel>Hủy</button></section></div>`;
+       const chooser=modal.firstElementChild;
+       let finished=false;
+       const finish=value=>{if(finished)return;finished=true;observer.disconnect();modal.removeEventListener('click',onClick);if(chooser?.isConnected)chooser.remove();resolve(value);};
+       const observer=new MutationObserver(()=>{if(!chooser?.isConnected)finish(null);});
        const onClick=event=>{
          const button=event.target.closest('[data-color-sort-reward],[data-color-sort-cancel]');
          if(!button||!modal.contains(button))return;
-         modal.removeEventListener('click',onClick);
-         modal.innerHTML='';
-         resolve(button.hasAttribute('data-color-sort-cancel')?null:Number(button.dataset.colorSortReward));
+         finish(button.hasAttribute('data-color-sort-cancel')?null:Number(button.dataset.colorSortReward));
        };
        modal.addEventListener('click',onClick);
+       observer.observe(document.body,{childList:true,subtree:true});
      });
-     if(rewardChoice===null)return;
+     if(rewardChoice===null||!el.isConnected)return;
      selectedReward=rewardChoice;
    }
+   if(!el.isConnected)return;
+   tlDialogAnchor=el;
    const retryAllowed=el.dataset.status==='rejected'&&el.dataset.app==='1'&&el.dataset.retry==='1';
    if(!await localizedConfirm(isReturnApproval?
     'Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.':
     el.dataset.status==='approved'?'Duyệt và cộng Lúa cho nhiệm vụ?':retryAllowed?'Từ chối yêu cầu này và CHO PHÉP thành viên làm lại?':el.dataset.returnSignal==='1'?'Bạn đã đối soát kỹ và chắc chắn nhiệm vụ không hợp lệ? Không từ chối chỉ vì kết quả đối tác chưa cập nhật.':'Từ chối yêu cầu này và KHÓA lượt làm lại?'))return;
+   if(!el.isConnected)return;
    await api('/api/admin/reviews/'+encodeURIComponent(el.dataset.id),'POST',{
     status:el.dataset.status,...(el.dataset.app==='1'&&el.dataset.status==='rejected'?{retry_allowed:retryAllowed}:{}),...(selectedReward?{reward:selectedReward}:{}),...(isReturnApproval?{revenue_confirmed:true}:{}),
     ...(riskReason?{risk_override_reason:riskReason}:{})
    });toast('Đã xử lý bằng chứng.');await afterAction('admin-reviews');return;
+   }finally{reviewDecisionsPending.delete(reviewId);for(const b of decisionButtons)if(b.isConnected)b.disabled=false;}
   }
   if(act==='allow-app-retry'){
     if(!await localizedConfirm('Cho phép thành viên gửi lại nhiệm vụ App đã từ chối? Lịch sử từ chối được giữ nguyên, chưa cộng Lúa.'))return;
