@@ -415,7 +415,7 @@ adjustPayoutTestWallet(userMe.data.user.id,69960);
 const w1=await call('/api/withdrawals','POST',{amount:50000,expected_fee_lua:20000,bank_name:'Ngan hang A',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie,'203.0.113.10');
 assert.equal(w1.status,200,JSON.stringify(w1));
 assert.equal(w1.data.telegram,'sent');assert.equal(bankBotMessages.length,1);assert.match(bankBotMessages[0].text,/Chờ duyệt/);
-assert.match(bankBotMessages[0].text,new RegExp(w1.data.id.replace(/-/g,'').slice(0,12).toUpperCase()));
+assert.match(w1.data.public_code,/^#\d{5}$/);assert.ok(bankBotMessages[0].text.includes(w1.data.public_code));assert.match(bankBotMessages[0].text,/12\*{6}90/);assert.match(bankBotMessages[0].text,/Ngày: \d{2}\/\d{2}\/\d{4}/);assert.match(bankBotMessages[0].text,/Thời gian: \d{2}:\d{2}:\d{2}/);assert.doesNotMatch(bankBotMessages[0].text,/https?:\/\//);
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,65);
 assert.equal((await call('/api/withdrawals','POST',{amount:80,bank_name:'Ngan hang A',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie,'203.0.113.10')).status,400);
 const reject=await call(`/api/admin/withdrawals/${w1.data.id}`,'POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.'},admCookie);
