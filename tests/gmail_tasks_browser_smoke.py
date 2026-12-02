@@ -57,18 +57,20 @@ with sync_playwright() as pw:
  for width,height in [(360,800),(390,844),(1280,900)]:
   context,page,state,errors=setup('member',width,height)
   expect(page.locator('form[data-form="gmail-task-submit"]')).to_be_visible()
+  assert page.locator('[name="gmail_consent"]').count()==0
+  expect(page.locator('.gmail-task-warning')).to_contain_text('Gửi đúng mật khẩu và đăng xuất ngay sau khi gửi.')
   assert page.locator('[data-action="start-task"]').count()==0 and page.locator('[role="progressbar"]').count()==0
   expect(page.locator('.gmail-history-list')).to_contain_text('fixtureprior@gmail.com');checks+=1
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1');checks+=1
   assert page.locator('[name="gmail_password"]').evaluate('(e)=>getComputedStyle(e).fontSize')=='16px'
   page.screenshot(path=str(ART/f'gmail-inline-member-{width}.png'),full_page=True,animations="disabled")
-  page.fill('[name="gmail_email"]','fixturecreated@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]')
+  page.fill('[name="gmail_email"]','fixturecreated@gmail.com');page.fill('[name="gmail_password"]',secret)
   page.click('.gmail-task-submit');expect(page.locator('form .tl-inline-notice')).to_contain_text('Bạn có thể tiếp tục gửi')
   assert state['posts'][0]['gmail_password']==secret and state['posts'][0]['gmail_consent'] is True and 'attempt_id' not in state['posts'][0]
   expect(page.locator('.gmail-history-list')).to_contain_text('fixturecreated@gmail.com');expect(page.locator('[name="gmail_password"]')).to_have_value('');checks+=1
   assert secret not in page.content();assert secret not in page.evaluate('JSON.stringify({...localStorage})+JSON.stringify({...sessionStorage})');checks+=1
   # A prior pending proof never gates the next submission, without navigating/reopening.
-  page.fill('[name="gmail_email"]','fixturesecond@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+  page.fill('[name="gmail_email"]','fixturesecond@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
   expect(page.locator('.gmail-history-list')).to_contain_text('fixturesecond@gmail.com');assert len(state['posts'])==2 and state['start_calls']==0;checks+=1
   page.screenshot(path=str(ART/f'gmail-inline-history-{width}.png'),full_page=True,animations="disabled")
   page.reload();expect(page.locator('form[data-form="gmail-task-submit"]')).to_be_visible();expect(page.locator('.gmail-history-list')).to_contain_text('fixturesecond@gmail.com');checks+=1
@@ -76,16 +78,16 @@ with sync_playwright() as pw:
  # Network errors stay beside the same inline form and clear private inputs.
  context,page,state,errors=setup('member',390,844)
  state['fail']=True
- page.fill('[name="gmail_email"]','fixturefailure@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+ page.fill('[name="gmail_email"]','fixturefailure@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
  expect(page.locator('form .tl-inline-notice')).to_contain_text('Lỗi mạng thử nghiệm');expect(page.locator('[name="gmail_password"]')).to_have_value('');checks+=1
  # Accepted submission remains accepted even if the separate history request fails.
  state['fail']=False;state['history_fail']=True
- page.fill('[name="gmail_email"]','fixturehistory@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+ page.fill('[name="gmail_email"]','fixturehistory@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
  expect(page.locator('form .tl-inline-notice')).to_contain_text('Bạn có thể tiếp tục gửi');expect(page.locator('#gmail-task-history-content')).to_contain_text('Chưa tải được lịch sử');checks+=1
  state['history_fail']=False;page.click('[data-action="gmail-history-page"]');expect(page.locator('.gmail-history-list')).to_contain_text('fixturehistory@gmail.com');checks+=1
  # A delayed 403 after navigation must not lock or overwrite the new view.
  state['hold']=True
- page.fill('[name="gmail_email"]','fixturelate@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+ page.fill('[name="gmail_email"]','fixturelate@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
  page.wait_for_timeout(100);assert state['held'] is not None
  page.evaluate('document.querySelector("[data-go=profile]").click()');page.wait_for_selector('form[data-form="password"]')
  state['held'].fulfill(status=403,content_type='application/json',body=json.dumps({'error':'OLD_RESPONSE_TEST','account_status':'suspended'}));state['held']=None
@@ -93,7 +95,7 @@ with sync_playwright() as pw:
  assert not errors,errors;context.close()
  # Slow history must not delay the next submission or erase newly typed values.
  context,page,state,errors=setup('member',390,844);state['hold_history']=True
- page.fill('[name="gmail_email"]','fixtureslowhistory@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+ page.fill('[name="gmail_email"]','fixtureslowhistory@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
  expect(page.locator('.gmail-task-submit')).to_be_enabled();expect(page.locator('form .tl-inline-notice')).to_contain_text('Bạn có thể tiếp tục gửi')
  page.fill('[name="gmail_email"]','fixturenextentry@gmail.com');page.fill('[name="gmail_password"]','NEXT-PASSWORD-123')
  assert state.get('held_history') is not None
@@ -102,7 +104,7 @@ with sync_playwright() as pw:
  assert not errors,errors;context.close()
  # Clicking logout immediately invalidates an earlier pending submit, even before logout responds.
  context,page,state,errors=setup('member',390,844);state['hold']=True;state['hold_logout']=True
- page.fill('[name="gmail_email"]','fixturelogout@gmail.com');page.fill('[name="gmail_password"]',secret);page.check('[name="gmail_consent"]');page.click('.gmail-task-submit')
+ page.fill('[name="gmail_email"]','fixturelogout@gmail.com');page.fill('[name="gmail_password"]',secret);page.click('.gmail-task-submit')
  page.wait_for_timeout(100);assert state['held'] is not None
  page.evaluate('document.querySelector("[data-action=logout]").click()');page.wait_for_timeout(100);assert state.get('held_logout') is not None
  state['held'].fulfill(status=200,content_type='application/json',body=json.dumps({'id':'late-logout-proof','status':'pending','reward':731}));state['held']=None
@@ -113,7 +115,7 @@ with sync_playwright() as pw:
  context,page,state,errors=setup('member',390,844);state['extra_task']=True;page.reload()
  forms=page.locator('form[data-form="gmail-task-submit"]');expect(forms).to_have_count(2)
  forms.nth(1).locator('[name="gmail_password"]').fill('OTHER-FORM-TEST-PASSWORD')
- forms.nth(0).locator('[name="gmail_email"]').fill('fixtureisolated@gmail.com');forms.nth(0).locator('[name="gmail_password"]').fill(secret);forms.nth(0).locator('[name="gmail_consent"]').check();forms.nth(0).locator('button[type="submit"]').click()
+ forms.nth(0).locator('[name="gmail_email"]').fill('fixtureisolated@gmail.com');forms.nth(0).locator('[name="gmail_password"]').fill(secret);forms.nth(0).locator('button[type="submit"]').click()
  expect(forms.nth(0).locator('.tl-inline-notice')).to_contain_text('Bạn có thể tiếp tục gửi');expect(forms.nth(1).locator('[name="gmail_password"]')).to_have_value('OTHER-FORM-TEST-PASSWORD');checks+=1
  ids=page.locator('[data-gmail-private]').evaluate_all('(els)=>els.map(e=>e.id)');assert len(ids)==len(set(ids));checks+=1
  assert not errors,errors;context.close()

@@ -2540,7 +2540,7 @@ function renderGmailSubmissionForm(task){
  <form data-form="gmail-task-submit" data-task-id="${suffix}" autocomplete="off">
  <div class="field"><label for="gmail-email-${suffix}">Tài khoản Gmail</label><input id="gmail-email-${suffix}" name="gmail_email" type="email" inputmode="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" data-gmail-private></div>
  <div class="field"><label for="gmail-password-${suffix}">Mật khẩu Gmail</label><input id="gmail-password-${suffix}" name="gmail_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" autocapitalize="none" spellcheck="false" data-gmail-private></div>
- <label class="gmail-task-consent"><input name="gmail_consent" type="checkbox" value="1" required><span>Tôi tạo tài khoản này, có quyền bàn giao và tự nguyện gửi thông tin cho Admin xét duyệt.</span></label>
+ <aside class="gmail-task-warning" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.7 4.1 7.7 8 9 3.9-1.3 8-4.3 8-9V6l-8-3Z"/><path d="M12 8v5m0 3h.01"/></svg><div><strong>Gửi đúng mật khẩu và đăng xuất ngay sau khi gửi.</strong><p>Không thay đổi mật khẩu cho đến khi nhiệm vụ được duyệt.</p></div></aside>
  <button class="btn gmail-task-submit" type="submit">Gửi nhiệm vụ →</button></form></section>`;
 }
 function renderGmailTaskHistory(data){
@@ -2573,7 +2573,6 @@ async function submitGmailTaskForm(form,b){
   const email=String(b.gmail_email||'').trim();
   if(!/^[^\s@]+@gmail\.com$/i.test(email))throw new Error('Nhập địa chỉ @gmail.com hợp lệ.');
   if(typeof b.gmail_password!=='string'||b.gmail_password.length<8||b.gmail_password.length>128)throw new Error('Mật khẩu Gmail cần từ 8 đến 128 ký tự.');
-  if(b.gmail_consent!=='1')throw new Error('Vui lòng xác nhận quyền bàn giao tài khoản trước khi gửi.');
   body={gmail_email:email,gmail_password:b.gmail_password,gmail_consent:true};
   for(const input of inputs)input.disabled=true;
   const pending=api('/api/tasks/'+encodeURIComponent(taskId)+'/submit','POST',body);

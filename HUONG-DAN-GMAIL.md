@@ -5,7 +5,7 @@ Gmail nằm cạnh Link và App trong menu Nhiệm vụ. Mở mục Gmail là th
 ## Thành viên
 
 1. Mở **Nhiệm vụ → Gmail**, đọc hướng dẫn và mức Lúa do Admin đặt.
-2. Nhập tài khoản @gmail.com, mật khẩu và xác nhận có quyền tự nguyện bàn giao; bấm **Gửi nhiệm vụ**.
+2. Nhập tài khoản @gmail.com và mật khẩu, đọc khung lưu ý màu vàng rồi bấm **Gửi nhiệm vụ**. Không có ô tích bắt buộc.
 3. Hồ sơ được ghi nhận **Chờ duyệt**. Biểu mẫu vẫn mở để gửi tiếp, không phải chờ hồ sơ trước được xử lý.
 4. Theo dõi **Lịch sử Gmail đã gửi** ngay bên dưới biểu mẫu. Có phân trang cho lịch sử dài. Mỗi hồ sơ hiển thị địa chỉ, tên nhiệm vụ, thời điểm, số thưởng và trạng thái riêng; không trả mật khẩu về lịch sử thành viên.
 
