@@ -182,9 +182,9 @@ const page=await shopOrdersPage({
  api:async p=>p==='/api/shop/orders'?{orders,events:[]}:{unread:0},
  esc:x=>String(x),heading:()=>'',fmt:x=>String(x),dt:x=>x});
 assert.match(page,/Đã giải quyết/);
-assert.match(page,/\+3000 Lúa/);
+assert.match(page,/<b>\+3000<\/b><small>Lúa<\/small>/);
 assert.match(page,/Bước 3\/3/);
-assert.match(page,/Đã cộng vào ví Lúa/);
+assert.match(page,/phần thưởng đã được ghi vào ví Lúa/);
 assert.match(page,/Chúc mừng!/);
 assert.doesNotMatch(page,/hoa hồng|Affiliate|HOA_HONG_BI_MAT_123/i,'Buyer order history must not reveal Admin compensation');
 assert.doesNotMatch(page,/Lúa dự kiến nhận/,'Đơn đã giải quyết chỉ hiển thị Lúa thực tế');
