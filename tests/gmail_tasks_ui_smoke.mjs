@@ -26,4 +26,16 @@ resolveApi({id:'proof',status:'pending',reward:731});await pending;assert.ok(for
 const late=ctx.submitGmailTaskForm(form,{gmail_email:'fixture@gmail.com',gmail_password:'test-only-password'});ctx.navigationSequence++;state.view='profile';rejectApi(new Error('OLD_ERROR'));await late;assert.equal(state.view,'profile');
 state.view='tasks';const failed=ctx.submitGmailTaskForm(form,{gmail_email:'fixture@gmail.com',gmail_password:'test-only-password'});rejectApi(new Error('NETWORK_TEST'));await assert.rejects(failed,/NETWORK_TEST/);assert.equal(privateInput.value,'');
 assert.match(source,/if\(state.taskFilter==='gmail'\)return gmailTasksPage\(\)/);assert.doesNotMatch(source,/renderGmailTaskModal|submitGmailTaskClaim|gmailStartPending/);
+// Clipboard behavior uses the exact existing field, without duplicating credentials.
+assert.equal((html.match(/data-action="copy-gmail"/g)||[]).length,2);assert.doesNotMatch(html,/data-value=/);
+let copiedValue,selected=false;
+const copyInput={isConnected:true,value:'  TEST-only <>& password  ',focus(){},select(){selected=true;},setSelectionRange(a,b){assert.equal(a,0);assert.equal(b,this.value.length);}};
+ctx.navigator={clipboard:{writeText:async value=>{copiedValue=value;}}};
+assert.equal(await ctx.copyGmailCredential(copyInput),true);assert.equal(copiedValue,copyInput.value);assert.equal(selected,false);
+ctx.navigator={};ctx.document.execCommand=command=>{assert.equal(command,'copy');return true;};
+assert.equal(await ctx.copyGmailCredential(copyInput),true);assert.equal(selected,true);
+ctx.navigator={clipboard:{writeText:async()=>{throw new Error('TEST_DENIED');}}};ctx.document.execCommand=()=>false;
+assert.equal(await ctx.copyGmailCredential(copyInput),false);
+copyInput.isConnected=false;copiedValue=undefined;ctx.navigator={clipboard:{writeText:async value=>{copiedValue=value;}}};assert.equal(await ctx.copyGmailCredential(copyInput),false);assert.equal(copiedValue,undefined);
+copyInput.isConnected=true;copyInput.value='';assert.equal(await ctx.copyGmailCredential(copyInput),false);
 console.log('PASS: Gmail inline form without start/quota/progress gate, own history, direct escaped Admin values, isolated submit cleanup, pending feedback and stale/error guards.');
