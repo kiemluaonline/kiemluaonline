@@ -376,6 +376,25 @@ async function leaveLinkReturn(){
   toast('Đã bỏ xác minh. Lượt nhiệm vụ không được hoàn lại.');
  }finally{if(button)button.disabled=false;if(submit)submit.disabled=false;}
 }
+// A retired URL is not a confirmation. Remove only its own recovery record;
+// another tab may have saved a valid CAPTCHA for a different session.
+async function exitRetiredLinkReturn(){
+ if(state.me?.user?.role!=='member'||state.returnChallenge)return;
+ const current=new URLSearchParams(location.search);
+ try{
+  const key=returnStorageKey(),raw=key&&localStorage.getItem(key);
+  if(raw){
+   const saved=new URL(JSON.parse(raw).url,location.origin).searchParams;
+   const session=current.get('link_session')||current.get('return_attempt');
+   const savedSession=saved.get('link_session')||saved.get('return_attempt');
+   if(session&&session===savedSession&&current.get('link_return')===saved.get('link_return'))localStorage.removeItem(key);
+  }
+ }catch{}
+ clearLinkReturnQuery();
+ state.taskFilter='link';
+ renderShell();
+ await navigate('tasks');
+}
 async function processLinkReturn(){
  const params=new URLSearchParams(location.search);
  if(!params.has('link_return'))return false;
@@ -395,7 +414,9 @@ async function processLinkReturn(){
     sessionVerified:result.session_verified===true,observedIP:typeof result.observed_ip_masked==='string'?result.observed_ip_masked:'',country:result.observed_country};
   renderLinkReturnModal();
  }catch(error){
-  if(error.confirmation_abandoned){
+  if(error.status===409&&error.link_session_retired===true){
+   showReturnGate('<p role="status">Phiên Link cũ không còn hiệu lực. Lượt chưa xác minh của phiên cũ không được tính. Bạn có thể quay lại danh sách nhiệm vụ để tiếp tục nếu còn lượt.</p><button type="button" class="btn" data-action="exit-retired-link-return">Quay lại nhiệm vụ</button>');
+  }else if(error.confirmation_abandoned){
    try{const key=returnStorageKey();if(key)localStorage.removeItem(key);}catch{}
    state.returnChallenge=null;
    showReturnGate(`<p role="alert">${esc(error.message)}</p><a class="btn" href="/">Về trang chủ</a>`);
@@ -2972,6 +2993,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    return;
   }
   if(act==='retry-link-return'){await processLinkReturn();return;}
+  if(act==='exit-retired-link-return'){el.disabled=true;await exitRetiredLinkReturn();return;}
   if(act==='leave-link-return'){await leaveLinkReturn();return;}
   if(act==='ack-overview-notice'){closeOverviewNotice();checkApprovedTaskPopups().catch(()=>{});return;}
   if(act==='close-task-result'){closeTaskResultModal();setTimeout(()=>checkApprovedTaskPopups().catch(()=>{}),0);return;}
