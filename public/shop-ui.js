@@ -179,7 +179,14 @@ export async function shopPage(ctx){
     ${visible.length?`<div class="shop-products">${visible.map(p=>shopCard(p,esc)).join('')}</div>`:`<div class="shop-empty"><span>🛒</span><strong>${data.products.length?'Chưa có sản phẩm trong danh mục này':'Gian hàng đang được cập nhật'}</strong><p>Chưa thấy món bạn muốn? Gửi yêu cầu bên dưới để Admin hỗ trợ tìm sản phẩm.</p><a href="#shop-request">Yêu cầu sản phẩm ↘</a></div>`}
    </section>
    ${showcaseURL?'':reportSection}
-   <section class="shop-request-section" id="shop-request">
+   <section class="shop-direct-request" id="shop-request" aria-label="Mua theo yêu cầu">
+    <div class="shop-direct-head"><h2>🛍️ Mua theo yêu cầu</h2><a href="#shop-my-requests">◷ Lịch sử</a></div>
+    <p>Không tìm thấy sản phẩm bạn muốn mua? Gửi link cho Admin để được hỗ trợ nhận Lúa.</p>
+    <form data-form="shop-direct-request" class="shop-direct-form"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><span aria-hidden="true">🔗</span><input id="shop-direct-link" name="link" type="url" required maxlength="900" placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="submit" class="btn sm">Gửi ↗</button></form>
+    <small>✓ Không giới hạn số lượng yêu cầu</small>
+   </section>
+   <details class="shop-direct-contact"><summary>Gửi ảnh qua Zalo / Telegram</summary>
+   <section class="shop-request-section">
     <div class="shop-request-art"><div class="shop-request-art-icon">💬</div><span>Ảnh & link gửi qua ứng dụng nhắn tin</span><div class="shop-request-spark">✧</div></div>
     <div class="shop-request-content"><div class="shop-section-eyebrow">DÀNH RIÊNG CHO BẠN</div><h2>Không thấy món bạn muốn?</h2>
       <p>Bạn có thể <strong>gửi link hoặc ảnh sản phẩm qua Zalo hay Telegram</strong>. Admin sẽ tìm sản phẩm phù hợp và cập nhật ngay trên website khi đã có.</p>
@@ -193,12 +200,13 @@ export async function shopPage(ctx){
       <div class="shop-request-privacy">🔒 Không tải ảnh sản phẩm khách gửi qua Zalo/Telegram lên website. Hệ thống chỉ lưu mã yêu cầu và mô tả.</div>
     </div>
    </section>
+   </details>
    <section class="shop-section shop-history" id="shop-my-requests">
     <div class="shop-section-top"><div><div class="shop-section-eyebrow">CẬP NHẬT TỰ ĐỘNG</div><h2>Theo dõi yêu cầu của bạn</h2><p>Khi Admin đánh dấu “Đã có sản phẩm”, thông tin sẽ xuất hiện ở đây, không cần nhắn lại.</p></div><span class="shop-count">${data.requests.length} yêu cầu</span></div>
     ${data.requests.length?`<div class="shop-requests">${data.requests.map(r=>`<article class="shop-request-item"><div class="shop-request-icon">${r.status==='ready'?'🎉':r.status==='rejected'?'✕':'⌛'}</div>
     <div class="shop-request-info"><div class="shop-request-top"><strong>${esc(r.code)}</strong><span class="shop-state shop-state-${esc(r.status)}">${r.status==='ready'?'Đã có sản phẩm':r.status==='rejected'?'Không tìm thấy':'Đang tìm sản phẩm'}</span></div>
-    <p>${esc(r.note)}</p><small>Gửi qua ${r.channel==='zalo'?'Zalo':'Telegram'}</small>
-    ${r.status==='ready'&&r.product_link?`<div class="shop-request-ready"><strong>${esc(r.product_title||'Sản phẩm đã tìm thấy')}</strong><a href="${esc(r.product_link)}" target="_blank" rel="noopener noreferrer sponsored">Xem & mua ngay ↗</a><a class="shop-report-text-link" href="#shop-report-order">Đã mua? Báo đơn →</a></div>`:''}</div></article>`).join('')}</div>`:`<div class="shop-empty shop-empty-compact"><span>📦</span><strong>Bạn chưa gửi yêu cầu nào</strong><p>Gửi ảnh hoặc link qua Zalo, Telegram để bắt đầu nhé.</p></div>`}
+    ${r.channel==='web'?`<p class="shop-direct-url">${esc(r.requested_link||'')}</p><small>Gửi trực tiếp trên website</small>`:`<p>${esc(r.note)}</p><small>Gửi qua ${r.channel==='zalo'?'Zalo':'Telegram'}</small>`}
+    ${r.status==='ready'&&r.product_link?`<div class="shop-request-ready"><strong>${esc(r.product_title||'Sản phẩm đã tìm thấy')}</strong><a href="${esc(r.product_link)}" target="_blank" rel="noopener noreferrer sponsored">Xem & mua ngay ↗</a><a class="shop-report-text-link" href="#shop-report-order">Đã mua? Báo đơn →</a></div>`:''}</div></article>`).join('')}</div>`:`<div class="shop-empty shop-empty-compact"><span>📦</span><strong>Bạn chưa gửi yêu cầu nào</strong><p>Dán link sản phẩm ở mục Mua theo yêu cầu để bắt đầu.</p></div>`}
    </section>
    <section class="shop-guide"><h3>Hành trình nhận Lúa</h3><div><span><b>01</b>Chọn và mua hàng</span><span><b>02</b>Chờ xác minh đơn</span><span><b>03</b>Tạm duyệt – Chờ giải quyết</span><span><b>04</b>Đủ điều kiện mới cộng Lúa</span></div><p>Chỉ mua qua trang trưng bày hoặc liên kết sản phẩm do Admin giới thiệu mới đủ điều kiện xét Lúa. Mua ngoài rồi gửi ID không được tính. Đơn mua cần được Admin xác minh; nhấp liên kết hoặc đặt hàng chưa tự động phát sinh thưởng.</p></section>
    </div>`;
@@ -274,10 +282,10 @@ export async function adminShopPage(ctx){
    <section class="shop-admin-section"><div class="shop-section-top"><div><h2>Danh sách sản phẩm</h2><p>Bật/tắt hoặc sửa sản phẩm mà không ảnh hưởng nhiệm vụ cũ.</p></div></div>
    ${d.products.length?`<div class="shop-admin-list">${d.products.map(p=>`<div class="shop-admin-product"><div class="shop-admin-product-icon">${p.image_url?`<img src="${esc(p.image_url)}" alt="" loading="lazy">`:(categories.find(x=>x[0]===p.category)||categories.at(-1))[2]}</div><div><strong>${esc(p.title)}</strong><p>${p.is_active?'Đang hiển thị':'Đang ẩn'} · ${esc((categories.find(c=>c[0]===p.category)||[])[1]||p.category)}</p></div><button type="button" class="btn alt sm" data-action="shop-edit-product" data-id="${esc(p.id)}">Sửa</button></div>`).join('')}</div>`:'<p class="shop-admin-empty">Chưa có sản phẩm. Thêm sản phẩm đầu tiên ở biểu mẫu phía trên.</p>'}
    </section>
-   <section class="shop-admin-section"><div class="shop-section-top"><div><h2>Yêu cầu sản phẩm từ khách</h2><p>Đối chiếu mã SP ở đầu thẻ với mã khách gửi trên Zalo/Telegram. Bạn có thể chọn sản phẩm có sẵn hoặc nhập link sản phẩm mới ngay tại yêu cầu để tự báo khách.</p></div><span class="shop-count">${pending.length} đang chờ</span></div>
+   <section class="shop-admin-section"><div class="shop-section-top"><div><h2>Yêu cầu sản phẩm từ khách</h2><p>Yêu cầu gửi trên website hiển thị link gốc. Trả link mua cho đúng thành viên hoặc xử lý yêu cầu Zalo/Telegram như trước.</p></div><span class="shop-count">${pending.length} đang chờ</span></div>
    ${d.requests.length?`<div class="shop-admin-requests">${d.requests.map(r=>`<article class="shop-admin-request"><div class="shop-request-top"><strong>${esc(r.code)}</strong><span class="shop-state shop-state-${esc(r.status)}">${r.status==='pending'?'Chờ xử lý':r.status==='ready'?'Đã có sản phẩm':'Từ chối'}</span></div>
-    <p><strong>${esc(r.name)}</strong> · ${esc(r.email)}</p><p>${esc(r.note)} · ${r.channel==='zalo'?'Zalo':'Telegram'}</p>
-    ${r.status==='pending'?`<div class="shop-admin-resolution"><label for="shop-resolve-${esc(r.id)}">Chọn sản phẩm đã thêm</label><select id="shop-resolve-${esc(r.id)}" data-shop-product-for="${esc(r.id)}"><option value="">-- Chọn sản phẩm --</option>${opts}</select>
+    <p><strong>${esc(r.name)}</strong> · ${esc(r.email)}</p>${r.channel==='web'?`<p>Gửi trực tiếp trên website</p><a class="shop-direct-url" href="${esc(r.requested_link)}" target="_blank" rel="noopener noreferrer">${esc(r.requested_link)} ↗</a>`:`<p>${esc(r.note)} · ${r.channel==='zalo'?'Zalo':'Telegram'}</p>`}
+    ${r.status==='pending'&&r.channel==='web'?`<form class="shop-quick-form" data-form="shop-direct-reply"><input type="hidden" name="request_id" value="${esc(r.id)}"><label for="shop-reply-${esc(r.id)}">Link mua hàng gửi thành viên</label><input id="shop-reply-${esc(r.id)}" type="url" name="link" required maxlength="900" placeholder="https://vt.tiktok.com/..."><button type="submit" class="btn sm">Gửi link mua ↗</button><button type="button" class="btn danger sm" data-action="shop-request-reject" data-id="${esc(r.id)}">Không tìm thấy</button></form>`:r.status==='pending'?`<div class="shop-admin-resolution"><label for="shop-resolve-${esc(r.id)}">Chọn sản phẩm đã thêm</label><select id="shop-resolve-${esc(r.id)}" data-shop-product-for="${esc(r.id)}"><option value="">-- Chọn sản phẩm --</option>${opts}</select>
      <div class="shop-admin-buttons"><button type="button" class="btn sm" data-action="shop-request-ready" data-id="${esc(r.id)}" ${opts?'':'disabled'}>✓ Đã có sản phẩm</button><button type="button" class="btn danger sm" data-action="shop-request-reject" data-id="${esc(r.id)}">Không tìm thấy</button></div>
 ${!opts?'<p class="shop-quick-hint">Bạn chưa thêm sản phẩm nào. Có thể thêm trực tiếp bên dưới để báo khách ngay.</p>':''}
 <div class="shop-quick-divider"><span>HOẶC THÊM SẢN PHẨM MỚI</span></div>
@@ -298,7 +306,7 @@ ${!opts?'<p class="shop-quick-hint">Bạn chưa thêm sản phẩm nào. Có th�
  </select>
  <button type="submit" class="btn shop-quick-submit">＋ Thêm sản phẩm & thông báo khách</button>
  <p class="note">Website tự cập nhật trạng thái cho đúng khách. Không cần nhắn Zalo/Telegram; khách sẽ thấy khi đăng nhập hoặc tải lại trang.</p>
-</form></div>`:`<p class="note">${r.status==='ready'?`Đã liên kết: ${esc(r.product_title||'Sản phẩm')}`:'Đã đánh dấu không tìm thấy'}</p>`}
+</form></div>`:`<p class="note">${r.status==='ready'?(r.reply_link?'Đã gửi link mua: '+esc(r.reply_link):`Đã liên kết: ${esc(r.product_title||'Sản phẩm')}`):'Đã đánh dấu không tìm thấy'}</p>`}
     </article>`).join('')}</div>`:'<p class="shop-admin-empty">Chưa có yêu cầu sản phẩm nào.</p>'}
    </section><p class="note section">Lưu ý: Yêu cầu tìm sản phẩm và duyệt đơn hàng được quản lý riêng. Phần thưởng Lúa chỉ được ghi nhận sau khi đơn hợp lệ và đã giải quyết.</p>`;
 }
@@ -363,6 +371,16 @@ export async function handleShopAction(action,el,ctx){
 
 export async function handleShopSubmit(kind,b,ctx){
   const {api,toast,navigate,state}=ctx;
+  if(kind==='shop-direct-request'){
+    const result=await api('/api/shop/requests','POST',{channel:'web',link:b.link});
+    await navigate('shop');toast(result.message);return true;
+  }
+  if(kind==='shop-direct-reply'){
+    if(!b.request_id)throw new Error('Không xác định được yêu cầu.');
+    if(!await askShopConfirm('Gửi link mua hàng này cho đúng thành viên?'))return true;
+    const result=await api('/api/admin/shop/requests/'+encodeURIComponent(b.request_id),'POST',{status:'ready_link',link:b.link});
+    await navigate('admin-shop');toast(result.message);return true;
+  }
   if(kind==='shop-guide-image'){
     const type=b.guide_type;
     if(!['showcase','catalog','request'].includes(type))throw new Error('Loại ảnh hướng dẫn không hợp lệ.');

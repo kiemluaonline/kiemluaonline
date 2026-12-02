@@ -1,5 +1,5 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-direct-request';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
@@ -716,6 +716,7 @@ async function collectHeaderNotices(){
    ['admin-reviews','Nhiệm vụ chờ duyệt',summary.pending_evidence,'reviews'],
    ['admin-withdrawals','Rút tiền cần xử lý',summary.withdrawals_to_process??summary.pending_withdrawals,'withdrawals'],
    ['admin-shop-orders','Đơn TikTok cần xử lý',summary.shop_orders_to_process,'shop'],
+   ['admin-shop','Yêu cầu mua sắm',summary.shop_requests_to_process,'shop_requests'],
    ['admin-cards','Thẻ cào cần xử lý',summary.cards_to_process,'cards']
   ];
   for(const [go,title,n,key] of work){

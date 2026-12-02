@@ -32,6 +32,9 @@ export function normalizeShopShowcaseURL(raw) {
 
 // Ảnh sản phẩm được nén thành JPEG nhỏ và lưu trong settings của D1.
 // Không cần migration hay R2; chỉ tải ảnh khi trình duyệt thực sự cần.
+// Sidecar settings preserve the existing channel CHECK and all historical requests.
+const DIRECT_REQUEST_PREFIX='shop_request_direct:';
+const DIRECT_REPLY_PREFIX='shop_request_reply:';
 const SHOP_IMAGE_PREFIX='shop_product_image:';
 const SHOP_GUIDE_IMAGE_PREFIX='shop_guide_image:';
 const SHOP_GUIDES=['showcase','catalog','request'];
@@ -122,7 +125,7 @@ export async function shopAPI(req, env, H) {
     const user = await auth(req,env);
     const [products, requests, contacts, guides] = await Promise.all([
       db.prepare(`SELECT id,title,description,link,category,created_at,${productImageColumn} FROM shop_products WHERE is_active=1 ORDER BY created_at DESC LIMIT 100`).all(),
-      db.prepare("SELECT r.id,r.code,r.note,r.channel,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,p.title AS product_title,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 60").bind(user.id).all(),
+      db.prepare("SELECT r.id,r.code,r.note,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,CASE WHEN a.key IS NOT NULL THEN 'Sản phẩm theo yêu cầu' ELSE p.title END AS product_title,COALESCE(a.value,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END) AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 60").bind(user.id).all(),
       shopContacts(),guideImages()
     ]);
     return json({products:products.results,requests:requests.results,contacts,showcase_url:contacts.showcase_url,guide_images:guides});
@@ -140,6 +143,19 @@ export async function shopAPI(req, env, H) {
   if (path === '/api/shop/requests' && method === 'POST') {
     const user = await auth(req,env), body = await readBody(req);
     const channel = str(body.channel,16);
+    if(channel==='web'){
+      const raw=typeof body.link==='string'?body.link.trim():'';
+      const link=normalizeShopShowcaseURL(raw);
+      if(!link)fail(400,'Hãy nhập link sản phẩm TikTok Shop HTTPS hợp lệ.');
+      const requestId=id(),code='SP-'+requestId.replaceAll('-','').slice(0,10).toUpperCase();
+      // The historical channel column requires zalo/telegram. A transactional sidecar
+      // is authoritative for web requests; neither contact channel is invoked.
+      await db.batch([
+        db.prepare("INSERT INTO shop_requests(id,code,user_id,channel,note,status) VALUES(?,?,?,'zalo','','pending')").bind(requestId,code,user.id),
+        db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(DIRECT_REQUEST_PREFIX+requestId,link)
+      ]);
+      return json({ok:true,id:requestId,code,message:'Đã gửi yêu cầu mua sắm. Admin sẽ phản hồi tại Lịch sử yêu cầu.'},201);
+    }
     if (!['zalo','telegram'].includes(channel)) fail(400,'Chọn Zalo hoặc Telegram.');
     const contacts = await shopContacts();
     if (!contacts[channel]) fail(409,'Kênh liên hệ này chưa được Admin thiết lập.');
@@ -155,7 +171,7 @@ export async function shopAPI(req, env, H) {
   if (path === '/api/admin/shop' && method === 'GET') {
     const [products, requests, contacts, guides] = await Promise.all([
       db.prepare(`SELECT id,title,description,link,category,is_active,created_at,${productImageColumn} FROM shop_products WHERE id!='shop-order-unassigned' ORDER BY created_at DESC LIMIT 200`).all(),
-      db.prepare("SELECT r.id,r.code,r.channel,r.note,r.status,r.product_id,r.created_at,r.updated_at,u.name,u.email,p.title AS product_title FROM shop_requests r JOIN users u ON u.id=r.user_id LEFT JOIN shop_products p ON p.id=r.product_id ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 200").all(),
+      db.prepare("SELECT r.id,r.code,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,a.value AS reply_link,r.note,r.status,r.product_id,r.created_at,r.updated_at,u.name,u.email,p.title AS product_title FROM shop_requests r JOIN users u ON u.id=r.user_id LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 200").all(),
       shopContacts(),guideImages()
     ]);
     return json({products:products.results,requests:requests.results,contacts,showcase_url:contacts.showcase_url,guide_images:guides});
@@ -235,7 +251,18 @@ export async function shopAPI(req, env, H) {
   const requestMatch = path.match(/^\/api\/admin\/shop\/requests\/([0-9a-f-]{36})$/i);
   if (requestMatch && method === 'POST') {
     const body=await readBody(req), status=str(body.status,16);
-    if (!['ready','ready_new','rejected'].includes(status)) fail(400,'Trạng thái yêu cầu không hợp lệ.');
+    if (!['ready','ready_new','ready_link','rejected'].includes(status)) fail(400,'Trạng thái yêu cầu không hợp lệ.');
+    if(status==='ready_link'){
+      const link=normalizeShopShowcaseURL(typeof body.link==='string'?body.link:'');
+      if(!link)fail(400,'Nhập link mua sản phẩm TikTok Shop HTTPS hợp lệ.');
+      const rid=requestMatch[1];
+      const result=await db.batch([
+        db.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS (SELECT 1 FROM shop_requests r JOIN settings d ON d.key='shop_request_direct:'||r.id WHERE r.id=? AND r.status='pending')`).bind(DIRECT_REPLY_PREFIX+rid,link,rid),
+        db.prepare(`UPDATE shop_requests SET status='ready',updated_at=CURRENT_TIMESTAMP,seen_at=NULL WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM settings WHERE key=?)`).bind(rid,DIRECT_REPLY_PREFIX+rid)
+      ]);
+      if(!result[0].meta?.changes||!result[1].meta?.changes)fail(409,'Yêu cầu đã xử lý hoặc không phải yêu cầu trực tiếp.');
+      return json({ok:true,message:'Đã gửi link mua hàng cho thành viên.'});
+    }
     // Cách nhanh: Admin tạo sản phẩm và hoàn tất yêu cầu trong MỘT giao dịch D1.
     // Không tạo sản phẩm mồ côi, không cập nhật lại yêu cầu đã được xử lý.
     if (status==='ready_new') {
