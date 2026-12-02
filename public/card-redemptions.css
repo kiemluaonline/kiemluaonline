@@ -127,3 +127,16 @@
 #telegram-card-link .tl-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 #telegram-card-link .tl-dialog-actions>button{width:auto;min-width:0;max-width:100%;white-space:normal}
 @media(max-width:360px){#telegram-card-link .cards-telegram-row{grid-template-columns:32px minmax(0,1fr)}#telegram-card-link .cards-telegram-action{grid-column:2;justify-self:start}}
+
+/* Approved emerald/gold compact Telegram banner, shared by both payout tabs. */
+#telegram-card-link.cards-telegram{background:linear-gradient(115deg,#12583f,#197457);border:1px solid #31916c;color:#fff;padding:12px;border-radius:14px}
+#telegram-card-link .cards-telegram-row{grid-template-columns:40px minmax(0,1fr);gap:8px 10px}
+#telegram-card-link .cards-telegram-icon{width:40px;height:40px;border-radius:11px;background:#fff;color:#229ed9;font-size:22px}
+#telegram-card-link .cards-telegram-copy strong{font-size:14px;color:#fff2c6}
+#telegram-card-link .cards-note{font-size:12px;color:#e2f4ea}
+#telegram-card-link .cards-telegram-action{grid-column:1/-1;justify-self:stretch;background:#f8e9b7;color:#21543d;border-color:#e7cf87;font-size:13px;min-height:44px}
+#telegram-card-link .cards-telegram-open{background:#e9f5ee;color:#21543d;border-color:#c6e5d4}
+html[data-theme="dark"] #telegram-card-link.cards-telegram{background:linear-gradient(115deg,#164937,#1a634b);border-color:#3a8065;color:#fff}
+html[data-theme="dark"] #telegram-card-link .cards-telegram-copy strong{color:#fff2c6}
+html[data-theme="dark"] #telegram-card-link .cards-note{color:#d9efe3}
+html[data-theme="dark"] #telegram-card-link .cards-telegram-action{background:#f8e9b7;color:#21543d;border-color:#e7cf87}

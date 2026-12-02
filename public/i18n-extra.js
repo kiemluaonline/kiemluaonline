@@ -930,4 +930,7 @@ window.TramExtraTranslations = {
   "Thông báo rút tiền và mã thẻ cào": "Xov ceeb toom rho nyiaj thiab tus lej npav",
   "Chỉ mở liên kết bằng Telegram của chính bạn. Thông báo rút tiền và mã thẻ sẽ được gửi đến Telegram đã kết nối. Tiếp tục?": "Tsuas qhib qhov txuas hauv koj tus Telegram xwb. Xov rho nyiaj thiab tus lej npav yuav xa rau Telegram uas txuas lawm. Txuas ntxiv?",
   "Hủy liên kết Telegram? Bạn vẫn có thể xem giao dịch và mã thẻ trên website.": "Txiav kev txuas Telegram? Koj tseem saib tau kev pauv nyiaj thiab tus lej npav hauv lub vev xaib.",
+  "🔔 Nhận thông báo giao dịch": "🔔 Tau txais xov ceeb toom kev pauv nyiaj",
+  "Liên kết Telegram để theo dõi rút tiền và nhận thẻ cào.": "Txuas Telegram kom saib kev rho nyiaj thiab txais npav.",
+  "Liên kết Telegram →": "Txuas Telegram →",
 };

@@ -115,12 +115,12 @@ const viewCtx={esc:safeText,heading:(title,sub)=>'<h1>'+title+'</h1><p>'+sub+'</
 const memberHTML=await cardRedemptionsPage({...viewCtx,api:async()=>issued.data});
 assert.match(memberHTML,/Đổi Lúa, nhận thẻ cào/);
 assert.match(memberHTML,/Sao chép mã thẻ/);
-assert.ok(memberHTML.includes('#'+id.replace(/-/g,'').slice(0,12).toUpperCase()));
+assert.ok(memberHTML.includes((await call('/api/card-redemptions')).data.redemptions.find(x=>x.id===id).public_code));
 assert.match(memberHTML,/PIN1234567890/,'Recipient can view their own delivered PIN');
 const adminLatest=await call('/api/admin/card-redemptions','GET',undefined,'admin');
 const adminHTML=await adminCardRedemptionsPage({...viewCtx,api:async()=>adminLatest.data});
 assert.match(adminHTML,/Quản lý đổi thẻ cào/);
-assert.ok(adminHTML.includes('#'+id.replace(/-/g,'').slice(0,12).toUpperCase()));
+assert.ok(adminHTML.includes((await call('/api/card-redemptions')).data.redemptions.find(x=>x.id===id).public_code));
 assert.match(adminHTML,/CARD_VOUCHER_SECRET/);
 assert.doesNotMatch(adminHTML,/PIN1234567890|SERIAL123456/,'Admin UI must never receive previously issued card codes');
 assert.match(adminHTML,/card-generate-key/,'iPhone Admin can generate voucher encryption key locally');
@@ -256,7 +256,7 @@ assert.equal(receiptMessages[0].chat_id,'123');
 assert.match(receiptMessages[0].text,/Đang chờ duyệt/);
 assert.match(receiptMessages[0].text,/2 thẻ/);
 assert.match(receiptMessages[0].text,/24\.000 Lúa/);
-for(const rid of receipt.data.ids)assert.ok(receiptMessages[0].text.includes('#'+rid.replace(/-/g,'').slice(0,12).toUpperCase()));
+for(const code of receipt.data.public_codes){assert.match(code,/^#\d{5}$/);assert.ok(receiptMessages[0].text.includes(code));}
 assert.equal(balance(),beforeTelegram-24000);
 telegramFail=true;
 const failedNotice=await call('/api/card-redemptions','POST',{carrier:'Viettel',denomination_vnd:10000,expected_fee_lua:2000});

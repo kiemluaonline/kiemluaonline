@@ -1,4 +1,5 @@
-import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram} from './telegram-cards.js';
+import {attachPayoutReferences,payoutReferences} from './payout-references.js';
+import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram,sendCardStatusTelegram} from './telegram-cards.js';
 // Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
 export const CARD_DENOMINATIONS=Object.freeze([10000,20000,50000,100000,200000,500000]);
@@ -95,7 +96,7 @@ export async function cardRedemptionsAPI(req,env,H){
    }
    return json({enabled,rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,
      denominations,carriers,catalog_expanded:expanded,
-     balance:Number(balance?.balance||0),redemptions:items,telegram});
+     balance:Number(balance?.balance||0),redemptions:await attachPayoutReferences(env,'card',items),telegram});
  }
  if(!isAdmin&&m==='POST'){
    if(!enabled)fail(403,'Admin chưa mở tính năng đổi thẻ cào hoặc chưa hoàn tất cấu hình.');
@@ -133,8 +134,10 @@ export async function cardRedemptionsAPI(req,env,H){
    if(results.some(r=>!r.meta?.changes))
      fail(400,'Số dư Lúa không đủ cho thẻ cào và phí xử lý hoặc yêu cầu chưa được lưu.');
    // Best effort, after the request and wallet hold have both been saved.
-   const telegram=await sendCardRequestTelegram(env,me.id,{ids,carrier,denomination,quantity,totalLua:grandTotal}).catch(()=> 'failed');
-   return json({ok:true,telegram,id:rid,ids,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
+   const refs=await payoutReferences(env,'card',ids);
+   const public_codes=ids.map(id=>refs.get(id));
+   const telegram=await sendCardRequestTelegram(env,me.id,{ids,carrier,denomination,quantity,totalLua:grandTotal,public_codes}).catch(()=> 'failed');
+   return json({ok:true,telegram,id:rid,ids,public_code:public_codes[0],public_codes,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
      message:'Đã gửi yêu cầu đổi thẻ. Tổng Lúa gồm giá thẻ và phí đã được giữ tạm, chờ Admin duyệt.'},201);
  }
  if(!isAdmin)fail(405,'Phương thức không hỗ trợ.');
@@ -151,7 +154,7 @@ export async function cardRedemptionsAPI(req,env,H){
       r.created_at DESC LIMIT 200`).all();
    let telegram_deliveries={};if(env.TELEGRAM_BOT_TOKEN){try{const logs=await db.prepare('SELECT redemption_id,status FROM telegram_card_deliveries ORDER BY created_at DESC LIMIT 500').all();telegram_deliveries=Object.fromEntries(logs.results.map(r=>[r.redemption_id,r.status]));}catch{}}
    return json({telegram:await telegramAdminStatus(env),telegram_deliveries,enabled:switchValue==='1',secret_ready:secretReady,
-     rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,redemptions:rows.results.map(presentCard),
+     rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,redemptions:await attachPayoutReferences(env,'card',rows.results.map(presentCard)),
      denominations,carriers,catalog_expanded:expanded});
  }
  if(p==='/api/admin/card-redemptions/settings'&&m==='POST'){
@@ -179,7 +182,7 @@ export async function cardRedemptionsAPI(req,env,H){
      const nextNote=action==='held'?CARD_HOLD_PREFIX+note:'';
      const changed=await db.prepare("UPDATE card_redemptions SET admin_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND COALESCE(admin_note,'')=?").bind(nextNote,rid,row.status,previousNote).run();
      if(!changed.meta?.changes)fail(409,'Yêu cầu đã thay đổi. Hãy tải lại.');
-     return json({ok:true,message:action==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,action),message:action==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
    }
    if(held&&['approved','delivered'].includes(action))fail(409,'Yêu cầu đang tạm giữ. Hãy bỏ tạm giữ trước.');
    if(action==='approved'){
@@ -189,7 +192,7 @@ export async function cardRedemptionsAPI(req,env,H){
        reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
        WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?`).bind(rid,previousNote).run();
      if(!changed.meta?.changes)fail(409,'Yêu cầu đã thay đổi. Hãy tải lại.');
-     return json({ok:true,message:'Đã duyệt yêu cầu. Chỉ đánh dấu đã phát khi có mã thẻ thật.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,'approved'),message:'Đã duyệt yêu cầu. Chỉ đánh dấu đã phát khi có mã thẻ thật.'});
    }
    if(action==='rejected'){
      const note=str(b.note,240);
@@ -205,7 +208,7 @@ export async function cardRedemptionsAPI(req,env,H){
          .bind(id(),row.user_id,row.user_id,rid,rid,rid)
      ]);
      if(!results[0].meta?.changes||!results[1].meta?.changes)fail(409,'Yêu cầu đã thay đổi, vui lòng tải lại.');
-     return json({ok:true,message:'Đã từ chối đổi thẻ và hoàn Lúa đúng một lần.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,'rejected'),message:'Đã từ chối đổi thẻ và hoàn Lúa đúng một lần.'});
    }
    if(row.status!=='approved')fail(409,'Cần duyệt trước khi phát thẻ.');
    if(row.account_status!=='active')fail(409,'Tài khoản tạm khóa, chưa thể phát thẻ.');

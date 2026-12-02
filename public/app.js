@@ -1,7 +1,7 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
-import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-telegram-payout';
+import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -733,7 +733,7 @@ async function collectHeaderNotices(){
    const title=({paid:'Yêu cầu rút đã thanh toán',approved:'Yêu cầu rút đã được duyệt',
     rejected:'Yêu cầu rút bị từ chối',invalid_account:'Số tài khoản nhận tiền không đúng'})[w.status];
    items.push({id:'withdraw-'+w.id+':'+w.status,title,
-    body:fmt(w.vnd_amount)+'đ • Mã '+withdrawalCode(w.id),at:w.reviewed_at||w.created_at,go:'withdrawals'});
+    body:fmt(w.vnd_amount)+'đ • Mã '+(w.public_code||withdrawalCode(w.id)),at:w.reviewed_at||w.created_at,go:'withdrawals'});
   }
   for(const c of (history.completions||[]).filter(c=>['approved','rejected'].includes(c.status)).slice(0,25)){
    items.push({id:'task-'+c.id+':'+c.status,
@@ -1439,7 +1439,7 @@ async function benefits(){
 function withdrawalHistoryRows(items){return items.map(w=>`<article class="withdraw-history-item payout-record" data-payout-status="${esc(w.status)}" data-payout-type="bank" data-created-at="${esc(w.created_at)}">
   <div class="withdraw-history-head"><strong>🏦 Rút tiền ngân hàng</strong><span class="payout-state">${esc(({pending:"Chờ duyệt",approved:"Đã duyệt",held:"Tạm giữ",rejected:"Từ chối",invalid_account:"Sai số tài khoản",paid:"Đã thanh toán"})[w.status]||w.status)}</span></div>
   <div class="withdraw-history-value">${fmt(w.amount)} Lúa <span>→ ${fmt(w.vnd_amount)}đ</span></div>
-  <div class="withdraw-history-meta">Mã lệnh: ${esc(withdrawalCode(w.id))} · ${esc(w.payment_method==='zalopay'?'Ví ZaloPay (giao dịch cũ)':w.bank_name)} · ${dt(w.created_at)}</div>
+  <div class="withdraw-history-meta">Mã lệnh: ${esc((w.public_code||withdrawalCode(w.id)))} · ${esc(w.payment_method==='zalopay'?'Ví ZaloPay (giao dịch cũ)':w.bank_name)} · ${dt(w.created_at)}</div>
   <div class="withdraw-history-meta">Phí: ${fmt(w.fee_lua)} Lúa · Tổng giữ: ${fmt(Number(w.amount)+Number(w.fee_lua||0))} Lúa</div>
   <p>${esc(w.admin_note|| (w.status==='paid'?'Tiền đã được Admin xác nhận chuyển.':w.status==='approved'?'Yêu cầu đã duyệt, đang chờ chuyển tiền.':w.status==='pending'?'Yêu cầu đang chờ Admin duyệt.':'—'))}</p>
  </article>`);}
@@ -2047,7 +2047,7 @@ async function adminWithdrawals(){
  <details class="card admin-record-detail"><summary>Quy trình thanh toán an toàn</summary><p class="note">Website chỉ ghi nhận yêu cầu và trạng thái. Chuyển tiền đúng thông tin, đối chiếu giao dịch thực tế rồi mới xác nhận đã thanh toán.</p></details>
  <section class="card section admin-withdrawals-panel"><div class="admin-record-list">${d.withdrawals.length?d.withdrawals.map(w=>`<article class="admin-record" data-admin-status="${esc(w.status)}" data-payout-status="${esc(w.status)}" data-payout-type="bank" data-created-at="${esc(w.created_at)}">
  <div class="admin-record-head"><div class="admin-record-person"><strong>${esc(w.name)}</strong><small>${esc(w.email)}</small></div><div class="admin-record-value"><strong>${fmt(w.vnd_amount)} ₫</strong><span class="payout-state">${esc(({pending:"Chờ duyệt",approved:"Đã duyệt",held:"Tạm giữ",rejected:"Từ chối",invalid_account:"Sai số tài khoản",paid:"Đã thanh toán"})[w.status]||w.status)}</span></div></div>
- <div class="admin-record-meta">${dt(w.created_at)} · ${esc(withdrawalCode(w.id))}</div>
+ <div class="admin-record-meta">${dt(w.created_at)} · ${esc((w.public_code||withdrawalCode(w.id)))}</div>
  <div class="admin-bank-line"><div><strong>${esc(w.payment_method==='zalopay'?'Ví ZaloPay':w.bank_name)}</strong><code>${esc(w.bank_account)}</code><small>${esc(w.bank_owner)}</small></div><button type="button" class="btn alt sm" data-action="copy" data-value="${esc(w.bank_account)}">📋 Sao chép</button></div>
  ${risks.get(w.user_id)?.level==='serious'?`<div class="admin-record-alert">⚠ Cần đối chiếu trước khi thanh toán • ${fmt(risks.get(w.user_id).score)}/100</div>`:''}
  ${w.account_status==='suspended'&&['pending','approved'].includes(w.status)?'<div class="admin-record-alert">🔒 Tạm dừng chi trả để xác minh tài khoản</div>':''}

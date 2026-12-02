@@ -1,5 +1,5 @@
+import {payoutReference,payoutReferences} from './payout-references.js';
 // Opt-in Telegram card delivery. Never log tokens, codes or API URLs.
-const cardCode=id=>'#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
 const BOT='TramCoLuaBot', WEBHOOK='https://nhiemvu.click/api/telegram/card-webhook';
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 const ready=e=>/^\d+:[A-Za-z0-9_-]{20,}$/.test(String(e.TELEGRAM_BOT_TOKEN||''));
@@ -78,42 +78,60 @@ export async function telegramCardsAPI(req,e,H){
  if(b.action==='confirm')fail(409,'Vui lòng tạo liên kết Telegram mới, không cần nhập mã.');
  fail(400,'Thao tác không hợp lệ.');
 }
+const money=n=>Number(n).toLocaleString('vi-VN');
+const vnStamp=()=>{const d=new Date(),options={timeZone:'Asia/Ho_Chi_Minh'};return '📅 Ngày: '+d.toLocaleDateString('en-GB',options)+'\n🕒 Thời gian: '+d.toLocaleTimeString('en-GB',{...options,hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});};
+const clean=s=>String(s||'').replace(/[\r\n\u0000-\u001f]/g,' ').trim();
+export function maskMemberName(name){
+ const chars=Array.from(clean(name));if(!chars.length)return '***';
+ if(chars.length<=2)return chars[0]+'***';
+ return chars.slice(0,Math.min(4,chars.length-2)).join('')+'***'+chars.at(-1);
+}
+export function maskBankAccount(account){
+ const a=Array.from(clean(account).replace(/\s/g,''));if(a.length<5)return '******';
+ return a.slice(0,2).join('')+'******'+a.slice(-2).join('');
+}
+async function memberName(e,id){try{return maskMemberName((await e.DB.prepare('SELECT name FROM users WHERE id=?').bind(id).first())?.name);}catch{return '***';}}
+const header=title=>'🌾 TRẠM CÓ LÚA\n🔔 THÔNG BÁO '+title+'\n\n';
+const footer='\n\nCảm ơn bạn đã đồng hành cùng Trạm Có Lúa! 🌾';
+async function linkedChat(e,userId){
+ if(!await enabled(e))return null;
+ return (await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(userId).first())?.chat_id||null;
+}
+async function sendText(e,chat,text){await bot(e,'sendMessage',{chat_id:chat,text,protect_content:true,disable_web_page_preview:true});}
 export async function sendCardTelegram(e,row,serial,pin){
- if(!await enabled(e))return 'not_linked';
- const link=await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(row.user_id).first();
- if(!link)return 'not_linked';
  let status='failed';
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n✅ Đổi thẻ cào thành công!\nMã lệnh: '+cardCode(row.id)+'\nNhà mạng: '+row.carrier+'\nMệnh giá: '+Number(row.denomination_vnd).toLocaleString('vi-VN')+'đ\nMã thẻ: '+pin+'\nSerial: '+serial+'\nGiữ bí mật mã thẻ.',protect_content:true});status='sent';
+  const chat=await linkedChat(e,row.user_id);if(!chat)return 'not_linked';
+  const code=await payoutReference(e,'card',row.id);
+  await sendText(e,chat,header('ĐỔI THẺ CÀO')+'👤 Thành viên: '+await memberName(e,row.user_id)+'\n📱 Nhà mạng: '+clean(row.carrier)+'\n💰 Mệnh giá: '+money(row.denomination_vnd)+'đ\n🎁 Số lượng: 1 thẻ\n🧾 Mã lệnh: '+code+'\n'+vnStamp()+'\n\n🔐 Serial: '+serial+'\n🔑 Mã thẻ: '+pin+'\n\n✅ Trạng thái: Đã phát thẻ\nGiữ bí mật mã thẻ.'+footer);status='sent';
  }catch{}
  try{await e.DB.prepare('INSERT INTO telegram_card_deliveries(redemption_id,status) VALUES(?,?) ON CONFLICT(redemption_id) DO NOTHING').bind(row.id,status).run();}catch{}
  return status;
 }
-
-// Send a single receipt after the request batch is committed; no financial side effects.
-export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination,quantity,totalLua}){
- if(!await enabled(e))return 'not_linked';
- const link=await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(userId).first();
- if(!link)return 'not_linked';
- const money=n=>Number(n).toLocaleString('vi-VN');
- const codes=ids.map(cardCode).join('\n');
+export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination,quantity,totalLua,public_codes}){
  try{
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt',protect_content:true});
+  const chat=await linkedChat(e,userId);if(!chat)return 'not_linked';
+  const refs=public_codes||[...(await payoutReferences(e,'card',ids)).values()];
+  await sendText(e,chat,header('ĐỔI THẺ CÀO')+'👤 Thành viên: '+await memberName(e,userId)+'\n📱 Nhà mạng: '+clean(carrier)+'\n💰 Mệnh giá: '+money(denomination)+'đ/thẻ\n🎁 Số lượng: '+quantity+' thẻ\n🌾 Tổng Lúa đã giữ: '+money(totalLua)+' Lúa\n🧾 Mã lệnh: '+refs.join(', ')+'\n'+vnStamp()+'\n\n⏳ Trạng thái: Đang chờ duyệt'+footer);
   return 'sent';
  }catch{return 'failed';}
 }
-
-
-// Only called after a successful financial state transition. No bank account,
-// owner name, internal Admin notes, or secrets are sent to Telegram.
+export async function sendCardStatusTelegram(e,row,status){
+ const labels={approved:'✅ Đã duyệt – Chờ phát thẻ',rejected:'❌ Từ chối – Đã hoàn Lúa và phí',held:'⏸ Tạm giữ để đối soát',resume:'▶️ Đã bỏ tạm giữ'};
+ if(!Object.hasOwn(labels,status))return 'failed';
+ try{
+  const chat=await linkedChat(e,row.user_id);if(!chat)return 'not_linked';
+  await sendText(e,chat,header('ĐỔI THẺ CÀO')+'👤 Thành viên: '+await memberName(e,row.user_id)+'\n📱 Nhà mạng: '+clean(row.carrier)+'\n💰 Mệnh giá: '+money(row.denomination_vnd)+'đ\n🎁 Số lượng: 1 thẻ\n🧾 Mã lệnh: '+await payoutReference(e,'card',row.id)+'\n'+vnStamp()+'\n\nTrạng thái: '+labels[status]+footer);
+  return 'sent';
+ }catch{return 'failed';}
+}
 export async function sendWithdrawalTelegram(e,row,status){
  const labels={pending:'⏳ Đã tiếp nhận yêu cầu rút tiền – Chờ duyệt',approved:'✅ Đã duyệt – Chờ chuyển khoản',paid:'✅ Đã thanh toán',rejected:'❌ Yêu cầu bị từ chối – Đã hoàn Lúa và phí',invalid_account:'⚠️ Thông tin nhận tiền không đúng – Đã hoàn Lúa và phí',held:'⏸ Yêu cầu đang tạm giữ để đối soát',resume:'▶️ Đã bỏ tạm giữ – Tiếp tục xử lý'};
  if(!Object.hasOwn(labels,status))return 'failed';
  try{
-  if(!await enabled(e))return 'not_linked';
-  const link=await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(row.user_id).first();
-  if(!link)return 'not_linked';
-  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n🏦 Rút tiền ngân hàng\n\nMã lệnh: '+cardCode(row.id)+'\nSố tiền: '+Number(row.vnd_amount).toLocaleString('vi-VN')+'đ\n'+labels[status]+'\n\nXem chi tiết tại mục Rút tiền trên https://nhiemvu.click',protect_content:true,disable_web_page_preview:true});
+  const chat=await linkedChat(e,row.user_id);if(!chat)return 'not_linked';
+  const code=row.public_code||await payoutReference(e,'bank',row.id);
+  await sendText(e,chat,header('RÚT TIỀN')+'👤 Thành viên: '+await memberName(e,row.user_id)+'\n🏦 Ngân hàng: '+clean(row.bank_name)+'\n💳 Số tài khoản: '+maskBankAccount(row.bank_account)+'\n💰 Số tiền: '+money(row.vnd_amount)+'đ\n🧾 Mã lệnh: '+code+'\n'+vnStamp()+'\n\nTrạng thái: '+labels[status]+footer);
   return 'sent';
  }catch{return 'failed';}
 }
