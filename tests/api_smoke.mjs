@@ -3093,6 +3093,8 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   failure=Object.assign(new Error('neutral'),{status:429,quota_scope:scope});
   await run();assert.match(app.innerHTML,/retry-link-return/);assert.doesNotMatch(app.innerHTML,/IP KHÔNG HỢP LỆ/);
  }
+ failure=Object.assign(new Error('retired'),{status:409,link_session_retired:true});
+ await run();assert.match(app.innerHTML,/data-action="exit-retired-link-return"/);assert.doesNotMatch(app.innerHTML,/retry-link-return|link-return-captcha/);
  failure=new Error('offline');await run();assert.match(app.innerHTML,/retry-link-return/);
  failure=Object.assign(new Error('wrong status'),{status:500,quota_scope:'link_owner'});await run();assert.match(app.innerHTML,/retry-link-return/);
  console.log('PASS: dedicated IP return warning only for IP ownership conflicts, no actions, unrelated errors recoverable.');
@@ -3150,4 +3152,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  handleMemberHistoryAction(tabs[1]);assert.equal(panel.hidden,true);assert.equal(taskPanel.hidden,false);assert.equal(tabs[1]['aria-pressed'],'true');
  applyMemberHistoryFilter(taskPanel,'rejected');assert.equal(taskBlank.hidden,false);assert.equal(pending.hidden,true);assert.equal(approved.hidden,true);
  console.log('PASS: member history tabs, Vietnamese day boundaries, signed ledger, task statuses, safe text and local filters.');
+}
+
+{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=client.slice(client.indexOf('async function exitRetiredLinkReturn(){'),client.indexOf('async function processLinkReturn(){'));
+ const key='fixture',current='?link_return=task-a&link_session=old';
+ for(const [saved,removed] of [['/verify-link?link_return=task-a&link_session=old&return_attempt=old',true],['/verify-link?link_return=task-a&link_session=new',false],['/verify-link?link_return=task-b&link_session=old',false]]){
+  const state={me:{user:{role:'member'}},returnChallenge:null,taskFilter:'app'},calls=[];
+  const run=new Function('state','location','returnStorageKey','localStorage','clearLinkReturnQuery','renderShell','navigate',code+'\nreturn exitRetiredLinkReturn;')(state,{search:current,origin:'https://example.com'},()=>key,{getItem:()=>JSON.stringify({url:saved}),removeItem:k=>calls.push('remove:'+k)},()=>calls.push('clear'),()=>calls.push('shell'),async v=>calls.push(v));
+  await run();assert.deepEqual(calls,[...(removed?['remove:'+key]:[]),'clear','shell','tasks']);assert.equal(state.taskFilter,'link');
+ }
+ console.log('PASS: retired return exits to fresh Link list without deleting another session recovery record.');
 }
