@@ -32,3 +32,19 @@ assert.match(css,/html\[data-theme="dark"\] \.theme-toggle \.theme-moon\{display
 assert.doesNotMatch(css,/filter:\s*invert\(/);
 assert.doesNotMatch(js,/fetch\(|location\.reload\(|innerHTML/);
 console.log('PASS: light/dark persistence, storage denial, cross-tab sync, accessible controls and no page reload or API changes.');
+
+const palette=css.slice(css.indexOf('/* Approved 2026-12-02 palette:'));
+assert.ok(palette.startsWith('/* Approved 2026-12-02 palette:'));
+for(const [token,value] of Object.entries({'night-bg':'#111827','night-card':'#1d2939','night-ink':'#f0f5fa','night-muted':'#b4c0cd','night-gold':'#f7d88b','night-gold-bg':'#3c3426','night-paid':'#173b33'}))assert.ok(palette.includes('--'+token+':'+value),token);
+assert.match(palette,/\.task-stat:last-child,[\s\S]*?\.task-security-compact\.card\{background:var\(--night-card\)/);
+assert.match(palette,/\.task-card-link-premium\{background:var\(--night-card\)/);
+assert.doesNotMatch(palette,/(?:^|[;{])\s*(?:width|height|min-height|max-height|padding|margin|display|gap|font-size|position|transform|flex|grid-template-columns)\s*:/m);
+assert.doesNotMatch(palette,/\.task-card-modern-track[^{}]*>\s*span\s*\{/);
+function luminance(hex){
+ const rgb=hex.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+ return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+}
+for(const [fg,bg] of [['#f0f5fa','#111827'],['#f0f5fa','#1d2939'],['#b4c0cd','#1d2939'],['#f7d88b','#3c3426'],['#8ee5bb','#173b33'],['#ff7995','#1d2939']]){
+ const a=luminance(fg),b=luminance(bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,fg+' / '+bg);
+}
+console.log('PASS: approved navy palette, contrast and color-only changes.');
