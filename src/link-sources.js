@@ -178,7 +178,7 @@ async function getJson(source,kind,values,token,fetcher){
   let size=0,raw='';const decoder=new TextDecoder();
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536)throw diagnostic('JSON vượt giới hạn 64 KB.');raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
-  if(plain){const link=raw.trim();if(!/^https:\/\/[^\s]+$/.test(link))throw diagnostic('API không trả một link HTTPS hợp lệ.');return link;}
+  if(plain){const link=raw.trim();if(!/^https?:\/\/[^\s]+$/i.test(link))throw diagnostic('API không trả một link HTTP/HTTPS hợp lệ.');return link;}
   let data;try{data=JSON.parse(raw);}catch{throw diagnostic(reviewFallback&&!jsonContent?'Review trả HTTP thành công nhưng nội dung không phải JSON hợp lệ. Kiểm tra API và quyền Review với nhà cung cấp. Không tạo lại tự động.':'API trả nội dung không phải JSON hợp lệ.');}
   if(data?.status==='error'||data?.success===false)throw diagnostic('Nhà cung cấp báo lỗi trong JSON. Kiểm tra Token, URL đích và quyền tạo link.');
   return data;
@@ -212,12 +212,20 @@ export async function createSourceLink(source,destination,token,fetcher=fetch,re
   if(typeof link!=='string')throw diagnostic('Không tìm thấy link trong trường JSON đã cấu hình. Kiểm tra tên trường chứa link, phân biệt chữ hoa và chữ thường.');
   if(link.length>700||(token&&link.includes(token)))throw diagnostic('Link trả về không hợp lệ.');
   let u;try{u=new URL(link);}catch{throw diagnostic('Trường JSON chứa link không phải URL hợp lệ.');}
-  // TrafficVN documents HTTPS links but its API can serialize them as HTTP.
-  // Upgrade only the exact documented provider and alias routes, never fetch HTTP.
-  if(u.protocol==='http:'&&source.host==='trafficvn.com'&&source.short_host==='trafficvn.com'&&u.hostname==='trafficvn.com'&&!u.port&&!u.username&&!u.password&&!u.hash&&!u.search&&/^\/(?:get|links)\/[A-Za-z0-9_-]{1,128}\/?$/.test(u.pathname)){
+  // All configured providers may serialize a short URL with HTTP even when
+  // the public short-link service supports HTTPS. Never fetch or issue HTTP.
+  // Only upgrade a clean URL at the exact configured short hostname; keep
+  // provider-specific route/query restrictions and reject ambiguous URLs.
+  if(u.protocol==='http:'){
+    const rawAuthority=/^http:\/\/([^/?#]+)/i.exec(link)?.[1]||'';
+    const safePath=pcsType?/^\/[A-Za-z0-9_-]{1,128}\.(?:tk|rv)$/.test(u.pathname):/^\/(?:[A-Za-z0-9_-]{1,128}\/)*[A-Za-z0-9_-]{1,128}\/?$/.test(u.pathname);
+    const safeQuery=!u.search||(pcsType==='tk'&&u.search==='?site=');
+    const trafficRoute=u.hostname!=='trafficvn.com'||(source.host==='trafficvn.com'&&/^\/(?:get|links)\/[A-Za-z0-9_-]{1,128}\/?$/.test(u.pathname));
+    if(!rawAuthority||rawAuthority.toLowerCase()!==source.short_host||u.hostname!==source.short_host||u.username||u.password||u.port||u.hash||/[\\\s]/.test(link)||!safePath||!safeQuery||!trafficRoute)
+      throw diagnostic('API trả link HTTP không đủ điều kiện chuyển an toàn sang HTTPS.');
     u.protocol='https:';
   }
-  if(u.protocol!=='https:')throw diagnostic(u.protocol==='http:'?'API trả link HTTP, yêu cầu HTTPS.':'API trả link không dùng giao thức HTTPS.');
+  if(u.protocol!=='https:')throw diagnostic('API trả link không dùng giao thức HTTPS.');
   if(u.username||u.password||u.port||u.hash)throw diagnostic('API trả URL có thông tin đăng nhập, cổng riêng hoặc fragment; không được phép.');
   if(u.hostname!==source.short_host){
     if(u.hostname==='www.'+source.short_host)throw diagnostic('API trả tên miền có www. ở đầu; kiểm tra tên miền link rút gọn thực tế.');

@@ -313,3 +313,31 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>new Response(payload,{status:403,headers:{'Content-Type':'text/html'}})),/403/);
  console.log('PASS: Review ordinary JSON MIME compatibility, strict body and unchanged provider checks.');
 }
+
+{
+ const dest='https://nhiemvu.click/verify-link?link_session=fixture';
+ const fixture=normalizeSource({id:'link999',name:'Link999 fixture',host:'link999.app',short_host:'link999.app',create_url:'https://link999.app/api?api={token}&url={destination}&type=5',short_path:'shortenedUrl'});
+ for(const format of ['json','text']){
+  const config=normalizeSource({...fixture,create_format:format,...(format==='text'?{short_path:'',create_url:fixture.create_url+'&format=text'}:{})});
+  const payload=url=>format==='text'?new Response(url,{headers:{'Content-Type':'text/plain'}}):response({status:'success',shortenedUrl:url});
+  for(const scheme of ['http','https']){
+   let calls=0;
+   const result=await createSourceLink(config,dest,'fixture-secret',async(raw,opts)=>{
+    calls++;const u=new URL(raw);assert.equal(u.protocol,'https:');assert.equal(u.hostname,'link999.app');assert.equal(u.searchParams.get('type'),'5');assert.equal(u.searchParams.get('url'),dest);assert.equal(opts.redirect,'manual');
+    return payload(scheme+'://link999.app/test123');
+   });
+   assert.equal(calls,1);assert.deepEqual(result,{alias:'test123',shortUrl:'https://link999.app/test123'});
+  }
+  for(const bad of ['http://evil.org/test123','http://www.link999.app/test123','http://user@link999.app/test123','http://link999.app:80/test123','http://link999.app:8443/test123','http://link999.app/test123?x=1','http://link999.app/test123#frag','http://link999.app/','http://link999.app/fixture-secret','http://link999.app/%2f123','http://link999.app.evil.org/test123','ftp://link999.app/test123']){
+   await assert.rejects(createSourceLink(config,dest,'fixture-secret',async()=>payload(bad)),e=>e instanceof SourceDiagnosticError&&!e.message.includes('fixture-secret'));
+  }
+ }
+ assert.throws(()=>normalizeSource({...fixture,create_url:fixture.create_url.replace('https:','http:')}));
+ assert.throws(()=>normalizeSource({...fixture,view_url:'http://link999.app/view/{alias}',view_path:'views'}));
+ const future=normalizeSource({...fixture,id:'future',name:'Future provider',host:'api.future.org',short_host:'short.future.org',create_url:'https://api.future.org/create?api={token}&url={destination}'});
+ assert.deepEqual(await createSourceLink(future,dest,'fixture-secret',async()=>response({shortenedUrl:'http://short.future.org/s/new123'})),{alias:'new123',shortUrl:'https://short.future.org/s/new123'});
+ const keyword=normalizeSource({id:'fixture_pcs',name:'PCS fixture',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/tukhoa.php?token={token}&url={destination}',create_format:'redirect'});
+ assert.deepEqual(await createSourceLink(keyword,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:'http://phienchoso.com/abc123.tk?site='}})),{alias:'abc123',shortUrl:'https://phienchoso.com/abc123.tk?site='});
+ await assert.rejects(createSourceLink(keyword,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:'http://phienchoso.com/abc123.rv'}})));
+ console.log('PASS: Link999 type=5 and future sources normalize safe HTTP responses in JSON/TEXT/redirect, no HTTP requests or credential exposure.');
+}

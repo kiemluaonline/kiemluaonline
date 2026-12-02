@@ -28,3 +28,5 @@
 - Báo rõ phạm vi đã dọn, kiểm thử và phần chưa xác minh.
 
 - Mọi thao tác bất đồng bộ qua click/submit dùng khóa tương tác ổn định theo chức năng và hồ sơ, giữ đến khi API và cập nhật giao diện hoàn tất; giải phóng khi hủy hoặc lỗi. Các nút đối nghịch cùng hồ sơ dùng chung khóa. Không chia sẻ kết quả xác nhận dương tính cho lần bấm khác. Không thay thế kiểm tra giao dịch/idempotency phía máy chủ bằng khóa trình duyệt.
+
+- API tạo link/kiểm tra lượt và mọi yêu cầu chứa Secret chỉ dùng HTTPS. Link rút gọn trả về HTTP có thể chuẩn hóa lên HTTPS bằng bộ xử lý dùng chung nếu đúng hostname cấu hình và đường dẫn an toàn; không tự truy cập link để thử, không hạ xuống HTTP, giữ điều kiện riêng của từng nguồn. Kiểm thử giả lập không xác nhận dịch vụ đối tác thực sự hỗ trợ HTTPS hoặc lượt có doanh thu.
