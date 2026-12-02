@@ -1,3 +1,4 @@
+import {attachPayoutReferences,payoutReferences} from './payout-references.js';
 import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram} from './telegram-cards.js';
 // Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
@@ -95,7 +96,7 @@ export async function cardRedemptionsAPI(req,env,H){
    }
    return json({enabled,rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,
      denominations,carriers,catalog_expanded:expanded,
-     balance:Number(balance?.balance||0),redemptions:items,telegram});
+     balance:Number(balance?.balance||0),redemptions:await attachPayoutReferences(env,'card',items),telegram});
  }
  if(!isAdmin&&m==='POST'){
    if(!enabled)fail(403,'Admin chưa mở tính năng đổi thẻ cào hoặc chưa hoàn tất cấu hình.');
@@ -133,8 +134,10 @@ export async function cardRedemptionsAPI(req,env,H){
    if(results.some(r=>!r.meta?.changes))
      fail(400,'Số dư Lúa không đủ cho thẻ cào và phí xử lý hoặc yêu cầu chưa được lưu.');
    // Best effort, after the request and wallet hold have both been saved.
-   const telegram=await sendCardRequestTelegram(env,me.id,{ids,carrier,denomination,quantity,totalLua:grandTotal}).catch(()=> 'failed');
-   return json({ok:true,telegram,id:rid,ids,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
+   const refs=await payoutReferences(env,'card',ids);
+   const public_codes=ids.map(id=>refs.get(id));
+   const telegram=await sendCardRequestTelegram(env,me.id,{ids,carrier,denomination,quantity,totalLua:grandTotal,public_codes}).catch(()=> 'failed');
+   return json({ok:true,telegram,id:rid,ids,public_code:public_codes[0],public_codes,quantity,amount_lua:cost*quantity,fee_lua:fee*quantity,total_lua:grandTotal,
      message:'Đã gửi yêu cầu đổi thẻ. Tổng Lúa gồm giá thẻ và phí đã được giữ tạm, chờ Admin duyệt.'},201);
  }
  if(!isAdmin)fail(405,'Phương thức không hỗ trợ.');
@@ -151,7 +154,7 @@ export async function cardRedemptionsAPI(req,env,H){
       r.created_at DESC LIMIT 200`).all();
    let telegram_deliveries={};if(env.TELEGRAM_BOT_TOKEN){try{const logs=await db.prepare('SELECT redemption_id,status FROM telegram_card_deliveries ORDER BY created_at DESC LIMIT 500').all();telegram_deliveries=Object.fromEntries(logs.results.map(r=>[r.redemption_id,r.status]));}catch{}}
    return json({telegram:await telegramAdminStatus(env),telegram_deliveries,enabled:switchValue==='1',secret_ready:secretReady,
-     rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,redemptions:rows.results.map(presentCard),
+     rate:Number.isSafeInteger(rate)&&rate>0?rate:0,fee_lua:safeFee?configuredFee:0,free_from_vnd:freeFrom,redemptions:await attachPayoutReferences(env,'card',rows.results.map(presentCard)),
      denominations,carriers,catalog_expanded:expanded});
  }
  if(p==='/api/admin/card-redemptions/settings'&&m==='POST'){
