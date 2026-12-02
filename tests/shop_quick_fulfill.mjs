@@ -352,3 +352,21 @@ const guideSix=memberShop.split('6. Lưu ý khi mua sắm')[1].split('</details>
 assert.equal((guideSix.match(/<li>/g)||[]).length,5);
 assert.doesNotMatch(guideSix,/OTP|mật khẩu|rút tiền/);
 assert.match(guideSix,/Lúa chỉ được cộng vào ví khi đơn hàng đã giải quyết/);
+
+{
+ const request=await call('/api/shop/requests','POST',{channel:'web',link:'https://vt.tiktok.com/ZSNotify123/'},'u2');
+ assert.equal(request.status,201);
+ const rid=request.data.id;
+ assert.equal((await call('/api/admin/shop/alerts','GET',undefined,'u2')).status,403);
+ const adminAlerts=(await call('/api/admin/shop/alerts','GET',undefined,'admin')).data;
+ assert.ok(adminAlerts.items.some(x=>x.id===rid&&x.code===request.data.code));
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'rejected'},'admin')).status,200);
+ const buyer=(await call('/api/shop/alerts','GET',undefined,'u2')).data;
+ assert.ok(buyer.items.some(x=>x.id===rid&&x.status==='rejected'));
+ assert.ok(!(await call('/api/shop/alerts')).data.items.some(x=>x.id===rid));
+ await call('/api/shop/requests/read','POST',{ids:[rid]},'u1');
+ assert.ok((await call('/api/shop/alerts','GET',undefined,'u2')).data.items.some(x=>x.id===rid));
+ await call('/api/shop/requests/read','POST',{ids:[rid]},'u2');
+ assert.ok(!(await call('/api/shop/alerts','GET',undefined,'u2')).data.items.some(x=>x.id===rid));
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0);
+}

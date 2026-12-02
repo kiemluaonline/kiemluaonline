@@ -1,6 +1,6 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-shopping-guide';
-import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261202-shopping-guide';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-shop-history-notices';
+import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-shop-history-notices';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
@@ -707,8 +707,8 @@ function noticeDate(s){
 async function collectHeaderNotices(){
  const items=[],isAdmin=state.me?.user?.role==='admin';
  if(isAdmin){
-  const [summary,priority]=await Promise.all([
-   api('/api/admin/overview'),api('/api/admin/fraud-priority').catch(()=>null)
+  const [summary,priority,shopRequests]=await Promise.all([
+   api('/api/admin/overview'),api('/api/admin/fraud-priority').catch(()=>null),api('/api/admin/shop/alerts').catch(()=>null)
   ]);
   if(priority?.count>0)items.push({id:'admin-fraud-priority:'+priority.signature,title:'⚠️ Ưu tiên đối soát trước khi khóa',
    body:fmt(priority.active_accounts)+' tài khoản có cùng mã trình duyệt và cùng nơi nhận tiền • Chưa kết luận vi phạm',go:'admin-security',at:null,priority:true});
@@ -721,6 +721,11 @@ async function collectHeaderNotices(){
   ];
   for(const [go,title,n,key] of work){
    if(n===null||n===undefined)continue;
+   if(key==='shop_requests'&&shopRequests?.items){
+    for(const r of shopRequests.items)items.push({id:'admin-shop-request:'+r.id,title:'Yêu cầu mua sắm mới',body:(r.name||'Thành viên')+' · #'+r.code,go:'admin-shop',requestId:r.id,at:r.created_at});
+    if(shopRequests.pending>shopRequests.items.length)items.push({id:'admin-work:'+go,title,body:fmt(shopRequests.pending-shopRequests.items.length)+' yêu cầu khác cần xử lý',go,at:null,workCount:shopRequests.pending-shopRequests.items.length,workRevision:Number(summary.work_notice_revisions?.[key])||0});
+    continue;
+   }
    items.push({id:'admin-work:'+go,title,body:fmt(n)+' yêu cầu · Mở danh sách để xử lý',go,at:null,workCount:Number(n),workRevision:Number(summary.work_notice_revisions?.[key])||0});
   }
   const missing=work.filter(([, ,n])=>n===null||n===undefined).length;
@@ -741,8 +746,8 @@ async function collectHeaderNotices(){
     title:c.status==='approved'?'Nhiệm vụ đã được duyệt':'Nhiệm vụ bị từ chối',
     body:String(c.title||'Kiểm tra lịch sử nhiệm vụ'),at:c.reviewed_at||c.created_at,go:'history'});
   }
-  if(Number(shop.unread)>0)items.push({id:'shop-requests',title:'Yêu cầu mua sắm có cập nhật',
-   body:fmt(shop.unread)+' cập nhật chưa xem • Mở Mua sắm',go:'shop',at:null,serverUnread:true});
+  for(const r of (shop.items||[]))items.push({id:'shop-request:'+r.id,title:r.status==='rejected'?'Chưa thể thêm sản phẩm':r.showcase_confirmed?'Sản phẩm của bạn đã có!':'Yêu cầu mua sắm có cập nhật',body:'#'+r.code+' · '+(r.status==='rejected'?'Bạn có thể gửi yêu cầu khác.':r.showcase_confirmed?'Vào trang trưng bày TikTok để mua hàng.':'Xem lịch sử yêu cầu.'),go:'shop-orders',shopHistory:'requests',requestId:r.id,at:r.updated_at,serverUnread:true});
+  if(Number(shop.unread)>(shop.items||[]).length)items.push({id:'shop-requests',title:'Yêu cầu mua sắm có cập nhật',body:fmt(shop.unread-(shop.items||[]).length)+' cập nhật khác chưa xem',go:'shop-orders',shopHistory:'requests',at:null,serverUnread:true});
   if(Number(orders.unread)>0)items.push({id:'shop-orders',title:'Đơn hàng mua sắm có cập nhật',
    body:fmt(orders.unread)+' cập nhật chưa xem • Mở Đơn hàng & Lúa',go:'shop-orders',at:null,serverUnread:true});
  }
@@ -810,7 +815,7 @@ async function refreshHeaderNotifications(openPanel=false){
   if(state.me.user.role==='admin')saveAdminWorkRead(workRead);
   if(container){
    container.innerHTML=notices.length
-    ?notices.map(n=>`<button type="button" class="header-notification-item" data-go="${esc(n.go)}">
+    ?notices.map(n=>`<button type="button" class="header-notification-item" data-go="${esc(n.go)}" ${n.shopHistory?'data-shop-history="'+esc(n.shopHistory)+'"':''} ${n.requestId?'data-request-id="'+esc(n.requestId)+'"':''}>
      <strong>${esc(n.title)}</strong><span>${esc(n.body)}</span>
      ${n.workCount!==undefined?`<small>${adminWorkUnread(n,workRead)?'Chưa đọc':'Đã đọc'}</small>`:''}
      ${n.at?`<small>${dt(n.at)}</small>`:''}</button>`).join('')
@@ -907,8 +912,8 @@ function renderShell(){
  setMenuOpen(false);
  if(user.role==='member')initGlobalPaidCard(user.id).catch(()=>{});
  refreshHeaderNotifications(false).catch(()=>{});
- if(user.role==='admin')adminNoticeTimer=setInterval(()=>{
-  if(state.me?.user?.id!==user.id||state.me?.user?.role!=='admin'||!document.getElementById('header-notice-button')){clearInterval(adminNoticeTimer);adminNoticeTimer=null;return;}
+ adminNoticeTimer=setInterval(()=>{
+  if(state.me?.user?.id!==user.id||state.me?.user?.role!==user.role||!document.getElementById('header-notice-button')){clearInterval(adminNoticeTimer);adminNoticeTimer=null;return;}
   if(!document.hidden&&document.getElementById('header-notification-panel')?.hidden)refreshHeaderNotifications(false).catch(()=>{});
  },180000);
  if(user.role==='member')checkApprovedTaskPopups().catch(()=>{});
@@ -2834,6 +2839,7 @@ app.addEventListener('input',e=>{
  if(e.target.matches('form[data-secret-owners] [name="id"],form[data-secret-owners] [name="host"]'))refreshSharedSecretChoices(e.target.form);
 });
 app.addEventListener('change',e=>{
+ if(e.target.matches('[data-shop-order-filter]')){filterShopHistory(e.target);return;}
  if(e.target.matches('[name="gmail_limit_mode"]')){
   const input=e.target.closest('form[data-form="admin-task"]')?.querySelector('[name="gmail_daily_limit"]');
   if(input){input.disabled=e.target.value!=='daily';input.required=!input.disabled;}return;
@@ -2908,7 +2914,7 @@ app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
- if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
+ if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
  const toast=(msg,bad=false)=>inlineToast(el,msg,bad);
  try{
@@ -2942,7 +2948,7 @@ app.addEventListener('click',async e=>{
    }
   }
   if(act.startsWith('shop-')){
-   if(await handleShopAction(act,el,{api,toast,navigate,state,esc}))return;
+   if(await handleShopAction(act,el,{api,toast,navigate,state,esc})){if(['shop-history-requests','shop-history-orders','shop-showcase-ready','shop-request-reject'].includes(act))refreshHeaderNotifications(false).catch(()=>{});return;}
    if(await handleShopOrderAction(act,el,{api,toast,navigate,state,esc}))return;
   }
   if(act==='withdraw-max'){
@@ -3360,5 +3366,5 @@ app.addEventListener('submit',async e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkApprovedTaskPopups().catch(()=>{});});
 window.addEventListener('pageshow',()=>checkApprovedTaskPopups().catch(()=>{}));
-window.addEventListener('focus',()=>checkApprovedTaskPopups().catch(()=>{}));
+window.addEventListener('focus',()=>{checkApprovedTaskPopups().catch(()=>{});if(state.me&&!document.hidden&&document.getElementById('header-notification-panel')?.hidden)refreshHeaderNotifications(false).catch(()=>{});});
 boot();

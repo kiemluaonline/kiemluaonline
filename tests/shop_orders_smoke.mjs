@@ -68,8 +68,8 @@ const pendingPage=await shopOrdersPage({
  esc:x=>String(x),heading:()=>'',fmt:x=>String(x),dt:x=>x
 });
 assert.match(pendingPage,/Đã tiếp nhận ID đơn hàng/);
-assert.match(pendingPage,/Chỉ xét Lúa cho đơn mua đúng trang trưng bày của Admin/);
-assert.match(pendingPage,/Mua ở nơi khác sẽ không được tính thưởng Lúa, kể cả khi gửi ID đơn hàng/);
+assert.match(pendingPage,/Tổng Lúa mua sắm đã nhận/);
+assert.doesNotMatch(pendingPage,/sorder-origin-policy|Chưa xác định sản phẩm – Admin đối chiếu ID/);
 const reportUi=readFileSync(new URL('../public/shop-orders-ui.js',import.meta.url),'utf8');
 assert.match(reportUi,/Lưu ý trước khi gửi ID đơn hàng/);
 assert.match(reportUi,/Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa/);
@@ -182,9 +182,9 @@ const page=await shopOrdersPage({
  api:async p=>p==='/api/shop/orders'?{orders,events:[]}:{unread:0},
  esc:x=>String(x),heading:()=>'',fmt:x=>String(x),dt:x=>x});
 assert.match(page,/Đã giải quyết/);
-assert.match(page,/\+3000 Lúa/);
+assert.match(page,/<b>\+3000<\/b><small>Lúa<\/small>/);
 assert.match(page,/Bước 3\/3/);
-assert.match(page,/Đã cộng vào ví Lúa/);
+assert.match(page,/phần thưởng đã được ghi vào ví Lúa/);
 assert.match(page,/Chúc mừng!/);
 assert.doesNotMatch(page,/hoa hồng|Affiliate|HOA_HONG_BI_MAT_123/i,'Buyer order history must not reveal Admin compensation');
 assert.doesNotMatch(page,/Lúa dự kiến nhận/,'Đơn đã giải quyết chỉ hiển thị Lúa thực tế');
@@ -264,3 +264,8 @@ assert.equal(db.prepare('SELECT COUNT(*) n FROM wallet_entries WHERE reference_t
 assert.equal((await call('/api/admin/shop/orders/'+noPicker.data.id,'POST',{status:'rejected',reason_code:'3'},'admin1')).status,200,
  'Admin still decides whether the ID-only order meets the source requirements');
 console.log('PASS: TikTok ID-only order reports preserve source checks, old orders, manual verification, private fields and one-time Lua settlement.');
+
+assert.match(pendingPage,/data-shop-order-filter/);
+assert.match(pendingPage,/data-shop-order-status="pending"/);
+assert.match(pendingPage,/data-action="shop-copy-order-id"/);
+assert.equal((await call('/api/shop/orders')).data.totals.accrued,3000);

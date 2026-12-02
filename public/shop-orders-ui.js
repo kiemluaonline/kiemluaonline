@@ -1,4 +1,4 @@
-import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-shopping-guide';
+import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-shop-history-notices';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);
@@ -29,62 +29,58 @@ export function shopMaskOrderReference(reference) {
  return ref.length>=14?`${ref.slice(0,6)}••••${ref.slice(-4)}`:ref;
 }
 
+
+export function filterShopHistory(select){
+ const page=select.closest('.shop-history-page');
+ if(!page)return;
+ const filter=select.value;
+ let count=0;
+ for(const row of page.querySelectorAll('[data-shop-order-status]')){
+  row.hidden=filter!=='all'&&row.dataset.shopOrderStatus!==filter;
+  if(row.hidden)row.open=false;else count++;
+ }
+ const output=page.querySelector('[data-shop-history-count]');
+ if(output)output.textContent=String(count);
+ const empty=page.querySelector('[data-shop-filter-empty]');
+ if(empty)empty.hidden=count!==0;
+}
 export async function shopOrdersPage(ctx){
  const {api,esc,heading,fmt,dt,state}=ctx;
  const active=state?.shopHistoryTab==='requests'?'requests':'orders';
  if(state)state.shopHistoryTab='orders';
+ const [info,alerts]=await Promise.all([api('/api/shop/orders'),active==='orders'?api('/api/shop/orders/alerts'):Promise.resolve({unread:0})]);
+ const orders=info.orders||[],history=info.events||[];
+ const total=Number(info.totals?.total??orders.length),accrued=Number(info.totals?.accrued??orders.filter(x=>x.status==='resolved').reduce((sum,x)=>sum+Number(x.reward_lua||0),0));
+ const pending=Number(info.totals?.processing??orders.filter(x=>['pending','provisional'].includes(x.status)).length);
+ const head=`<div class="shop-history-top"><button type="button" class="btn alt sm" data-go="shop" aria-label="Quay lại mua sắm">‹ Mua sắm</button><h2>Lịch sử mua sắm</h2></div>
+ <section class="shop-history-total" aria-label="Tổng quan đơn hàng"><div class="shop-history-total-main"><div><span>Tổng Lúa mua sắm đã nhận</span><strong>${fmt(accrued)} <small>Lúa</small></strong></div><span class="shop-history-grain" aria-hidden="true">🌾</span></div><div class="shop-history-total-counts"><div><b>${fmt(total)}</b><span>Đơn đã báo</span></div><div><b>${fmt(pending)}</b><span>Đang xử lý</span></div></div></section>${shopHistoryTabs(active)}`;
  if(active==='requests'){
   const data=await api('/api/shop');
-  if((data.requests||[]).some(r=>r.status==='ready'&&!r.seen_at))await api('/api/shop/requests/read','POST',{}).catch(()=>{});
-  return `<div class="shop-new"><button class="btn alt sm" data-go="shop">‹ Mua sắm</button>${heading('Lịch sử mua sắm','Theo dõi yêu cầu và đơn hàng.')}${shopHistoryTabs('requests')}${shopRequestHistory(data,esc,dt)}</div>`;
+  const unread=(data.requests||[]).filter(r=>['ready','rejected'].includes(r.status)&&!r.seen_at).map(r=>r.id);
+  if(unread.length)await api('/api/shop/requests/read','POST',{ids:unread}).catch(()=>{});
+  return `<div class="shop-new shop-history-page">${head}<h3 class="shop-history-title">Yêu cầu sản phẩm</h3>${shopRequestHistory(data,esc,dt)}</div>`;
  }
- const [info,alerts]=await Promise.all([api('/api/shop/orders'),api('/api/shop/orders/alerts')]);
  if(alerts.unread)await api('/api/shop/orders/read','POST',{}).catch(()=>{});
- const orders=info.orders||[],history=info.events||[];
- const accrued=orders.filter(x=>x.status==='resolved').reduce((s,x)=>s+Number(x.reward_lua||0),0);
- const pending=orders.filter(x=>['pending','provisional'].includes(x.status)).length;
- return `<div class="sorder-page sorder-customer"><button type="button" class="btn alt sm" data-go="shop">‹ Mua sắm</button>${heading('Lịch sử mua sắm','Theo dõi đơn hàng và Lúa.')}${shopHistoryTabs('orders')}
-   <section class="sorder-summary" aria-label="Tổng quan đơn hàng">
-    <div class="sorder-summary-card"><span>🛍️ Đơn đã báo</span><strong>${fmt(orders.length)}</strong><small>Đơn đang lưu trong tài khoản</small></div>
-    <div class="sorder-summary-card"><span>⌛ Đang xử lý</span><strong>${fmt(pending)}</strong><small>Chờ xác minh / giải quyết</small></div>
-    <div class="sorder-summary-card sorder-summary-lua"><span>🌾 Lúa đã nhận</span><strong>${fmt(accrued)}</strong><small>Không tính Lúa dự kiến</small></div>
-   </section>
-   <aside class="sorder-origin-policy" role="note"><strong>⚠️ Chỉ xét Lúa cho đơn mua đúng trang trưng bày của Admin</strong><p>Mua ở nơi khác sẽ không được tính thưởng Lúa, kể cả khi gửi ID đơn hàng.</p></aside>
-   ${alerts.unread?`<div class="sorder-notice" role="status" aria-live="polite">🔔 Có <strong>${fmt(alerts.unread)} đơn hàng vừa được cập nhật</strong>. Xem trạng thái mới và phần thưởng bên dưới.</div>`:''}
-   <div class="sorder-section-heading"><h2>Lịch sử đơn hàng</h2><span>${fmt(orders.length)} đơn</span></div>
-   ${orders.length?`<div class="sorder-list">${orders.map(o=>{
-    const meta=shopOrderMeta(o.status);
-    const events=history.filter(e=>e.order_id===o.id).reverse();
-    return `<article class="sorder-card sorder-card-${meta.color}">
-       <div class="sorder-card-top"><div><span class="sorder-eyebrow">ĐƠN HÀNG TIKTOK</span><strong>${esc(o.product_title)}</strong></div><span class="sorder-status sorder-status-${meta.color}">${meta.symbol} ${meta.text}</span></div>
-       <div class="sorder-order-meta">
-        <div><span>ID đơn:</span><strong>${esc(shopMaskOrderReference(o.order_reference))}</strong></div>
-        <div><span>Báo đơn:</span><span>${esc(dt(o.created_at))}</span></div>
-        <div><span>Cập nhật:</span><span>${esc(dt(o.updated_at||o.created_at))}</span></div>
-       </div>
-       <details class="sorder-reference"><summary>Xem ID đơn hàng đầy đủ</summary><code>${esc(o.order_reference)}</code></details>
-       <div class="sorder-status-explain sorder-status-explain-${meta.color}"><span class="sorder-status-explain-icon" aria-hidden="true">${meta.symbol}</span><div><strong>${meta.text}</strong><p>${meta.summary}</p></div></div>
-       ${o.status==='rejected'
-          ?`<div class="sorder-rejection sorder-rejection-final"><strong>✕ Không được cộng Lúa</strong><span>Đơn hàng không đủ điều kiện nhận Lúa.</span></div>`
-          :shopOrderSteps(o.status)}
-       ${o.status==='resolved'
-         ?`<div class="sorder-award sorder-award-final"><span>🌾 Lúa đã nhận</span><strong>+${fmt(o.reward_lua)} Lúa</strong><small>Đã cộng vào ví Lúa</small></div>`
-         :o.status==='provisional'&&Number(o.estimated_reward_lua)>0
-           ?`<div class="sorder-estimate" aria-label="Lúa dự kiến chưa chính thức">
-              <div class="sorder-estimate-head"><span>🌾 Lúa dự kiến nhận</span><span class="sorder-estimate-sparkle">✦</span></div>
-              <div class="sorder-estimate-amount">~ ${fmt(o.estimated_reward_lua)} <small>Lúa</small></div>
-              <div class="sorder-estimate-wallet">◷ Chưa cộng vào ví Lúa</div>
-              <p><strong>Lưu ý:</strong> Số Lúa trên chỉ là dự kiến, có thể tăng hoặc giảm tùy theo kết quả giải quyết đơn hàng. Lúa chính thức chỉ được cập nhật khi đơn hàng đã giải quyết. Đơn không đủ điều kiện sẽ không được nhận thưởng.</p>
-             </div>`
-           :o.status==='pending'
-             ?`<div class="sorder-wait sorder-wait-pending">🌾 <strong>Lúa: Chưa xác định</strong><span>Chờ Admin xác minh ID đơn hàng.</span></div>`
-             :o.status==='provisional'?`<div class="sorder-wait">🌾 Chưa có Lúa dự kiến. Lúa chưa được cộng vào ví.</div>`:''}
-       <details class="sorder-timeline"><summary>Xem lịch sử xử lý <span aria-hidden="true">⌄</span></summary>
-       <ol>${events.map(e=>`<li><strong>${shopOrderMeta(e.status).text}</strong><small>${esc(dt(e.created_at))}</small><p>${e.status==='pending'?'Đã tiếp nhận ID đơn hàng.':e.status==='provisional'?'ID đơn đã được xác minh, đang chờ hoàn tất.':e.status==='resolved'?'Đơn đã giải quyết và phần thưởng đã vào ví.':e.status==='rejected'?'Đơn hàng không đủ điều kiện nhận thưởng.':'Trạng thái đã cập nhật.'}</p></li>`).join('')}</ol>
-       </details>
-     </article>`;
-   }).join('')}</div>`:`<div class="sorder-empty"><span>📦</span><h3>Chưa có đơn hàng nào</h3><p>Mua qua trang trưng bày TikTok của Admin rồi bấm Đã mua – Báo ID đơn hàng.</p><button type="button" class="btn" data-go="shop">Về mua sắm →</button></div>`}
-   <div class="sorder-footnote">Đây là trạng thái cập nhật trên Trạm Có Lúa, không phải dữ liệu đơn hàng đồng bộ trực tiếp từ TikTok. Lúa dự kiến không phải phần thưởng đã nhận. Lúa chính thức chỉ được cộng khi đơn hợp lệ và được giải quyết.</div>
+ const filters=[['all','Tất cả'],['pending','Chờ xác minh'],['provisional','Tạm duyệt'],['resolved','Đã giải quyết'],['rejected','Từ chối']];
+ return `<div class="shop-new shop-history-page">${head}
+ ${alerts.unread?`<div class="shop-new-notice" role="status">🔔 Có ${fmt(alerts.unread)} đơn hàng vừa được cập nhật.</div>`:''}
+ <div class="shop-history-filter"><h3 class="shop-history-title">Lịch sử đơn hàng</h3><select data-shop-order-filter aria-label="Lọc trạng thái đơn hàng">${filters.map(([v,label])=>`<option value="${v}">${label}</option>`).join('')}</select></div>
+ ${orders.length?`<div class="shop-history-list">${orders.map(o=>{
+  const meta=shopOrderMeta(o.status),events=history.filter(e=>e.order_id===o.id).reverse();
+  const amount=o.status==='resolved'?'+'+fmt(o.reward_lua):o.status==='provisional'&&Number(o.estimated_reward_lua)>0?'~ '+fmt(o.estimated_reward_lua):o.status==='rejected'?'0':'—';
+  const label=o.status==='provisional'?'Lúa dự kiến':o.status==='pending'?'Chưa xác định':'Lúa';
+  return `<details class="shop-history-row sorder-card-${meta.color}" data-shop-order-status="${esc(o.status)}">
+   <summary><span class="shop-history-icon shop-history-${meta.color}" aria-hidden="true">${meta.symbol}</span><span class="shop-history-row-main"><strong>${esc(shopMaskOrderReference(o.order_reference))}</strong><span class="shop-history-status shop-history-${meta.color}">${meta.text}</span><small>${esc(dt(o.created_at))}</small></span><span class="shop-history-amount shop-history-${meta.color}"><b>${amount}</b><small>${label}</small></span><span class="shop-history-chevron" aria-hidden="true">›</span></summary>
+   <div class="shop-history-detail"><span>Xem ID đơn hàng đầy đủ</span><div class="shop-history-ref"><code>${esc(o.order_reference)}</code><button type="button" class="btn alt sm" data-action="shop-copy-order-id" data-reference="${esc(o.order_reference)}">Sao chép</button></div>
+   <div class="shop-history-dates"><span>Báo đơn:</span><span>${esc(dt(o.created_at))}</span><span>Cập nhật:</span><span>${esc(dt(o.updated_at||o.created_at))}</span></div>
+   <p>${meta.summary}</p>
+   ${o.status==='rejected'?'<p>Không được cộng Lúa. Đơn hàng không đủ điều kiện nhận Lúa.</p>':shopOrderSteps(o.status)}
+   ${o.status==='provisional'?'<p>Lúa dự kiến nhận có thể tăng hoặc giảm. Chưa cộng vào ví Lúa.</p>':o.status==='pending'?'<p>Lúa: Chưa xác định</p>':''}
+   ${events.length?`<details class="shop-history-events"><summary>Xem lịch sử xử lý</summary><ol>${events.map(e=>`<li>${shopOrderMeta(e.status).text} · ${esc(dt(e.created_at))}</li>`).join('')}</ol></details>`:''}</div>
+  </details>`;
+ }).join('')}</div>`:'<p class="shop-new-muted">Chưa có đơn hàng nào.</p>'}
+ <p class="shop-new-muted" data-shop-filter-empty hidden>Không có đơn hàng ở trạng thái này.</p>
+ <p class="shop-history-count"><span data-shop-history-count>${fmt(orders.length)}</span> đơn hàng${total>orders.length?' · Hiển thị tối đa 150 đơn gần nhất':''}</p>
  </div>`;
 }
 
@@ -142,6 +138,7 @@ export async function adminShopOrdersPage(ctx){
 export async function handleShopOrderAction(action,el,ctx){
  const {toast,navigate,state,api}=ctx;
  if(action==='shop-order-history-open'){document.getElementById('modal-root').innerHTML='';if(state)state.shopHistoryTab='orders';await navigate('shop-orders');return true;}
+ if(action==='shop-copy-order-id'){await navigator.clipboard.writeText(el.dataset.reference||'');toast('Đã sao chép ID đơn hàng.');return true;}
  if(action==='shop-paste-id'){await pasteShopField(el,'id');return true;}
  if(action!=='shop-report-order')return false;
  const root=document.getElementById('modal-root');
