@@ -52,3 +52,43 @@ action=run('review',reject);decisionResolve(true);await new Promise(resolve=>set
 await run('review',approve);await run('review',reject);assert.equal(requests,1);
 apiResolve({ok:true});await action;assert.equal(lockSet.size,0);assert.equal(approve.disabled,false);
 console.log('PASS: single shared confirmation, cancel/reopen, prompt sequence, detached panel, duplicate review decisions and API lock.');
+
+const key=(type,name,id='')=>vm.runInContext('interactionKey('+[type,name,id].map(JSON.stringify).join(',')+')',context);
+const acquire=k=>{context.key=k;return vm.runInContext('beginInteraction(key)',context);};
+const pairs=[
+ [['click','withdraw-admin','A'],['click','withdraw-admin','A']],
+ [['submit','shop-order-provisional','A'],['submit','shop-order-reject','A']],
+ [['submit','shop-order-estimate','A'],['submit','shop-order-resolve','A']],
+ [['click','card-admin-approve','A'],['submit','card-deliver','A']],
+ [['click','card-admin-hold','A'],['click','card-admin-reject','A']],
+ [['click','shop-showcase-ready','A'],['click','shop-request-reject','A']],
+ [['click','shop-request-reject','A'],['submit','shop-fulfill','A']],
+ [['click','payout-account-delete','A'],['submit','payout-account','A']],
+ [['click','review','A'],['click','allow-app-retry','A']],
+ [['click','leave-link-return'],['submit','link-return-captcha']],
+ [['submit','withdraw'],['submit','card-redeem']],
+ [['submit','login'],['click','google-login']],
+ [['click','delete-task','A'],['submit','admin-task','A']],
+ [['click','delete-link-source','A'],['submit','link-source-save','A']],
+ [['submit','shop-direct-request'],['submit','shop-direct-request']],
+ [['submit','task-claim'],['submit','task-claim']],
+ [['submit','gmail-task-submit'],['submit','gmail-task-submit']],
+ [['click','checkin'],['click','checkin']],
+ [['click','card-telegram-start'],['click','card-telegram-unlink']]
+];
+for(const [a,b] of pairs){
+ const ka=key(...a),kb=key(...b);
+ assert.equal(ka,kb,a[1]+' must share lock with '+b[1]);
+ const release=acquire(ka);assert.equal(typeof release,'function');
+ for(let i=0;i<10;i++)assert.equal(acquire(kb),null);
+ release();const retry=acquire(kb);assert.equal(typeof retry,'function');release();assert.equal(acquire(ka),null);retry();
+}
+const firstRecord=acquire(key('submit','shop-order-resolve','A'));
+const otherRecord=acquire(key('submit','shop-order-reject','B'));
+assert.equal(typeof otherRecord,'function');firstRecord();otherRecord();
+assert.match(source,/const releaseInteraction=beginInteraction\(interactionKey\('click',act/);
+assert.match(source,/const releaseInteraction=beginInteraction\(interactionKey\('submit',kind/);
+assert.match(source,/finally\{releaseInteraction\(\);\}/);
+assert.match(source,/finally\{releaseInteraction\(\);if\(button&&button.isConnected\)/);
+assert.match(source,/if\(button\?\.disabled\|\|tlActiveDialog\?\.panel.isConnected\)return/);
+console.log('PASS: shared action/form locks, conflicting record operations, retry after release, independent records.');

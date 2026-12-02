@@ -26,3 +26,5 @@
 - Khi nâng cấp, sửa quy tắc cũ tại nguồn; hợp nhất CSS trùng và xóa mã đã bị thay thế sau khi kiểm tra nơi sử dụng. Không nối thêm lớp ghi đè vô hạn.
 - Kiểm tra thứ tự tải CSS, độ ưu tiên selector, breakpoint và các module liên quan. Giữ nguyên dữ liệu, chức năng, bảo mật; không xóa mã chưa xác minh là dư thừa.
 - Báo rõ phạm vi đã dọn, kiểm thử và phần chưa xác minh.
+
+- Mọi thao tác bất đồng bộ qua click/submit dùng khóa tương tác ổn định theo chức năng và hồ sơ, giữ đến khi API và cập nhật giao diện hoàn tất; giải phóng khi hủy hoặc lỗi. Các nút đối nghịch cùng hồ sơ dùng chung khóa. Không chia sẻ kết quả xác nhận dương tính cho lần bấm khác. Không thay thế kiểm tra giao dịch/idempotency phía máy chủ bằng khóa trình duyệt.
