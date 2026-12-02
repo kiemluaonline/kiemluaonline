@@ -2665,14 +2665,14 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const mock=link=>async()=>new Response(JSON.stringify({shortenedUrl:link}),{headers:{'Content-Type':'application/json'}});
  const dest='https://nhiemvu.click/';
  for(const [link,pattern] of [
-  ['http://example.com/get/a123',/HTTP, yêu cầu HTTPS/],
+  ['http://other.example/get/a123',/HTTP không đủ điều kiện/],
   ['https://www.example.com/get/a123',/có www/],
   ['https://other.example/get/a123',/tên miền khác/],
   ['https://example.com/get/a123#fragment',/fragment/],
   ['https://example.com:8443/get/a123',/cổng riêng/]
  ])await assert.rejects(()=>createSourceLink(source,dest,'',mock(link)),pattern);
- assert.equal((await createSourceLink(source,dest,'',mock('https://example.com/get/a123'))).alias,'a123');
- console.log('PASS: specific URL rejection messages; HTTPS and exact hostname protection unchanged.');
+ for(const scheme of ['http','https'])assert.deepEqual(await createSourceLink(source,dest,'',mock(scheme+'://example.com/get/a123')),{alias:'a123',shortUrl:'https://example.com/get/a123'});
+ console.log('PASS: HTTP/HTTPS response normalization and exact hostname protection.');
 }
 
 
@@ -2685,9 +2685,9 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   const result=await createSourceLink(source,dest,'',mock('http://trafficvn.com'+path));
   assert.deepEqual(result,{alias:'Ab123xy',shortUrl:'https://trafficvn.com'+path});
  }
- for(const link of ['http://other.example/get/Ab123xy','http://trafficvn.com:8080/get/Ab123xy','http://user@trafficvn.com/get/Ab123xy','http://trafficvn.com/get/Ab123xy#x','http://trafficvn.com/get/Ab123xy?x=1','http://trafficvn.com/other/Ab123xy'])await assert.rejects(()=>createSourceLink(source,dest,'',mock(link)),/HTTP, yêu cầu HTTPS/);
+ for(const link of ['http://other.example/get/Ab123xy','http://trafficvn.com:8080/get/Ab123xy','http://user@trafficvn.com/get/Ab123xy','http://trafficvn.com/get/Ab123xy#x','http://trafficvn.com/get/Ab123xy?x=1','http://trafficvn.com/other/Ab123xy'])await assert.rejects(()=>createSourceLink(source,dest,'',mock(link)),/HTTP không đủ điều kiện/);
  assert.equal((await createSourceLink({...source,id:'other'},dest,'',mock('http://trafficvn.com/get/Ab123xy'))).shortUrl,'https://trafficvn.com/get/Ab123xy');
- await assert.rejects(()=>createSourceLink({...source,host:'other.example',id:'trafficvn'},dest,'',mock('http://trafficvn.com/get/Ab123xy')),/HTTP, yêu cầu HTTPS/);
+ await assert.rejects(()=>createSourceLink({...source,host:'other.example',id:'trafficvn'},dest,'',mock('http://trafficvn.com/get/Ab123xy')),/HTTP không đủ điều kiện/);
  console.log('PASS: TrafficVN HTTPS normalization only for exact host and documented alias routes.');
 }
 
