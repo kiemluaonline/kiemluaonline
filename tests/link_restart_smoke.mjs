@@ -65,7 +65,15 @@ try{
  const next=await post(startPath,{restart_unreturned:true});assert.equal(next.status,200,JSON.stringify(next));
  assert.notEqual(next.data.attempt_id,first.data.attempt_id);assert.notEqual(next.data.task_url,first.data.task_url);
  assert.equal(calls,3);assert.equal((await listing()).link_24h_count,0);
- assert.equal((await post(returnPath,{link_session:first.data.attempt_id})).status,409);
+ const retired=await post(returnPath,{link_session:first.data.attempt_id});
+ assert.equal(retired.status,409);assert.equal(retired.data.link_session_retired,true);
+ assert.equal((await listing()).link_24h_count,0);
+ const staleAnswer=await post(returnPath,{link_session:first.data.attempt_id,answer:5});
+ assert.equal(staleAnswer.status,409);assert.equal(staleAnswer.data.link_session_retired,true);
+ const wrongBrowser=await call(returnPath,'POST',{link_session:first.data.attempt_id},member.cookie,ip,'b1234567-1234-4123-8123-123456789abc');
+ assert.equal(wrongBrowser.status,409);assert.equal(wrongBrowser.data.link_session_retired,undefined);
+ assert.equal(calls,3);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id=?').get(taskId).n,0);
  const landed=await post(returnPath,{link_session:next.data.attempt_id});assert.equal(landed.status,200,JSON.stringify(landed));
  assert.equal(landed.data.session_verified,true);assert.equal(landed.data.observed_ip_masked,'203.0.113.•••');
  assert.doesNotMatch(JSON.stringify(landed.data),/203\.0\.113\.211/);
