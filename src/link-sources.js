@@ -168,14 +168,18 @@ async function getJson(source,kind,values,token,fetcher){
   if(response.status>=300&&response.status<400)throw diagnostic('API trả chuyển hướng HTTP '+Number(response.status)+'. Cần URL API trực tiếp; không chuyển tiếp Token.');
   if(!response.ok)throw diagnostic('API trả HTTP '+Number(response.status)+'. '+([401,403].includes(response.status)?'Kiểm tra Token hoặc quyền truy cập API.':'Kiểm tra đường dẫn và trạng thái nhà cung cấp.'));
   const ct=response.headers.get('content-type')||'';
-  if(plain?!/^text\/plain(?:\s*;|$)/i.test(ct):!/\bapplication\/(?:[\w.+-]+\+)?json\b/i.test(ct))throw diagnostic(plain?'API chưa trả phản hồi text/plain đúng định dạng.':'API không khai báo Content-Type JSON. Kiểm tra có chọn Developer API JSON hay không.');
+  // Review ordinary may mislabel a JSON response. Parse strictly, never execute HTML,
+  // and keep all other providers and the existing URL/size/status checks unchanged.
+  const jsonContent=/\bapplication\/(?:[\w.+-]+\+)?json\b/i.test(ct);
+  const reviewFallback=kind==='create'&&isPcsReviewJson(source)&&(!ct||/^text\/(?:plain|html)(?:\s*;|$)/i.test(ct));
+  if(plain?!/^text\/plain(?:\s*;|$)/i.test(ct):!jsonContent&&!reviewFallback)throw diagnostic(plain?'API chưa trả phản hồi text/plain đúng định dạng.':'API không khai báo Content-Type JSON. Kiểm tra có chọn Developer API JSON hay không.');
   const reader=response.body?.getReader();
   if(!reader)throw diagnostic('API không trả dữ liệu.');
   let size=0,raw='';const decoder=new TextDecoder();
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536)throw diagnostic('JSON vượt giới hạn 64 KB.');raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
   if(plain){const link=raw.trim();if(!/^https:\/\/[^\s]+$/.test(link))throw diagnostic('API không trả một link HTTPS hợp lệ.');return link;}
-  let data;try{data=JSON.parse(raw);}catch{throw diagnostic('API trả nội dung không phải JSON hợp lệ.');}
+  let data;try{data=JSON.parse(raw);}catch{throw diagnostic(reviewFallback&&!jsonContent?'Review trả HTTP thành công nhưng nội dung không phải JSON hợp lệ. Kiểm tra API và quyền Review với nhà cung cấp. Không tạo lại tự động.':'API trả nội dung không phải JSON hợp lệ.');}
   if(data?.status==='error'||data?.success===false)throw diagnostic('Nhà cung cấp báo lỗi trong JSON. Kiểm tra Token, URL đích và quyền tạo link.');
   return data;
 }
