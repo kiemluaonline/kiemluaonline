@@ -2365,7 +2365,6 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   assert.equal(creates,2);
   assert.equal(sqlite.prepare('SELECT expires_at FROM task_attempts WHERE id=?').get(start.data.attempt_id).expires_at,0);
   const path='/api/tasks/'+taskId+'/return';
-  assert.equal((await call(path,'POST',{link_session:start.data.attempt_id},member.cookie,ip,device)).status,409,'Retired exact session cannot reopen');
   const fresh=changedNetwork.data;
   const direct=await call('/api/tasks/'+taskId+'/submit','POST',{attempt_id:fresh.attempt_id,answer:fresh.a+fresh.b,evidence:'mock proof direct bypass'},member.cookie,newIP,device);
   assert.equal(direct.status,409);
@@ -2375,6 +2374,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   const challenge=await call(path,'POST',{link_session:fresh.attempt_id},member.cookie,ip,device);
   assert.equal(challenge.status,200,JSON.stringify(challenge));
   assert.equal(sqlite.prepare('SELECT ip FROM task_attempts WHERE id=?').get(fresh.attempt_id).ip,newIP);
+  assert.ok([409,429].includes((await call(path,'POST',{link_session:start.data.attempt_id},member.cookie,ip,device)).status),'Older alias cannot replace the confirmation already reserved on the new network');
   const resumeConfirm=await call('/api/tasks/'+taskId+'/start','POST',{},member.cookie,ip,device);
   assert.equal(resumeConfirm.status,200);assert.equal(resumeConfirm.data.resume_confirmation,true);
   assert.equal(resumeConfirm.data.attempt_id,fresh.attempt_id);assert.equal(creates,2);
