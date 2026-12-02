@@ -316,3 +316,32 @@ assert.doesNotMatch(adminShop,/TikTok Shop Affiliate|Link TikTok Shop Affiliate/
 
 console.log('PASS: buyer-facing product cards and shopping page do not disclose affiliate arrangements.');
 console.log('PASS: direct product creation, one-time fulfillment, per-member notification, protected links and unchanged wallet.');
+
+// Direct requests use the same history and notifications without a migration or public product.
+{
+ const link='https://vt.tiktok.com/ZSDirect123/';
+ assert.equal((await call('/api/shop/requests','POST',{channel:'web',link:'https://evil.example/a'})).status,400);
+ const submitted=await call('/api/shop/requests','POST',{channel:'web',link});
+ assert.equal(submitted.status,201);
+ const rid=submitted.data.id;
+ const own=(await call('/api/shop')).data.requests.find(x=>x.id===rid);
+ assert.equal(own.channel,'web');assert.equal(own.requested_link,link);
+ assert.ok(!(await call('/api/shop','GET',undefined,'u2')).data.requests.some(x=>x.id===rid));
+ const a=(await call('/api/admin/shop','GET',undefined,'admin')).data.requests.find(x=>x.id===rid);
+ assert.equal(a.requested_link,link);assert.equal(a.channel,'web');
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_link',link},'u2')).status,403);
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_link',link:'https://evil.example/a'},'admin')).status,400);
+ const n=sql.prepare('SELECT COUNT(*) n FROM shop_products').get().n;
+ const reply='https://vt.tiktok.com/ZSReply123/';
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_link',link:reply},'admin')).status,200);
+ assert.equal((await call('/api/admin/shop/requests/'+rid,'POST',{status:'ready_link',link},'admin')).status,409);
+ assert.equal((await call('/api/shop')).data.requests.find(x=>x.id===rid).product_link,reply);
+ assert.equal((await call('/api/shop/alerts')).data.unread,1);
+ assert.equal((await call('/api/shop/alerts','GET',undefined,'u2')).data.unread,0);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM shop_products').get().n,n);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM wallet_entries').get().n,0);
+ const member=await shopPage({api:async()=> (await call('/api/shop')).data,esc:x=>String(x),state:{shopCategory:'all'}});
+ assert.match(member,/data-form="shop-direct-request"/);
+ assert.ok(member.includes(reply));
+ console.log('PASS: direct product request, private reply, ownership, notification, duplicate resolution and no wallet mutation.');
+}
