@@ -81,21 +81,33 @@ export function shopCard(product,esc){
 }
 
 
-export async function pasteShopField(el,kind,toast){
- const input=el.closest('form')?.querySelector(kind==='id'?'[name="order_reference"]':'[name="link"]');
- if(!input)return;
- try{
-  const raw=await navigator.clipboard.readText();
-  const value=kind==='id'?raw.trim().replace(/\s/g,''):raw.trim();
-  if(!value||value.length>(kind==='id'?64:900))throw new Error('invalid');
-  if(kind==='id'&&!/^[A-Za-z0-9_-]{8,64}$/.test(value))throw new Error('invalid');
-  if(kind==='link'){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||!(u.hostname==='tiktok.com'||u.hostname.endsWith('.tiktok.com')||u.hostname==='tiktokshop.com'||u.hostname.endsWith('.tiktokshop.com')))throw new Error('invalid');}
-  if(!input.isConnected)return;
-  input.value=value;
-  input.dispatchEvent(new Event('input',{bubbles:true}));
- }catch{
-  if(input.isConnected){input.focus();toast('Hãy chạm giữ ô nhập rồi chọn Dán.',true);}
+// Clipboard access is optional. A neutral, dedicated hint never changes the input row.
+export async function pasteShopField(el,kind){
+ const form=el.closest('form');
+ const input=form?.querySelector(kind==='id'?'[name="order_reference"]':'[name="link"]');
+ const hint=form?.querySelector('[data-shop-paste-hint]');
+ if(!input||!hint)return;
+ const original=input.value;
+ const message=text=>{
+  if(!input.isConnected||input.value!==original)return;
+  hint.textContent=text;
+  input.addEventListener('input',()=>{hint.textContent='';},{once:true});
+ };
+ let raw;
+ try{raw=await navigator.clipboard.readText();}
+ catch{message('Bạn có thể chạm giữ ô nhập để dán thủ công.');return;}
+ const value=kind==='id'?String(raw??'').trim().replace(/\s/g,''):String(raw??'').trim();
+ if(!value){message(kind==='id'?'Bạn chưa sao chép ID đơn hàng.':'Bạn chưa sao chép link sản phẩm.');return;}
+ let valid=value.length<=(kind==='id'?64:900);
+ if(kind==='id')valid=valid&&/^[A-Za-z0-9_-]{8,64}$/.test(value);
+ else{
+  try{const u=new URL(value);valid=valid&&u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&u.pathname!=='/'&&(u.hostname==='tiktok.com'||u.hostname.endsWith('.tiktok.com')||u.hostname==='tiktokshop.com'||u.hostname.endsWith('.tiktokshop.com'));}
+  catch{valid=false;}
  }
+ if(!valid){message(kind==='id'?'Hãy sao chép đúng ID đơn hàng trong TikTok Shop.':'Hãy sao chép đúng link sản phẩm TikTok Shop.');return;}
+ if(!input.isConnected||input.value!==original)return;
+ input.value=value;hint.textContent='';
+ input.dispatchEvent(new Event('input',{bubbles:true}));
 }
 export function shopHistoryTabs(active){
  return `<div class="shop-history-tabs" role="group" aria-label="Lịch sử mua sắm"><button type="button" data-action="shop-history-orders" aria-pressed="${active==='orders'}">Đơn hàng</button><button type="button" data-action="shop-history-requests" aria-pressed="${active==='requests'}">Yêu cầu</button></div>`;
@@ -126,7 +138,7 @@ export async function shopPage(ctx){
   <section class="shop-new-showcase" id="shop-showcase"><h2>🛍️ Mua hàng – Tích Lúa</h2><p>Tự chọn món bạn thích trên TikTok Shop.</p>${shopShowcaseLink(url,esc)}</section>
   ${fresh.length?`<div class="shop-new-notice" role="status">🔔 Có ${fresh.length} yêu cầu đã cập nhật. <button type="button" data-action="shop-history-requests">Xem yêu cầu ›</button></div>`:''}
   <section class="shop-direct-request" id="shop-request"><div class="shop-direct-head"><h2>🛍️ Mua theo yêu cầu</h2><button type="button" class="shop-new-text" data-action="shop-history-requests">◷ Lịch sử</button></div><p>Không thấy sản phẩm bạn muốn? Gửi link để Admin thêm vào trang trưng bày.</p>
-   <form data-form="shop-direct-request" class="shop-direct-form"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><input id="shop-direct-link" name="link" type="url" maxlength="900" required placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="button" class="shop-paste" data-action="shop-paste-link">Dán link</button><button type="submit" class="btn sm">Gửi ↗</button></form><small>✓ Không giới hạn số lượng yêu cầu</small></section>
+   <form data-form="shop-direct-request" class="shop-direct-form"><div class="shop-direct-fields"><label class="shop-direct-sr" for="shop-direct-link">Link sản phẩm TikTok Shop</label><input id="shop-direct-link" aria-describedby="shop-link-hint" name="link" type="url" maxlength="900" required placeholder="Nhập link sản phẩm..." autocomplete="off"><button type="button" class="shop-paste" data-action="shop-paste-link">Dán link</button><button type="submit" class="btn sm">Gửi ↗</button></div><div class="shop-paste-hint" id="shop-link-hint" data-shop-paste-hint role="status" aria-live="polite"></div></form><small>✓ Không giới hạn số lượng yêu cầu</small></section>
   <button type="button" class="shop-new-report" id="shop-report-order" data-action="shop-report-order"><span aria-hidden="true">📦</span><span><strong>Đã mua – Báo ID đơn hàng</strong><small>Mua hàng xong? Gửi ID để được xét Lúa.</small></span><b aria-hidden="true">›</b></button>
   <div class="shop-new-links"><button type="button" data-action="shop-history-orders">◷ Lịch sử mua sắm <b>›</b></button><details class="shop-new-guide"><summary>📖 Hướng dẫn &amp; quy định <b>›</b></summary>${guide.map(([title,body,img])=>`<details><summary>${title}</summary><p>${body}</p>${img}</details>`).join('')}</details></div>
   <p class="shop-new-policy">⚠️ Chỉ đơn hàng mua qua đúng trang trưng bày TikTok của Admin mới được xét Lúa.</p>
@@ -147,7 +159,7 @@ export async function adminShopPage(ctx){
 
 export async function handleShopAction(action,el,ctx){
   const {api,toast,navigate,state,esc}=ctx;
-  if(action==='shop-paste-link'){await pasteShopField(el,'link',toast);return true;}
+  if(action==='shop-paste-link'){await pasteShopField(el,'link');return true;}
   if(action==='shop-history-requests'||action==='shop-history-orders'){state.shopHistoryTab=action==='shop-history-requests'?'requests':'orders';await navigate('shop-orders');return true;}
   if(action==='shop-copy-link'){await navigator.clipboard.writeText(el.dataset.link||'');toast('Đã sao chép link.');return true;}
   if(action==='shop-showcase-ready'){

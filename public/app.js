@@ -1,6 +1,6 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-showcase-only';
-import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261202-showcase-only';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-paste-hint';
+import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261202-paste-hint';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
@@ -23,7 +23,7 @@ function tlAsk(message,initial,entry){
   const observer=new MutationObserver(()=>{if(!panel.isConnected)finish(entry?null:false);});
   cancel.onclick=()=>finish(entry?null:false);ok.onclick=()=>finish(entry?input.value:true);actions.append(cancel,ok);panel.append(actions);
   const target=anchor?.matches('form')?anchor.querySelector('button[type="submit"]'):anchor;
-  if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
+  if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.shop-direct-fields,.shop-order-paste-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
   observer.observe(document.body,{childList:true,subtree:true});panel.scrollIntoView({block:'nearest',behavior:'smooth'});(input||cancel).focus({preventScroll:true});
  });
 }

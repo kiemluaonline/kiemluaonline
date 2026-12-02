@@ -304,3 +304,42 @@ console.log('PASS: direct product creation, one-time fulfillment, per-member not
  const html=shopRequestHistory(own,x=>String(x));
  assert.ok(html.includes(url));assert.ok(!html.includes('ZSReply123'));assert.match(html,/Đã thêm/);
 }
+
+ // Clipboard states never show a red error or change the value on failure.
+ {
+  const {pasteShopField}=await import('../public/shop-ui.js');
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  let raw='',denied=false;
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{readText:async()=>{if(denied)throw Error('denied');return raw;}}}});
+  try{
+   for(const kind of ['id','link']){
+    let listener;
+    const hint={textContent:''};
+    const input={value:'',isConnected:true,addEventListener:(type,fn)=>{listener=fn;},dispatchEvent:()=>listener?.(),focus:()=>{throw Error('must not focus');}};
+    const el={closest:()=>({querySelector:q=>q==='[data-shop-paste-hint]'?hint:input})};
+    raw='';denied=false;
+    await pasteShopField(el,kind);
+    assert.match(hint.textContent,/Bạn chưa sao chép/);
+    assert.equal(input.value,'');
+    raw='not a valid clipboard value';
+    await pasteShopField(el,kind);
+    assert.match(hint.textContent,/Hãy sao chép đúng/);
+    assert.equal(input.value,'');
+    denied=true;await pasteShopField(el,kind);
+    assert.match(hint.textContent,/dán thủ công/);
+    denied=false;raw=kind==='id'?' 1234 567890 ':' https://vt.tiktok.com/ZS123456/ ';
+    await pasteShopField(el,kind);
+    assert.equal(input.value,kind==='id'?'1234567890':'https://vt.tiktok.com/ZS123456/');
+    assert.equal(hint.textContent,'');
+    raw='';await pasteShopField(el,kind);
+    assert.ok(input.value);
+    listener();assert.equal(hint.textContent,'');
+   }
+  }finally{if(previous)Object.defineProperty(globalThis,'navigator',previous);else delete globalThis.navigator;}
+  const css=readFileSync(new URL('../public/shop.css',import.meta.url),'utf8');
+  assert.match(css,/\.shop-direct-form\{display:grid/);
+  assert.match(css,/\.shop-direct-fields\{display:flex/);
+  assert.match(showcasePage,/<\/button><\/div><div class="shop-paste-hint"/);
+  assert.match(readFileSync(new URL('../public/shop-orders-ui.js',import.meta.url),'utf8'),/<\/button><\/div><div class="shop-paste-hint"/);
+  console.log('PASS: neutral clipboard hints for empty, invalid, denied, and valid ID/link; input row stays separate.');
+ }
