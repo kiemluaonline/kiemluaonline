@@ -3194,3 +3194,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  }
  console.log('PASS: retired return exits to fresh Link list without deleting another session recovery record.');
 }
+
+
+{
+ const source=frontendForWelcome.slice(frontendForWelcome.indexOf('async function benefits(){'),frontendForWelcome.indexOf('function withdrawalHistoryRows('));
+ for(const checked_today of [true,false]){
+  const render=new Function('api','heading','state','fmt','esc',source+'\nreturn benefits;')(async()=>({today:'2026-12-02',checked_today}),()=>'',{meta:{checkin_reward:20}},String,String);
+  const html=await render();
+  assert.match(html,/\+20 Lúa/);
+  assert.match(html,/Mỗi tài khoản chỉ được điểm danh một lần trong ngày/);
+  assert.doesNotMatch(html,/Điều kiện nhận thưởng|Admin có thể điều chỉnh mức quà|Nếu mức thưởng đang bằng 0/);
+  if(checked_today)assert.match(html,/Đã nhận/);else assert.match(html,/data-action="checkin"/);
+ }
+}
