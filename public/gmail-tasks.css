@@ -1,25 +1,35 @@
-/* Ordinary Gmail task cards, claim form and Admin review. */
-.task-card-gmail{border-color:#d9e5c9;background:linear-gradient(145deg,#fff,#f8fbf1)}
-.task-card-gmail .task-card-modern-icon{background:#edf5df;color:#2f754b;border:1px solid #dae7bc}
-.task-card-gmail .task-card-modern-action{background:linear-gradient(115deg,#176c50,#287e55);color:#fff}
-.gmail-task-modal{max-width:540px;max-height:90dvh;overflow-y:auto}
+/* Inline Gmail submission and history, with the existing green/gold brand. */
+.gmail-task-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:20px;align-items:start}
+.gmail-task-form{min-width:0;border-color:#d9e5c9;background:linear-gradient(145deg,#fff,#fbfdf8)}
 .gmail-task-heading{display:flex;align-items:center;gap:14px;margin-bottom:18px}
-.gmail-task-heading>span{display:grid;place-items:center;width:54px;height:54px;flex:0 0 54px;border-radius:16px;background:#eef7e9;color:#2d7547;font-size:29px;border:1px solid #d7e5bc}
+.gmail-task-heading>span{display:grid;place-items:center;width:50px;height:50px;flex:0 0 50px;border-radius:15px;background:#eef7e9;color:#2d7547;font-size:27px;border:1px solid #d7e5bc}
 .gmail-task-heading .eyebrow{font-size:11px;letter-spacing:.12em;color:#6a805f}
 .gmail-task-heading h3{margin:4px 0 0;line-height:1.35;overflow-wrap:anywhere}
 .gmail-task-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;color:#45604d}
 .gmail-task-pending{padding:12px 14px;background:#fff8e3;border:1px solid #ead9a6;border-radius:12px;color:#795e23;font-size:13px;line-height:1.6}
 .gmail-task-reward{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;border-radius:12px;background:#eef7e9;border:1px solid #dae7bc;color:#356143}
 .gmail-task-reward span{font-size:13px}.gmail-task-reward strong{font-size:18px}
-.gmail-task-modal form{display:grid;gap:16px;margin-top:18px}
-.gmail-task-modal .field,.gmail-task-editor .field{margin:0;min-width:0}
-.gmail-task-modal .field input,.gmail-review-credentials .field input{box-sizing:border-box;width:100%;min-height:46px;font-size:16px}
+.gmail-task-form form{display:grid;gap:16px;margin-top:18px}
+.gmail-task-form .field,.gmail-task-editor .field{margin:0;min-width:0}
+.gmail-task-form .field input,.gmail-review-credentials .field input{box-sizing:border-box;width:100%;min-height:46px;font-size:16px}
 .gmail-task-consent{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.65;color:#47604e}
 .gmail-task-consent input{width:20px;min-height:20px;flex:0 0 20px;margin-top:2px;accent-color:#2c7c49}
-.gmail-task-submit{width:100%;min-height:48px}
+.gmail-task-submit{width:100%;min-height:48px;background:linear-gradient(115deg,#176c50,#287e55);color:#fff}
+.gmail-task-history{margin-top:24px;min-width:0}
+.gmail-history-heading{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.gmail-history-heading>span{font-size:27px;color:#637f6b;background:#f0f5ec;padding:8px;border-radius:12px}
+.gmail-history-heading h3{margin:0 0 5px}.gmail-history-heading p{margin:0;font-size:13px;color:#6a8071}
+.gmail-history-list{display:grid;gap:12px}
+.gmail-history-item{padding:15px;border:1px solid #dce6d7;border-radius:13px;background:#fcfefa;min-width:0}
+.gmail-history-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.gmail-history-top strong{font-size:14px;overflow-wrap:anywhere;min-width:0}
+.gmail-history-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#708476;overflow-wrap:anywhere}
+.gmail-history-reward{font-size:12px;color:#577349;margin-top:10px}
+.gmail-history-empty{padding:18px 0;color:#708476;font-size:14px;line-height:1.6}
+.gmail-history-pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:18px;font-size:12px;color:#708476}
 .gmail-review-credentials{display:grid;gap:12px;margin:15px 0;padding:16px;border:1px solid #dce5c6;border-radius:14px;background:#f8fbf1;min-width:0}
 .gmail-review-credentials h4{margin:0;color:#356143;font-size:14px}
 .gmail-review-credentials .field{margin:0;min-width:0}
 .gmail-review-credentials label{display:grid;gap:6px;font-size:12px;color:#60735f}
 .gmail-review-credentials input[readonly]{background:white;color:#254c36;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-@media(max-width:480px){.gmail-task-modal{padding:20px 17px;border-radius:18px}.gmail-task-heading{gap:11px}.gmail-task-heading>span{width:46px;height:46px;flex-basis:46px;border-radius:13px}.gmail-task-heading h3{font-size:20px}.gmail-review-credentials{padding:13px}}
+@media(max-width:480px){.gmail-task-form{padding:20px 17px}.gmail-task-heading{gap:11px}.gmail-task-heading>span{width:46px;height:46px;flex-basis:46px;border-radius:13px}.gmail-task-heading h3{font-size:20px}.gmail-review-credentials{padding:13px}.gmail-history-item{padding:13px}}

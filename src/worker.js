@@ -1,4 +1,4 @@
-import { GMAIL_TASK_PREFIX, GMAIL_PROOF_PREFIX, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
+import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
 import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-rules.js';
 import { checkLinkProxy } from './link-proxy.js';
@@ -1183,6 +1183,42 @@ async function resolveTaskCategory(env,task) {
  const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('app_referral_code:'+task.id).first();
  return row?.value?'app':'other';
 }
+async function retainLegacyGmailPairs(env,scope,args){
+ const rows=await env.DB.prepare(`SELECT id,user_id,task_id,evidence FROM task_completions WHERE (${scope})
+  AND period_key NOT LIKE 'gmail:%' AND substr(evidence,1,15)='GMAIL_PROOF_V1|'`).bind(...args).all();
+ for(const c of rows.results){
+  const account=await openGmailProof(env,c.evidence,c);if(!account)continue;
+  const key=await gmailPairClaimKey(env,account.email,account.temporary_password);
+  await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING').bind(key,c.id).run();
+ }
+}
+async function submitGmailTask(env,req,me,task,body){
+ if(me.role!=='member')fail(403,'Chỉ thành viên được gửi nhiệm vụ Gmail.');
+ if(task.review_mode!=='manual')fail(409,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
+ const completionId=id();
+ const proof=await prepareGmailProof(env,body,{id:completionId,user_id:me.id,task_id:task.id},fail);
+ // Retain exact-pair deduplication for the previously deployed email-only claims.
+ const legacy=await env.DB.prepare('SELECT c.* FROM settings s JOIN task_completions c ON c.id=s.value WHERE s.key=?').bind(proof.legacyClaimKey).first();
+ if(legacy){
+  const previous=await openGmailProof(env,legacy.evidence,legacy);
+  if(previous&&previous.temporary_password===body.gmail_password)fail(409,'Gmail và mật khẩu này đã được gửi trước đó.');
+ }
+ // Gmail has no start, per-period, pending, network or browser quota. Each proof
+ // receives a distinct ledger reference; the transaction prevents repeated pairs.
+ const batch=await env.DB.batch([
+  env.DB.prepare(`INSERT INTO task_completions(id,user_id,task_id,period_key,status,reward,evidence,ip,device_code)
+   SELECT ?,?,t.id,?,'pending',t.reward,?,'','' FROM tasks t
+   WHERE t.id=? AND t.is_active=1 AND t.category='other' AND t.review_mode='manual'
+    AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value='1')
+    AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='member' AND status='active')
+    AND NOT EXISTS(SELECT 1 FROM settings WHERE key=?)`)
+   .bind(completionId,me.id,'gmail:'+completionId,proof.evidence,task.id,GMAIL_TASK_PREFIX+task.id,me.id,proof.claimKey),
+  env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,id FROM task_completions WHERE id=? ON CONFLICT(key) DO NOTHING`).bind(proof.claimKey,completionId)
+ ]);
+ if(!batch[0].meta?.changes)fail(409,'Gmail và mật khẩu đã được gửi, hoặc nhiệm vụ vừa thay đổi. Vui lòng kiểm tra lại.');
+ const saved=await env.DB.prepare('SELECT reward FROM task_completions WHERE id=? AND user_id=?').bind(completionId,me.id).first();
+ return json({ok:true,id:completionId,status:'pending',reward:saved.reward,message:'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn có thể tiếp tục gửi.'});
+}
 function period(task) { return task.repeat_policy === 'daily' ? vnDay() : '*'; }
 function validateTaskBody(b) {
   const title = str(b.title, 120), description = str(b.description, 1200), category = str(b.category, 20);
@@ -1850,11 +1886,28 @@ async function handler(req, env) {
     return json({ok:true,status:'pending',reward:task.reward,
       message:'Đã nhận yêu cầu xác minh. Đang chờ Admin đối soát; chưa cộng Lúa.'});
   }
+  if(m==='GET'&&p==='/api/tasks/gmail/history'){
+    const me=await auth(req,env);
+    const raw=u.searchParams.get('page')||'1',page=Number(raw),pageSize=20;
+    if(!/^\d+$/.test(raw)||!Number.isSafeInteger(page)||page<1||page>1000000)fail(400,'Trang lịch sử không hợp lệ.');
+    const rows=await env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.status,c.reward,c.evidence,c.created_at,c.reviewed_at,t.title
+      FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
+       AND (c.period_key LIKE 'gmail:%' OR substr(c.evidence,1,15)='GMAIL_PROOF_V1|' OR c.id IN
+        (SELECT value FROM settings WHERE key LIKE 'gmail_account_claim:%'))
+      ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?`).bind(me.id,pageSize+1,(page-1)*pageSize).all();
+    const submissions=[];
+    for(const c of rows.results.slice(0,pageSize)){
+      const proof=await openGmailProof(env,c.evidence,c);
+      submissions.push({id:c.id,task_id:c.task_id,title:c.title,gmail_email:proof?.email||'',status:c.status,reward:c.reward,created_at:c.created_at,reviewed_at:c.reviewed_at});
+    }
+    return json({submissions,page,page_size:pageSize,has_more:rows.results.length>pageSize});
+  }
   const startMatch = p.match(/^\/api\/tasks\/([^/]+)\/start$/);
   if (m === 'POST' && startMatch) {
     const me = await auth(req, env), task = await env.DB.prepare('SELECT * FROM tasks WHERE id=? AND is_active=1').bind(startMatch[1]).first();
     if (!task) fail(404, 'Nhiệm vụ không còn hoạt động.');
     task.category=await resolveTaskCategory(env,task);
+    if(task.category==='gmail')return json({category:'gmail',direct_submission:true,review_mode:'manual',reward:task.reward});
     // A returned attempt has already reserved a daily slot. Resume it before checking
     // new-start quotas; the existing CAPTCHA submission still enforces all claim quotas.
     if(task.category==='link'){
@@ -2014,24 +2067,23 @@ async function handler(req, env) {
     const me = await auth(req, env), body = await readBody(req, 260000), task = await env.DB.prepare('SELECT * FROM tasks WHERE id=? AND is_active=1').bind(submitMatch[1]).first();
     if (!task) fail(404, 'Nhiệm vụ đã ngừng hoạt động.');
     task.category=await resolveTaskCategory(env,task);
-    if(task.category==='gmail'&&task.review_mode!=='manual')fail(409,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
+    if(task.category==='gmail')return submitGmailTask(env,req,me,task,body);
     const attempt = await env.DB.prepare('SELECT * FROM task_attempts WHERE id=? AND user_id=? AND task_id=?')
       .bind(str(body.attempt_id, 60), me.id, task.id).first();
     if (!attempt || attempt.consumed_by || attempt.expires_at <= now()) fail(410, 'Phiên nhiệm vụ hết hạn. Vui lòng mở lại nhiệm vụ.');
     if(task.category==='link'&&(task.review_mode==='manual'||attempt.available_at<0||(await getTaskSource(env,task.id)).creation==='api'||await getAttemptSource(env,attempt.id)))fail(409,'Nhiệm vụ Link phải xác nhận qua trang đích.');
     if (task.category === 'video' && now() < attempt.available_at) fail(425, 'Chưa đủ thời gian thực hiện nhiệm vụ.', { remaining_seconds: Math.ceil((attempt.available_at - now()) / 1000) });
-    if (!['app','gmail'].includes(task.category) && (Number(body.answer) !== attempt.captcha_a + attempt.captcha_b || !/^\d+$/.test(String(body.answer)))) {
+    if (task.category!=='app' && (Number(body.answer) !== attempt.captcha_a + attempt.captcha_b || !/^\d+$/.test(String(body.answer)))) {
       const a = rand(), b = rand();
       await env.DB.prepare('UPDATE task_attempts SET captcha_a=?,captcha_b=? WHERE id=? AND consumed_by IS NULL').bind(a, b, attempt.id).run();
       await event(env, req, 'captcha_wrong', me.id, `task:${task.id}`);
       fail(422, 'Phép tính chưa đúng. Hãy giải phép tính mới.', { a, b });
     }
     const completionId = id();
-    const gmailProof=task.category==='gmail'?await prepareGmailProof(env,body,{id:completionId,user_id:me.id,task_id:task.id},fail):null;
     const colorSortNoPhoto = await isColorSortReferralTask(env, task);
     const simpleApp=await appSimpleConfirmation(env,task);
-    const evidence = gmailProof?gmailProof.evidence:colorSortNoPhoto ? COLOR_SORT_NO_PHOTO : simpleApp?'[APP_CONFIRM_V1] Thành viên xác nhận đã thực hiện hướng dẫn. Chờ Admin xét duyệt.':task.category === 'app' ? appPhotoEvidence(body.evidence, body.photo) : str(body.evidence, 2000);
-    if (!['app','gmail'].includes(task.category) && task.review_mode === 'manual' && evidence.length < 12) fail(400, 'Nhiệm vụ này cần bằng chứng ít nhất 12 ký tự.');
+    const evidence = colorSortNoPhoto ? COLOR_SORT_NO_PHOTO : simpleApp?'[APP_CONFIRM_V1] Thành viên xác nhận đã thực hiện hướng dẫn. Chờ Admin xét duyệt.':task.category === 'app' ? appPhotoEvidence(body.evidence, body.photo) : str(body.evidence, 2000);
+    if (task.category!=='app' && task.review_mode === 'manual' && evidence.length < 12) fail(400, 'Nhiệm vụ này cần bằng chứng ít nhất 12 ký tự.');
     if(task.category==='link'&&attempt.ip!==clientIP(req))
       fail(409,'IP mạng thay đổi trong lúc thực hiện link. Hãy mở nhiệm vụ lại trên mạng hiện tại.');
     const settings=await getSettings(env);
@@ -2040,10 +2092,10 @@ async function handler(req, env) {
       fail(409,'Mã trình duyệt thay đổi trong lúc làm nhiệm vụ link. Vui lòng mở lại trên cùng trình duyệt.');
     const link=await linkIPQuota(env,req,me.id,task,settings,'submit');
     const browserLink=await linkBrowserQuota(env,req,me.id,task,settings,'submit');
-    const status = task.category==='gmail'||task.review_mode === 'manual' ? 'pending' : 'approved';
+    const status = task.review_mode === 'manual' ? 'pending' : 'approved';
     const completionPeriod=link.perTask>1?'link24:'+completionId:period(task);
     const batch = await env.DB.batch([
-      env.DB.prepare(TASK_CLAIM_UPDATE+(gmailProof?' AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?)':''))
+      env.DB.prepare(TASK_CLAIM_UPDATE)
         .bind(completionId, attempt.id, me.id, now(), now(), task.category,
           quota.maxUser,me.id,quota.day,quota.maxUser,
           quota.maxIP,quota.ip,me.id,quota.day,quota.maxIP,
@@ -2052,7 +2104,7 @@ async function handler(req, env) {
           link.owner,link.ip,me.id,
           link.perTask,me.id,task.id,link.perTask,
           browserLink.enabled,browserLink.code,browserLink.limit,
-          browserLink.owner,browserLink.code,me.id,...(gmailProof?[gmailProof.claimKey]:[])),
+          browserLink.owner,browserLink.code,me.id),
       env.DB.prepare(`INSERT OR IGNORE INTO task_completions
         (id,user_id,task_id,period_key,status,reward,evidence,ip,device_code)
         SELECT ?,?,?,?,?,?,?,?,? FROM task_attempts
@@ -2063,8 +2115,7 @@ async function handler(req, env) {
         SELECT ?,?,?,?,'task',? WHERE EXISTS
         (SELECT 1 FROM task_completions WHERE id=? AND status='approved')
         ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`)
-        .bind(id(), me.id, task.reward, `Nhiệm vụ: ${task.title}`, completionId, completionId),
-      ...(gmailProof?[env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,id FROM task_completions WHERE id=? ON CONFLICT(key) DO NOTHING`).bind(gmailProof.claimKey,completionId)]:[])
+        .bind(id(), me.id, task.reward, `Nhiệm vụ: ${task.title}`, completionId, completionId)
     ]);
     if ((batch[0].meta?.changes || 0) < 1 || (batch[1].meta?.changes || 0) < 1) {
       if(task.category==='link'){
@@ -2602,6 +2653,7 @@ async function handler(req, env) {
       const categoryWhere=b.category==='archive'?`(${effectiveCategory}) NOT IN ('link','app','gmail')`:`(${effectiveCategory})=?`;
       const scope=`status=? AND evidence<>? AND id IN (SELECT c.id FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE ${categoryWhere})${single?' AND id=?':''}`;
       const args=[b.status,ADMIN_REVIEW_CLEARED,...(b.category==='archive'?[]:[b.category]),...(single?[b.id]:[])];
+      await retainLegacyGmailPairs(env,scope,args);
       // One atomic statement: a changed count cannot partially clear a selection.
       const result=await env.DB.prepare(`UPDATE task_completions SET evidence=? WHERE ${scope}
         AND (SELECT COUNT(*) FROM task_completions WHERE ${scope})=?`)
@@ -2615,6 +2667,7 @@ async function handler(req, env) {
     if(m==='POST' && eraseProof){
       const b=await readBody(req);
       if(b.confirm!=='DELETE_EVIDENCE')fail(400,'Cần xác nhận xóa bằng chứng.');
+      await retainLegacyGmailPairs(env,"id=? AND status IN ('approved','rejected')",[eraseProof[1]]);
       const result=await env.DB.prepare(`UPDATE task_completions SET evidence=?
         WHERE id=? AND status IN ('approved','rejected')
         AND evidence NOT IN ('',?,?)`)

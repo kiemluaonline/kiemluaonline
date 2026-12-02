@@ -1386,6 +1386,7 @@ function renderMemberTaskCard(t){
  </article>`;
 }
 async function tasks(){
+ if(state.taskFilter==='gmail')return gmailTasksPage();
  const [data,stats]=await Promise.all([api('/api/tasks'),api('/api/task-dashboard')]);
  state.memberTasks=data.tasks;
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
@@ -1683,7 +1684,6 @@ function sourceVerificationHint(source,creation,verification='manual'){
  return 'Chỉ tự cộng Lúa khi đủ điều kiện, đúng 1 View; các trường hợp khác chờ Admin.';
 }
 
-let gmailClaimPending=null;
 function clearGmailTaskInputs(root=document){
  for(const input of root.querySelectorAll('[data-gmail-private]')){input.value='';input.defaultValue='';input.removeAttribute('value');}
 }
@@ -1693,7 +1693,7 @@ function gmailTaskForm(task={}){
  ${field('title','Tên nhiệm vụ',task.title||'','required minlength="3"')}
  <div class="field"><label for="description">Hướng dẫn</label><textarea id="description" name="description">${esc(task.description||'')}</textarea></div>
  ${field('reward','Thưởng (Lúa)',task.reward??'','type="number" min="1" max="10000000" required')}
- ${select('repeat_policy','Lặp lại',[['once','Mỗi người một lần'],['daily','Mỗi ngày một lần']],task.repeat_policy||'once')}
+ <input type="hidden" name="repeat_policy" value="once"><p class="note">Không giới hạn lượt gửi. Hồ sơ đang chờ duyệt không ngăn thành viên gửi tiếp.</p>
  ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
  <p class="note">Thành viên gửi tài khoản và mật khẩu Gmail. Admin duyệt thì Lúa được cộng vào ví.</p>
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?'<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button>':''}</div></form>`;
@@ -1870,14 +1870,14 @@ async function adminTasks(){
  const edit=state.taskEdit?selected.find(x=>x.id===state.taskEdit):null;
  const rows=selected.map(t=>{
   const max=Math.max(1,Math.min(20,Number(t.link_24h_limit)||1));
-  const quota=t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
+  const quota=t.category==='gmail'?'Không giới hạn lượt gửi':t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
   const provider=t.category==='link'&&t.link_source_id?(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id):'';
   const mode=t.category==='link'?(t.link_source_creation==='api'?(sourceMethods.find(([method])=>method===t.link_source_method)?.[1]||sourceCreationLabel(sources.find(s=>s.id===t.link_source_id))):'Link thủ công'):t.category==='gmail'?'Gmail':'App';
   return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
    <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
    <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
    <div class="admin-task-today">Hôm nay: ${fmt(t.submitted_today)} gửi · ${fmt(t.pending_today)} chờ duyệt</div>
-   <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
+   <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.category==='gmail'?'Không giới hạn lượt gửi':t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
    ${t.category==='link'&&t.link_source_id?`<div>Kiểm tra: ${esc(({manual:'Admin đối soát',api_view:'API kiểm tra lượt',api_auto:'API tự động xét thưởng'})[t.link_source_verification]||'Admin đối soát')}</div>`:''}
    ${t.category==='link'&&t.review_mode!=='manual'?'<div class="red">⚠ Link tự quay về cần duyệt tay; không cộng Lúa chỉ bằng CAPTCHA.</div>':''}</div></details>
    <div class="admin-task-actions"><button type="button" class="btn alt sm" data-action="edit-task" data-id="${esc(t.id)}">Sửa</button>
@@ -2458,8 +2458,6 @@ async function startTask(taskId,restartUnreturned=false){
  // Ignore duplicate taps while the same start request is being processed.
  if(state.taskStartInFlight)return;
  state.taskStartInFlight=true;
- const startSequence=navigationSequence,startUser=state.me?.user?.id;
- const startingGmail=state.memberTasks.some(t=>t.id===taskId&&t.category==='gmail');gmailStartPending=startingGmail;
  // Không báo đã khởi tạo trước khi server xác nhận phiên nhiệm vụ thành công.
  renderTaskStartProgress(taskId);
  try{
@@ -2480,7 +2478,6 @@ async function startTask(taskId,restartUnreturned=false){
    renderTaskStartProgress(taskId);
    data=await api(path,'POST',{...body,turnstile_token:token},linkSignals);
   }
-  if(data?.category==='gmail'&&(!gmailStartPending||navigationSequence!==startSequence||state.view!=='tasks'||state.me?.user?.id!==startUser)){const staleRoot=document.getElementById('modal-root');if(staleRoot?.querySelector('.task-start-cover'))staleRoot.innerHTML='';return;}
   if(!data?.attempt_id)throw new Error('Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.');
   const autoOpenLink=data.category==='link'&&data.review_mode==='manual';
   const url=autoOpenLink?String(data.task_url||''):'';
@@ -2494,68 +2491,82 @@ async function startTask(taskId,restartUnreturned=false){
   }
   state.attempt={...data,taskId};renderAttemptModal();if(data.resumed)toast('Đã khôi phục phiên App đang làm. Bạn có thể gửi xác nhận.');
  }catch(error){
-  if(startingGmail&&(!gmailStartPending||navigationSequence!==startSequence||state.view!=='tasks'||state.me?.user?.id!==startUser))return;
   // Khi lỗi, trở lại bảng quy tắc để thử lại, không để người dùng mắc kẹt trong spinner.
   const root=document.getElementById('modal-root');
   if(root?.querySelector('.task-start-cover'))root.innerHTML='';
   if(state.pendingTaskRules===taskId)showTaskRules(taskId);
   throw error;
  }finally{
-  state.taskStartInFlight=false;gmailStartPending=false;
+  state.taskStartInFlight=false;
  }
 }
 
-let gmailStartPending=false;
+let gmailHistoryRequest=0,gmailContextGeneration=0;
 function clearGmailTaskContext(){
+ gmailContextGeneration++;
  clearGmailTaskInputs();
- const root=document.getElementById('modal-root');
- if(root?.querySelector('[data-gmail-claim]')||gmailStartPending&&root?.querySelector('.task-start-cover'))root.innerHTML='';
  if(state.attempt?.category==='gmail')state.attempt=null;
- gmailStartPending=false;
 }
-function renderGmailTaskModal(a){
- const task=state.memberTasks.find(t=>t.id===a.taskId)||{};
- const root=document.getElementById('modal-root');clearGmailTaskInputs(root);
- root.innerHTML=`<div class="modal-cover"><section class="modal gmail-task-modal" role="dialog" aria-modal="true" aria-label="Gửi nhiệm vụ Gmail"><button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
- <div class="gmail-task-heading"><span aria-hidden="true">✉</span><div><span class="eyebrow">NHIỆM VỤ GMAIL</span><h3>${esc(task.title||'Nhiệm vụ Gmail')}</h3></div></div>
+function renderGmailSubmissionForm(task){
+ const suffix=esc(task.id);
+ return `<section class="card gmail-task-form"><div class="gmail-task-heading"><span aria-hidden="true">✉</span><div><span class="eyebrow">NHIỆM VỤ GMAIL</span><h3>${esc(task.title)}</h3></div></div>
  ${task.description?`<p class="gmail-task-description">${esc(task.description)}</p>`:''}
  <div class="gmail-task-reward"><span>Thưởng khi được duyệt</span><strong>🌾 ${fmt(task.reward)} Lúa</strong></div>
- <p class="gmail-task-pending">Gửi nhiệm vụ để Admin kiểm tra. Chưa cộng Lúa khi đang chờ duyệt.</p>
- <form data-form="task-claim" data-gmail-claim autocomplete="off">
- ${field('gmail_email','Tài khoản Gmail','','type="email" inputmode="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" data-gmail-private')}
- ${field('gmail_password','Mật khẩu Gmail','','type="password" required minlength="8" maxlength="128" autocomplete="new-password" autocapitalize="none" spellcheck="false" data-gmail-private')}
+ <p class="gmail-task-pending">Gửi nhiệm vụ để Admin kiểm tra. Bạn có thể gửi tiếp trong lúc chờ duyệt.</p>
+ <form data-form="gmail-task-submit" data-task-id="${suffix}" autocomplete="off">
+ <div class="field"><label for="gmail-email-${suffix}">Tài khoản Gmail</label><input id="gmail-email-${suffix}" name="gmail_email" type="email" inputmode="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" data-gmail-private></div>
+ <div class="field"><label for="gmail-password-${suffix}">Mật khẩu Gmail</label><input id="gmail-password-${suffix}" name="gmail_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" autocapitalize="none" spellcheck="false" data-gmail-private></div>
  <label class="gmail-task-consent"><input name="gmail_consent" type="checkbox" value="1" required><span>Tôi tạo tài khoản này, có quyền bàn giao và tự nguyện gửi thông tin cho Admin xét duyệt.</span></label>
- <button class="btn gmail-task-submit" type="submit">Gửi nhiệm vụ →</button></form></section></div>`;
+ <button class="btn gmail-task-submit" type="submit">Gửi nhiệm vụ →</button></form></section>`;
 }
-async function submitGmailTaskClaim(a,b,form){
- if(gmailClaimPending===a){clearGmailTaskInputs(form);b.gmail_password='';b.gmail_email='';return;}
- gmailClaimPending=a;
- const sequence=navigationSequence,userId=state.me?.user?.id;
- const current=()=>sequence===navigationSequence&&state.view==='tasks'&&state.me?.user?.id===userId&&state.attempt===a;
+function renderGmailTaskHistory(data){
+ if(data?.load_error)return `<div class="gmail-history-empty"><p>Chưa tải được lịch sử gửi.</p><button class="btn alt" data-action="gmail-history-page" data-page="1">Thử lại</button></div>`;
+ const rows=data?.submissions||[],page=Number(data?.page)||1;
+ return `${rows.length?`<div class="gmail-history-list">${rows.map(c=>`<article class="gmail-history-item"><div class="gmail-history-top"><strong>${esc(c.gmail_email||'Chưa đọc được địa chỉ Gmail')}</strong>${chip(c.status)}</div><div class="gmail-history-meta"><span>${esc(c.title)}</span><time>${dt(c.created_at)}</time></div><div class="gmail-history-reward">🌾 ${fmt(c.reward)} Lúa${c.status==='pending'?' · Thưởng khi được duyệt':c.status==='rejected'?' · Không cộng thưởng':' · Đã cộng thưởng'}</div></article>`).join('')}</div>`:'<p class="gmail-history-empty">Bạn chưa gửi hồ sơ Gmail nào.</p>'}
+ <div class="gmail-history-pagination"><button class="btn alt sm" data-action="gmail-history-page" data-page="${page-1}" ${page<=1?'disabled':''}>‹ Trước</button><span>Trang ${fmt(page)}</span><button class="btn alt sm" data-action="gmail-history-page" data-page="${page+1}" ${data?.has_more?'':'disabled'}>Sau ›</button></div>`;
+}
+async function gmailTasksPage(){
+ const [data,history]=await Promise.all([api('/api/tasks'),api('/api/tasks/gmail/history?page=1').catch(()=>({load_error:true}))]);
+ state.memberTasks=data.tasks;
+ const tasks=data.tasks.filter(t=>t.category==='gmail');
+ return `${heading('Nhiệm vụ Gmail','Gửi thông tin trực tiếp. Mỗi hồ sơ được Admin xét duyệt riêng.')}
+ <div class="gmail-task-forms">${tasks.length?tasks.map(renderGmailSubmissionForm).join(''):empty('Hiện chưa có nhiệm vụ Gmail','Admin cần tạo và bật nhiệm vụ để nhận hồ sơ.')}</div>
+ <section class="card gmail-task-history"><div class="gmail-history-heading"><span aria-hidden="true">◷</span><div><h3>Lịch sử Gmail đã gửi</h3><p>Theo dõi kết quả xét duyệt từng hồ sơ.</p></div></div><div id="gmail-task-history-content">${renderGmailTaskHistory(history)}</div></section>`;
+}
+async function refreshGmailTaskHistory(page=1){
+ const root=document.getElementById('gmail-task-history-content');if(!root)return;
+ const sequence=navigationSequence,userId=state.me?.user?.id,generation=gmailContextGeneration,request=++gmailHistoryRequest;
+ const current=()=>generation===gmailContextGeneration&&request===gmailHistoryRequest&&sequence===navigationSequence&&state.view==='tasks'&&state.taskFilter==='gmail'&&state.me?.user?.id===userId&&document.getElementById('gmail-task-history-content')===root;
+ try{const result=await api('/api/tasks/gmail/history?page='+encodeURIComponent(page));if(current())root.innerHTML=renderGmailTaskHistory(result);}
+ catch{if(current())root.innerHTML=renderGmailTaskHistory({load_error:true});}
+}
+async function submitGmailTaskForm(form,b){
+ const taskId=form.dataset.taskId,sequence=navigationSequence,userId=state.me?.user?.id,generation=gmailContextGeneration;
+ const inputs=[...form.querySelectorAll('[data-gmail-private]')];
+ const current=()=>generation===gmailContextGeneration&&sequence===navigationSequence&&state.view==='tasks'&&state.taskFilter==='gmail'&&state.me?.user?.id===userId&&form.isConnected;
  let body;
  try{
   const email=String(b.gmail_email||'').trim();
   if(!/^[^\s@]+@gmail\.com$/i.test(email))throw new Error('Nhập địa chỉ @gmail.com hợp lệ.');
   if(typeof b.gmail_password!=='string'||b.gmail_password.length<8||b.gmail_password.length>128)throw new Error('Mật khẩu Gmail cần từ 8 đến 128 ký tự.');
   if(b.gmail_consent!=='1')throw new Error('Vui lòng xác nhận quyền bàn giao tài khoản trước khi gửi.');
-  body={attempt_id:a.attempt_id,gmail_email:email,gmail_password:b.gmail_password,gmail_consent:true};
-  const pending=api('/api/tasks/'+encodeURIComponent(a.taskId)+'/submit','POST',body);
+  body={gmail_email:email,gmail_password:b.gmail_password,gmail_consent:true};
+  for(const input of inputs)input.disabled=true;
+  const pending=api('/api/tasks/'+encodeURIComponent(taskId)+'/submit','POST',body);
   clearGmailTaskInputs(form);body.gmail_password='';body.gmail_email='';b.gmail_password='';b.gmail_email='';
   const result=await pending;if(!current())return;
-  await refreshMe();if(!current())return;
-  state.attempt=null;document.getElementById('modal-root').innerHTML='';
-  const navigation=navigate('tasks'),nextSequence=navigationSequence;await navigation;
-  if(nextSequence===navigationSequence&&state.view==='tasks'&&state.me?.user?.id===userId)renderTaskResultModal(result);
+  if(result.status!=='pending'||!result.id)throw new Error('Chưa nhận được xác nhận gửi hồ sơ. Vui lòng kiểm tra lịch sử.');
+  form.reset();inlineToast(form,'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn có thể tiếp tục gửi.');
+  void refreshGmailTaskHistory(1);
  }catch(error){if(current())throw error;}
  finally{
-  clearGmailTaskInputs(form);b.gmail_password='';b.gmail_email='';
-  if(body){body.gmail_password='';body.gmail_email='';}if(gmailClaimPending===a)gmailClaimPending=null;
+  clearGmailTaskInputs(form);for(const input of inputs)input.disabled=false;b.gmail_password='';b.gmail_email='';
+  if(body){body.gmail_password='';body.gmail_email='';}
  }
 }
 
 function renderAttemptModal(){
  const a=state.attempt;if(!a)return;
- if(a.category==='gmail'){renderGmailTaskModal(a);return;}
  const remain=a.category==='video'?Math.max(0,Math.ceil((a.available_at-Date.now())/1000)):0;
  const root=document.getElementById('modal-root');
  root.innerHTML=`<div class="modal-cover"><section class="modal"><button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
@@ -2937,7 +2948,8 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='logout'){clearGmailTaskContext();setMenuOpen(false);await api('/api/auth/logout','POST',{});clearMenuMemory();rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
   if(act==='resume-link-confirmation'){await startTask(el.dataset.id);return;}
-  if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(['app','gmail'].includes(t?.category)){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
+  if(act==='gmail-history-page'){await refreshGmailTaskHistory(Number(el.dataset.page)||1);return;}
+  if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(t?.category==='app'){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
   if(act==='cancel-task-rules'){
    state.pendingTaskRules=null;document.getElementById('modal-root').innerHTML='';return;
   }
@@ -3160,12 +3172,13 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 app.addEventListener('submit',async e=>{
  const form=e.target.closest('form[data-form]');if(!form)return;
  e.preventDefault();const kind=form.dataset.form,button=form.querySelector('button[type="submit"]');
- if(kind==='task-claim'&&state.attempt?.category==='gmail'&&button?.disabled)return;
+ if(kind==='gmail-task-submit'&&button?.disabled)return;
  const b=formData(form);
  const toast=(msg,bad=false)=>inlineToast(form,msg,bad);
  if(kind==='link-source-test'&&button?.disabled)return;
  if(button)button.disabled=true;
  try{
+  if(kind==='gmail-task-submit'){await submitGmailTaskForm(form,b);return;}
   if(kind==='link-return-captcha'){
    const c=state.returnChallenge;
    if(!c)throw new Error('Phiên xác minh không còn. Hãy mở lại nhiệm vụ.');
@@ -3270,7 +3283,6 @@ app.addEventListener('submit',async e=>{
   if(kind==='task-claim'){
     const a=state.attempt;
     if(!a)throw new Error('Phiên nhiệm vụ không còn.');
-    if(a.category==='gmail'){await submitGmailTaskClaim(a,b,form);return;}
     const photo=a.category==='app'&&!a.app_no_photo&&!a.app_simple_confirmation?await shrinkAppProof(b.photo):'';
     const r=await api('/api/tasks/'+encodeURIComponent(a.taskId)+'/submit','POST',{
       attempt_id:a.attempt_id,answer:b.answer,evidence:b.evidence||'',...(a.category==='app'?{photo}:{}) });
