@@ -1027,4 +1027,5 @@ window.TramExtraTranslations = {
   "Lọc trạng thái đơn hàng": "Lim daim xaj raws qhov xwm txheej",
   "Quay lại mua sắm": "Rov mus yuav khoom",
   "Lúa dự kiến nhận có thể tăng hoặc giảm. Chưa cộng vào ví Lúa.": "Lúa kwv yees yuav nce lossis nqis tau. Tseem tsis tau ntxiv rau hnab nyiaj Lúa.",
+  "Đã gửi thành công. Xem phản hồi ở Lịch sử yêu cầu.": "Xa tiav lawm. Saib lus teb hauv keeb kwm kev thov.",
 };
