@@ -2,8 +2,3 @@
 # Chọn chuỗi bí mật mạnh, KHÔNG đăng công khai, KHÔNG tải lên GitHub.
 SETUP_KEY="DAN_MOT_CHUOI_BI_MAT_NGAU_NHIEN_IT_NHAT_32_KY_TU"
 DEVICE_SALT="DAN_MOT_CHUOI_NGAU_NHIEN_KHAC_IT_NHAT_32_KY_TU"
-
-# Tiếp nhận Gmail: 2 khóa riêng, mỗi khóa là 32 byte ngẫu nhiên, mã hóa base64.
-# Để trống thì mục Gmail không cho gửi. Không dùng DEVICE_SALT thay cho khóa.
-GMAIL_CREDENTIAL_KEY=""
-GMAIL_EMAIL_KEY=""

@@ -8,7 +8,6 @@ import { adminOperationsPage, adminOverviewPage } from '../public/admin-dashboar
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url),'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0006_payout_accounts.sql', import.meta.url),'utf8'));
-sqlite.exec(readFileSync(new URL('../migrations/0010_gmail_submissions.sql', import.meta.url),'utf8'));
 class Statement {
   constructor(q){ this.q=q;this.values=[]; }
   bind(...args){ this.values=args;return this; }
@@ -1757,8 +1756,8 @@ assert.match(rulesOverlay,/data-action="cancel-task-rules"/);
 assert.match(rulesOverlay,/data-action="confirm-task-rules"/);
 assert.doesNotMatch(rulesOverlay,/\/api\/tasks\//,
  'Mở bảng lưu ý không tạo phiên nhiệm vụ hay tiêu hao lượt');
-assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(t\?\.category==='app'\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
- 'Chỉ nhiệm vụ App mở trực tiếp; nhiệm vụ Link và các loại khác vẫn phải mở thông báo trước');
+assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(\['app','gmail'\]\.includes\(t\?\.category\)\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
+ 'App và Gmail mở biểu mẫu trực tiếp; Link vẫn phải mở thông báo trước');
 assert.match(rulesSource,/if\(act==='confirm-task-rules'\)/);
 assert.match(rulesSource,/await startTask\(taskId,true\)/,
  'Chỉ bắt đầu phiên nhiệm vụ khi thành viên xác nhận');
@@ -1871,13 +1870,13 @@ assert.doesNotMatch(taskTabsView,/\['other','Khác'\]/);
 assert.doesNotMatch(taskTabsView,/\['all','Tất cả'\]|\['video','🎬 Video'\]/,
  'Neither All nor Video filter should be visible to members');
 assert.match(taskTabsCode,/taskFilter:'link'/,'Link should be the default task tab');
-assert.match(taskTabsView,/\['app','link'\]\.includes\(t\.category\)/,
+assert.match(taskTabsView,/\['app','link','gmail'\]\.includes\(t\.category\)/,
  'Do not display video tasks in remaining member tabs');
-assert.match(taskTabsCode,/\['app','link'\]\.includes\(el\.dataset\.filter\)/,
- 'Only App and Link filters can be selected');
+assert.match(taskTabsCode,/\['app','link','gmail'\]\.includes\(el\.dataset\.filter\)/,
+ 'Only App, Link and Gmail filters can be selected');
 assert.match(taskTabsCode,/function renderMemberTaskCard\(t\)/,
  'Existing member task card design must remain unchanged');
-console.log('PASS: member task tabs show App and Link only, with Link default and no video tasks.');
+console.log('PASS: member task tabs show App, Link and Gmail, with Link default and no legacy video/other tasks.');
 
 const cleanedReturnClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const cleanedReturnMethod=cleanedReturnClient.slice(
@@ -2051,7 +2050,7 @@ assert.match(outcomeI18n,/"Chờ Admin duyệt":/);
 console.log('PASS: styled task outcome dialog selects green only for approved with real reward, amber for Admin pending, mobile controls and Hmoob.');
 
 const startProgressClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const startProgressCode=startProgressClient.slice(
+const startProgressCode='let navigationSequence=1;\n'+startProgressClient.slice(
  startProgressClient.indexOf('function renderTaskStartProgress('),
  startProgressClient.indexOf('function renderAttemptModal(){')
 );

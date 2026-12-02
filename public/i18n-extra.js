@@ -1,21 +1,5 @@
 /* Hmoob Dawb (RPA) – ntawv txhais rau tswv cuab, Admin thiab ntawv raws cai. */
 window.TramExtraTranslations = {
-  "Gửi Gmail": "Xa Gmail",
-  "Tiếp nhận Gmail": "Txais Gmail",
-  "Chờ kiểm tra": "Tos tshuaj xyuas",
-  "Đã tiếp nhận": "Twb txais lawm",
-  "Lịch sử gửi Gmail": "Keeb kwm xa Gmail",
-  "Địa chỉ Gmail": "Chaw nyob Gmail",
-  "Mật khẩu tạm thời": "Lo lus zais siv ib ntus",
-  "Gửi thông tin": "Xa ntaub ntawv",
-  "Ẩn thông tin": "Zais ntaub ntawv",
-  "Xem thông tin": "Saib ntaub ntawv",
-  "Xóa thông tin đăng nhập": "Rho cov ntaub ntawv nkag tawm",
-  "Thông tin đăng nhập đã xóa": "Cov ntaub ntawv nkag twb raug rho tawm lawm",
-  "Thông tin đăng nhập đã hết hạn": "Cov ntaub ntawv nkag dhau sijhawm lawm",
-  "Chưa có lượt gửi Gmail": "Tseem tsis tau xa Gmail",
-  "Chưa có thông tin tiếp nhận": "Tseem tsis muaj ntaub ntawv txais",
-
   "Theo dõi hoạt động của bạn.": "Saib koj cov haujlwm.",
   "Lịch sử nhiệm vụ": "Keeb kwm haujlwm",
   "Nhận Lúa": "Tau txais Lúa",

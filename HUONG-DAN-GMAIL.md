@@ -1,52 +1,40 @@
-# Tiếp nhận Gmail — giai đoạn biểu mẫu
+# Nhiệm vụ Gmail
 
-Phạm vi hiện tại: thành viên gửi thông tin tự nguyện, xem lịch sử của mình; Admin tiếp nhận. **Chưa có nội dung hướng dẫn nhiệm vụ, mức thưởng hoặc thao tác cộng Lúa.** Mục này độc lập với nhiệm vụ Link/App và không thay đổi dữ liệu/ví hiện có. Không tự tạo tài khoản Google, đăng nhập Google, kiểm tra mật khẩu với Google hay hướng dẫn né xác minh.
+Gmail là loại nhiệm vụ thứ ba cạnh Link và App, dùng chung phiên nhiệm vụ, trạng thái xét duyệt, lịch sử và ví Lúa hiện có.
 
-## Giao diện
+## Dành cho Admin
 
-- Thành viên: Nhiệm vụ → Gmail. Nhập địa chỉ Gmail, mật khẩu tạm và xác nhận có quyền bàn giao; gửi → Chờ kiểm tra. Lịch sử không hiển thị mật khẩu. Có thể xóa thông tin đăng nhập đã gửi.
-- Admin: mở mục tiếp nhận Gmail. Danh sách chỉ có siêu dữ liệu và địa chỉ che một phần. Chọn xem thông tin và xác nhận để mở email/mật khẩu trong thời gian ngắn. Thông tin được ẩn khi hết thời gian, đổi trang, ẩn tab hoặc đăng xuất. Xem thông tin được ghi nhận, trạng thái chuyển Đã tiếp nhận; **đây không phải duyệt thưởng**.
-- Không có ảnh/logo của website tham khảo. Giữ thương hiệu Trạm Có Lúa và thông báo tại chỗ.
+1. Mở **Quản lý nhiệm vụ → Gmail**.
+2. Nhập tên nhiệm vụ, hướng dẫn và mức thưởng Lúa; chọn mỗi người một lần hoặc mỗi ngày một lần. Bật công khai khi đã sẵn sàng.
+3. Mở **Duyệt bằng chứng → Gmail → Chờ duyệt**. Mỗi hồ sơ hiển thị đầy đủ địa chỉ Gmail và mật khẩu đã gửi, ngay trong dòng xét duyệt. Chỉ Admin đăng nhập mới truy cập được các thông tin này.
+4. Chọn **Duyệt** hoặc **Từ chối** theo quy trình hiện có. Duyệt cộng đúng mức Lúa của hồ sơ một lần; từ chối không cộng Lúa. Thành viên không được tự quyết định số thưởng qua biểu mẫu.
+5. Hồ sơ đã duyệt/từ chối vẫn nằm trong lịch sử tương ứng. Không có thời hạn tự xóa thông tin Gmail. Các nút xóa bằng chứng chủ động của Admin vẫn yêu cầu xác nhận và giữ nguyên sổ Lúa/giới hạn lượt.
 
-## Dữ liệu và quyền truy cập
+## Dành cho thành viên
 
-- Email và mật khẩu tạm được mã hóa AES-256-GCM; mỗi lần gửi dùng IV ngẫu nhiên, AAD ràng buộc phiên bản/bản ghi/người gửi. Ngoài ciphertext chỉ lưu email đã che và dấu vân tay HMAC để chống gửi trùng.
-- Hai Secret riêng: `GMAIL_CREDENTIAL_KEY` cho mã hóa và `GMAIL_EMAIL_KEY` cho dấu vân tay địa chỉ. Không có giá trị dự phòng trong mã nguồn, không dùng DEVICE_SALT.
-- Mật khẩu không được trả trong lịch sử/danh sách, không lưu vào localStorage, không đi qua Telegram hoặc log. Chỉ Admin có quyền mới được chủ động xem thông tin; không có tính năng xuất hàng loạt.
-- Thông tin đăng nhập lưu tối đa **7 ngày** từ lúc gửi. Hết hạn là từ chối xem ngay, kể cả khi cron chưa chạy. Cron hằng ngày xóa ciphertext/IV; người gửi và Admin có thể xóa sớm. Giữ lịch sử tối thiểu và dấu chống gửi trùng; không tuyên bố xóa tức thì khỏi các bản sao lưu Cloudflare.
-- Đổi mật khẩu và cấu hình khôi phục khi bàn giao là thao tác của người dùng trên Google; website không thực hiện thay họ. Không dùng tài khoản cá nhân đang sử dụng hoặc mật khẩu dùng chung cho nhiệm vụ này.
-- Chưa có xác minh tài khoản thực sự tồn tại trên Google; gửi biểu mẫu không chứng minh tài khoản/mật khẩu hợp lệ.
+1. Mở **Nhiệm vụ → Gmail**.
+2. Đọc hướng dẫn và mức thưởng do Admin đặt, chọn **Làm nhiệm vụ**.
+3. Nhập địa chỉ @gmail.com, mật khẩu, xác nhận có quyền và tự nguyện bàn giao tài khoản, rồi chọn **Gửi nhiệm vụ**.
+4. Hồ sơ chuyển **Chờ duyệt**; lúc gửi chưa được cộng Lúa. Khi Admin duyệt, Lúa được cộng vào ví và lịch sử được cập nhật.
 
-## Chuẩn bị trước khi bật trên website thật
+Một địa chỉ Gmail đã gửi không thể được gửi lại ở nhiệm vụ hoặc tài khoản thành viên khác, kể cả biến thể thêm dấu chấm. Nhiệm vụ mỗi ngày cho phép gửi tài khoản Gmail khác ở ngày Việt Nam tiếp theo. Không gửi mật khẩu đăng nhập Trạm Có Lúa vào biểu mẫu Gmail.
 
-1. Sao lưu D1 theo quy trình vận hành hiện tại. Kiểm tra diff và migration `migrations/0010_gmail_submissions.sql`. Đây là migration thêm bảng riêng, không xóa/viết lại các bảng cũ.
-2. Áp dụng migration 0010 vào D1 trước khi triển khai Worker mới. Với môi trường đã có các migration cũ, có thể dùng lệnh sau trong thư mục dự án sau khi xác nhận đúng tài khoản Cloudflare và database binding:
+## Tích hợp và vận hành
 
-   ```sh
-   npx wrangler d1 execute tram-lua-db --remote --file=migrations/0010_gmail_submissions.sql
-   ```
+- Không cần bảng mới, migration mới hay khóa Gmail riêng. Dùng cấu hình `DEVICE_SALT` hiện có; cần giữ ổn định để đọc được các hồ sơ đã lưu và duy trì dấu chống trùng.
+- Gmail được phân loại bằng cấu hình `gmail_task:<id>`; dữ liệu lưu trong cơ chế nhiệm vụ chung. Link và App giữ quy tắc hiện tại.
+- Email và mật khẩu được bảo vệ khi lưu; máy chủ chỉ trả bản đầy đủ cho Admin đã xác thực trong trang duyệt thông thường. Không có nút mở khóa, thao tác tiếp nhận riêng hoặc thời gian ẩn tự động.
+- Lịch sử thành viên không trả mật khẩu hay nội dung bảo vệ. Không lưu các trường Gmail trong bộ nhớ trình duyệt lâu dài, không gửi Telegram, không ghi nhật ký thông tin đăng nhập.
+- Không tự tạo tài khoản Google, không thử đăng nhập Google hoặc xác minh mật khẩu với Google. Gửi biểu mẫu không chứng minh thông tin hợp lệ; Admin tự kiểm tra theo nội dung nhiệm vụ đã công bố.
+- Bản tiếp nhận Gmail độc lập cũ chưa được triển khai đã được thay thế. Không áp dụng migration 0010 hoặc cấu hình khóa riêng của bản đó.
 
-   Không chạy các migration cũ chưa đối chiếu lại trạng thái cơ sở dữ liệu. Không dùng dữ liệu/tài khoản thật để chạy kiểm thử.
-3. Tạo **hai khóa độc lập** trên thiết bị của chủ website. Trong Termux có OpenSSL, chạy hai lần:
-
-   ```sh
-   openssl rand -base64 32
-   ```
-
-   Nếu chưa có OpenSSL: `pkg install openssl-tool`. Không gửi kết quả vào chat, GitHub hoặc ảnh chụp. Hai giá trị phải khác nhau.
-4. Trên điện thoại, mở Cloudflare Dashboard → Worker `tram-lua` → Settings → Variables and Secrets. Thêm hai mục loại **Secret**, tên đúng `GMAIL_CREDENTIAL_KEY` và `GMAIL_EMAIL_KEY`, giá trị là hai kết quả ở bước 3. Hoặc dùng `npx wrangler secret put TEN_KHOA` khi đã đăng nhập tài khoản Cloudflare. Không điền khóa thật vào `.dev.vars.example`.
-5. Chỉ triển khai bản mã đã kiểm thử và xem lại diff. Khi thiếu khóa/sai định dạng, biểu mẫu không cho tiếp nhận mới; không có cách ghi mật khẩu thẳng vào D1 để bỏ qua bước này.
-6. Kiểm tra bằng tài khoản/thông tin giả: thành viên gửi → chỉ mình xem lịch sử → Admin chủ động xem → ẩn/xóa → kiểm tra không đổi số dư. Thử iPhone/Android, tải lại menu, lỗi mạng và từ chối xác nhận. Chưa thể coi đã kiểm thử thật chỉ dựa vào test SQLite/trình duyệt local.
-
-**Giữ khóa:** Không tự ghi đè/đổi khóa khi còn ciphertext cần đọc; mất khóa mã hóa thì không thể đọc lại. Thay HMAC key làm thay đổi dấu chống trùng. Phiên bản này chưa có công cụ xoay khóa tự động; cần lập kế hoạch di chuyển dữ liệu trước khi thay.
-
-## Kiểm thử mã nguồn
+## Kiểm thử
 
 ```sh
 npm run check:google
-node tests/link_restart_smoke.mjs
 npm run check
+node tests/link_restart_smoke.mjs
 python3 tests/schema_check.py
 ```
 
-Bộ Gmail gồm module/crypto, Worker thật với auth/CSRF/SQLite và giao diện. Không gọi Google thật. Kết quả chạy và giới hạn môi trường sẽ được ghi trong báo cáo bàn giao; các lệnh ở trên không đồng nghĩa đã được chạy trên Cloudflare D1 thật.
+Các bài Gmail dùng Worker thật với SQLite tạm và thông tin giả: phân quyền, gửi chờ duyệt, Admin xem đầy đủ, duyệt/từ chối, số thưởng do Admin cấu hình, chống gửi/duyệt trùng, tranh chấp đồng thời và lịch sử lâu dài. Kiểm thử trình duyệt tùy chọn dùng `tests/gmail_tasks_browser_smoke.py` với Playwright/Chromium và API giả ở màn hình 360, 390 và 1280 pixel. Chúng không thay thế kiểm thử Cloudflare D1 hay điện thoại thật.
