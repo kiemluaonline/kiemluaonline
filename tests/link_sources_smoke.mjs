@@ -292,3 +292,24 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:'api_auto'},'link'),/Admin đối soát/);
  console.log('PASS: PCS Review Quick strict JSON, legacy redirect correction, shared base credential, manual review only.');
 }
+
+// Only ordinary Review can read strictly valid JSON with a missing or text Content-Type.
+{
+ const review=normalizeSource({id:'pcs_review_mime',name:'PCS Review',host:'api.phienchoso.com',short_host:'phienchoso.com',create_url:'https://api.phienchoso.com/review.php?token={token}&url={destination}',short_path:'url'});
+ const dest='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
+ const payload=JSON.stringify({status:'success',url:'https://phienchoso.com/fixture123.rv'});
+ for(const mime of ['text/html; charset=UTF-8','text/plain','']){
+  let calls=0;
+  const make=body=>{const r=new Response(body,{headers:mime?{'Content-Type':mime}:{}});if(!mime)r.headers.delete('content-type');return r;};
+  assert.deepEqual(await createSourceLink(review,dest,'fixture-secret',async()=>{calls++;return make(payload);}),{alias:'fixture123',shortUrl:'https://phienchoso.com/fixture123.rv'});
+  assert.equal(calls,1);
+  await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>make('<html><script>alert(1)</script></html>')),/không phải JSON hợp lệ/);
+  await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>make(JSON.stringify({status:'success',url:'https://phienchoso.com/fixture123.tk'}))));
+  await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>make(JSON.stringify({status:'success',url:'https://evil.org/fixture123.rv'}))));
+  await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>make(JSON.stringify({status:'error',url:'https://phienchoso.com/fixture123.rv'}))));
+ }
+ const developer=normalizeSource({...review,create_url:review.create_url.replace('review.php','review-dev.php')+'&url_duphong=https%3A%2F%2Fnhiemvu.click%2F'});
+ await assert.rejects(createSourceLink(developer,dest,'fixture-secret',async()=>new Response(payload,{headers:{'Content-Type':'text/html'}})),/Content-Type JSON/);
+ await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>new Response(payload,{status:403,headers:{'Content-Type':'text/html'}})),/403/);
+ console.log('PASS: Review ordinary JSON MIME compatibility, strict body and unchanged provider checks.');
+}
