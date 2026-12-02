@@ -1,3 +1,4 @@
+import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
 import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-rules.js';
@@ -2159,7 +2160,7 @@ async function handler(req, env) {
     // Member history reports the outcome; the ledger and Admin audit retain original reasons.
     return json({ wallet_entries: walletEntries.results.map(w=>w.reference_type==='task'&&w.amount>0?{...w,reason:'Nhiệm vụ đã duyệt'}:w),
       completions: completionRows.results.map(c=>String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?{...c,evidence:'Đã gửi xác minh nhiệm vụ'}:c),
-      withdrawals: withdrawals.results.map(presentWithdrawal) });
+      withdrawals: await attachPayoutReferences(env,'bank',withdrawals.results.map(presentWithdrawal)) });
   }
   if (m === 'GET' && p === '/api/referrals') {
     const me = await auth(req, env);
@@ -2231,8 +2232,9 @@ async function handler(req, env) {
         .bind(id(), me.id, amount+fee, wid, wid, me.id)
     ]);
     if (!results[0].meta?.changes || !results[1].meta?.changes) fail(400, 'Số dư Lúa không đủ cho khoản rút và phí xử lý.');
-    const telegram=await sendWithdrawalTelegram(env,{id:wid,user_id:me.id,vnd_amount:vndAmount},'pending');
-    return json({ ok: true, telegram, message: 'Yêu cầu rút tiền đã lưu, bao gồm phí xử lý. Đang chờ Admin duyệt.', id: wid,
+    const public_code=await payoutReference(env,'bank',wid);
+    const telegram=await sendWithdrawalTelegram(env,{id:wid,user_id:me.id,vnd_amount:vndAmount,bank_name:bank,bank_account:account,public_code},'pending');
+    return json({ ok: true, telegram, message: 'Yêu cầu rút tiền đã lưu, bao gồm phí xử lý. Đang chờ Admin duyệt.', id: wid, public_code,
       amount_lua: amount, fee_lua: fee, total_lua: amount+fee });
   }
   // -------------------- KHU VỰC ADMIN --------------------
@@ -2764,7 +2766,7 @@ async function handler(req, env) {
           WHERE e.user_id=w.user_id AND e.reference_type='withdraw_hold' AND e.reference_id=w.id LIMIT 1),0) AS fee_lua
         FROM withdrawals w JOIN users u ON u.id=w.user_id
         ORDER BY CASE WHEN w.status='pending' THEN 0 ELSE 1 END,w.created_at DESC LIMIT 150`).all();
-      return json({ withdrawals: rows.results.map(presentWithdrawal) });
+      return json({ withdrawals: await attachPayoutReferences(env,'bank',rows.results.map(presentWithdrawal)) });
     }
     const wd = p.match(/^\/api\/admin\/withdrawals\/([^/]+)$/);
     if (m === 'POST' && wd) {
