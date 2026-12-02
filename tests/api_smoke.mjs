@@ -1756,8 +1756,8 @@ assert.match(rulesOverlay,/data-action="cancel-task-rules"/);
 assert.match(rulesOverlay,/data-action="confirm-task-rules"/);
 assert.doesNotMatch(rulesOverlay,/\/api\/tasks\//,
  'Mở bảng lưu ý không tạo phiên nhiệm vụ hay tiêu hao lượt');
-assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(\['app','gmail'\]\.includes\(t\?\.category\)\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
- 'App và Gmail mở biểu mẫu trực tiếp; Link vẫn phải mở thông báo trước');
+assert.match(rulesSource,/if\(act==='start-task'\)\{const t=state\.memberTasks\.find\(x=>x\.id===el\.dataset\.id\);if\(t\?\.category==='app'\)\{await startTask\(el\.dataset\.id\);return;\}showTaskRules\(el\.dataset\.id\);return;\}/,
+ 'App mở trực tiếp; Link vẫn phải mở thông báo trước, Gmail dùng biểu mẫu riêng');
 assert.match(rulesSource,/if\(act==='confirm-task-rules'\)/);
 assert.match(rulesSource,/await startTask\(taskId,true\)/,
  'Chỉ bắt đầu phiên nhiệm vụ khi thành viên xác nhận');

@@ -53,5 +53,48 @@ db.prepare('DELETE FROM settings WHERE key=?').run('gmail_task:'+t2);
 const historic=await call('/api/admin/reviews?category=gmail&status=rejected','GET',undefined,'admin');assert.ok(historic.data.reviews.some(r=>r.id===r2.id));
 const erased=await call('/api/admin/reviews/erase-scoped','POST',{confirm:'DELETE_REVIEWED_EVIDENCE',status:'rejected',category:'gmail',id:r2.id,expected_count:1},'admin');assert.equal(erased.status,200,JSON.stringify(erased.data));assert.equal(erased.data.deleted,1);
 assert.equal(db.prepare('SELECT COUNT(*) n FROM wallet_entries WHERE reference_id=?').get(r2.id).n,0);
+// Inline Gmail submissions need no start/attempt, period, IP or browser reservation.
+const direct=(task,email,pass=password,who='one',headers={})=>call('/api/tasks/'+task+'/submit','POST',{gmail_email:email,gmail_password:pass,gmail_consent:true},who,headers);
+const openTask=await create(87,'once');
+const firstOpen=await direct(openTask,'fixture.open@gmail.com');assert.equal(firstOpen.status,200,JSON.stringify(firstOpen.data));
+assert.equal((await direct(openTask,'fixture.open@gmail.com')).status,409);
+const changedPassword=await direct(openTask,'fixture.open@gmail.com','DIFFERENT-password-123');assert.equal(changedPassword.status,200,JSON.stringify(changedPassword.data));
+assert.notEqual(firstOpen.data.id,changedPassword.data.id);assert.equal(db.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=?').get(openTask).n,2);
+assert.equal((await direct(openTask,'f.i.x.t.u.r.e.open@gmail.com','DIFFERENT-password-123','two')).status,409);
+// Legacy email-only records block the same password, but allow a genuinely different password.
+const oldPair=await prepareGmailProof(env,proof('fixture.first@gmail.com'),record,fail);
+db.prepare("DELETE FROM settings WHERE value=? AND key LIKE 'gmail_pair_claim:%'").run(record.id);
+db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(oldPair.legacyClaimKey,record.id);
+db.prepare("UPDATE task_completions SET period_key='*' WHERE id=?").run(record.id);
+assert.equal((await direct(openTask,'fixture.first@gmail.com')).status,409);
+assert.equal((await direct(openTask,'fixture.first@gmail.com','UPDATED-password-456')).status,200);
+// Fill shared-IP/browser quotas with another account, then submit more than the old 30-start budget.
+for(const key of ['quota_ip_accounts_daily','quota_device_accounts_daily'])db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,'1');
+const device=(await call('/api/me')).data.device_code;
+db.prepare("INSERT INTO task_completions(id,user_id,task_id,period_key,status,reward,evidence,ip,device_code) VALUES(?,?,?,?,'pending',1,'LEGACY_APP_TEST','192.0.2.21',?)").run(randomUUID(),ids.two,task,'shared-quota-test',device);
+const attemptsBefore=db.prepare('SELECT COUNT(*) n FROM task_attempts').get().n;
+for(let i=0;i<35;i++){
+ const sent=await direct(openTask,'fixture.unlimited'+i+'@gmail.com',password,'one',{'CF-Connecting-IP':i%2?'192.0.2.21':'198.51.100.19','X-TL-Device':i%3===0?'':i%3===1?devices.two:devices.one});
+ assert.equal(sent.status,200,JSON.stringify(sent.data));assert.equal(sent.data.status,'pending');
+}
+assert.equal(db.prepare('SELECT COUNT(*) n FROM task_attempts').get().n,attemptsBefore);
+const h1=await call('/api/tasks/gmail/history?page=1'),h2=await call('/api/tasks/gmail/history?page=2');
+assert.equal(h1.status,200);assert.equal(h1.data.submissions.length,20);assert.equal(h1.data.has_more,true);assert.ok(h2.data.submissions.length>0);
+assert.ok(h1.data.submissions.every(c=>c.task_id&&typeof c.gmail_email==='string'));assert.ok(!JSON.stringify(h1.data).includes(password));assert.ok(!JSON.stringify(h1.data).includes('temporary_password'));assert.ok(!JSON.stringify(h1.data).includes('GMAIL_PROOF'));
+assert.equal((await call('/api/tasks/gmail/history?page=0')).status,400);
+assert.equal((await call('/api/tasks/gmail/history','GET',undefined,null)).status,401);
+const otherHistory=await call('/api/tasks/gmail/history','GET',undefined,'two');assert.ok(!otherHistory.data.submissions.some(c=>c.id===firstOpen.data.id));
+// Explicit Admin evidence cleanup preserves the historic Gmail row and its reward reference.
+const ownHistory=await call('/api/tasks/gmail/history?page=3');assert.ok([...h1.data.submissions,...h2.data.submissions,...ownHistory.data.submissions].some(c=>c.id===r2.id));
+const approvedDirect=await call('/api/admin/reviews/'+firstOpen.data.id,'POST',{status:'approved'},'admin');assert.equal(approvedDirect.status,200);
+assert.equal((await call('/api/admin/reviews/'+changedPassword.data.id,'POST',{status:'approved'},'admin')).status,200);
+assert.equal(db.prepare('SELECT SUM(amount) n FROM wallet_entries WHERE reference_id IN (?,?)').get(firstOpen.data.id,changedPassword.data.id).n,174);
+assert.equal((await call('/api/admin/reviews/'+firstOpen.data.id,'POST',{status:'approved'},'admin')).status,409);
+// Retain exact-pair fingerprints before Admin removes readable legacy proof content.
+assert.equal((await call('/api/admin/reviews/'+record.id+'/erase-evidence','POST',{confirm:'DELETE_EVIDENCE'},'admin')).status,200);
+assert.equal((await direct(openTask,'fixture.first@gmail.com')).status,409);
+assert.equal((await direct(openTask,'fixture.first@gmail.com','THIRD-password-789')).status,200);
+assert.equal((await direct(openTask,'fixture.admin@gmail.com',password,'admin')).status,403);
+assert.equal((await direct(openTask,'fixture.locked@gmail.com',password,'locked')).status,403);
 assert.equal((await call('/api/gmail-submissions')).status,404);
-console.log('PASS: Normal Gmail tasks, pending submission, full Admin-only details, approve/reject, configured Lua exactly once, duplicates/races, persistent history and no separate intake/setup.');
+console.log('PASS: Unlimited inline Gmail, same-email different-password accepted, exact-pair/legacy/race dedupe, no starts/IP/browser/period caps, private paginated history, Admin-only details and exact-once rewards.');

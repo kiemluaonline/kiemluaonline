@@ -28,16 +28,23 @@ function submittedAccount(body,fail){
  if(body.gmail_consent!==true)fail(400,'Cần xác nhận quyền bàn giao tài khoản Gmail.');
  return {email,temporary_password:password,canonical:name+'@gmail.com'};
 }
+export async function gmailPairClaimKey(env,email,password){
+ const account=submittedAccount({gmail_email:email,gmail_password:password,gmail_consent:true},(_status,message)=>{throw new Error(message);});
+ const keys=await taskKeys(env);
+ const digest=hex(await crypto.subtle.sign('HMAC',keys.fingerprint,encoder.encode(JSON.stringify(['gmail-pair-v1',account.canonical,account.temporary_password]))));
+ return 'gmail_pair_claim:'+digest;
+}
 export async function prepareGmailProof(env,body,record,fail){
  const account=submittedAccount(body,fail);
  let keys;
  try{keys=await taskKeys(env);}catch{fail(503,'Chưa thể lưu nhiệm vụ Gmail. Vui lòng liên hệ Admin.');}
  const digest=hex(await crypto.subtle.sign('HMAC',keys.fingerprint,encoder.encode(account.canonical)));
+ const pairDigest=hex(await crypto.subtle.sign('HMAC',keys.fingerprint,encoder.encode(JSON.stringify(['gmail-pair-v1',account.canonical,account.temporary_password]))));
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const payload=encoder.encode(JSON.stringify({email:account.email,temporary_password:account.temporary_password}));
  try{
   const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:contextBytes(record),tagLength:128},keys.cipher,payload);
-  return {evidence:GMAIL_PROOF_PREFIX+hex(iv)+'|'+hex(sealed),claimKey:'gmail_account_claim:'+digest};
+  return {evidence:GMAIL_PROOF_PREFIX+hex(iv)+'|'+hex(sealed),claimKey:'gmail_pair_claim:'+pairDigest,legacyClaimKey:'gmail_account_claim:'+digest};
  }catch{fail(500,'Chưa thể lưu thông tin Gmail. Vui lòng thử lại.');}
 }
 export async function openGmailProof(env,evidence,record){
