@@ -35,6 +35,7 @@ const localizedPrompt=(message,defaultValue='')=>window.tlPrompt((typeof window.
 const app = document.getElementById('app');
 // Trang chủ được viết sẵn trong HTML để cả khách và công cụ tìm kiếm đọc được.
 const publicHomeHTML = app.innerHTML;
+function themeToggle(){return `<button type="button" class="theme-toggle" data-theme-toggle aria-label="Chế độ tối" aria-pressed="${window.TramTheme?.current==='dark'}" title="Đổi giao diện sáng / tối"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button>`;}
 const state = { meta: {}, me: null, googlePending: null, accountHold: null, view: 'overview', authMode: 'login', adminTasks: [], taskEdit: null, attempt: null, returnChallenge: null, pendingTaskRules: null, memberTasks: [], taskFilter:'link',adminTaskFilter:'link',adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1,adminReviewRetryOnly:false,fraudFilter:'serious',fraudSearch:'',shopCategory:'all',shopEdit:null,savedPayoutAccounts:[],savedManagerOpen:false,payoutMethod:'bank' };
 let paidRotationTimer=null,paidRefreshTimer=null;
 function stopPaidRotation(){
@@ -272,6 +273,7 @@ function renderHome(){
  clearGmailTaskContext();
  app.className='';
  app.innerHTML=publicHomeHTML;
+ window.TramTheme?.sync();
  document.title=PUBLIC_TITLE;
 }
 // Link4M quay về thì mở CAPTCHA, chưa ghi nhiệm vụ hay cộng Lúa.
@@ -519,7 +521,7 @@ function renderLocked(){
   <div class="brand-mark brand-mark-image"><img src="/logo.svg" alt="Logo Trạm Có Lúa" width="52" height="52"></div><p class="eyebrow">TRẠM CÓ LÚA • THÔNG BÁO TÀI KHOẢN</p>
   <h1>Thông báo từ Trạm Có Lúa</h1><p>Trạng thái tài khoản và yêu cầu rút tiền.</p></div>
   <section class="auth-card account-locked ${severe?'account-locked-severe':'account-locked-review'}">
-   <div class="auth-language-row">${languageSwitcher()}</div>
+   <div class="auth-language-row">${themeToggle()}${languageSwitcher()}</div>
    <h2>${headingText}</h2>
    <p>${intro}</p>
    <h3>⛔ Quyết định xử lý</h3>
@@ -567,7 +569,7 @@ function renderAuth(){
     <p class="eyebrow">TRẠM CÓ LÚA • NỀN TẢNG NHIỆM VỤ</p><h1>Chào mừng bạn đến Trạm Có Lúa.</h1>
     <p>Đăng ký bằng Google để khám phá nhiệm vụ và quản lý điểm Lúa.</p></div>
    <section class="auth-card">
-    <div class="auth-language-row">${languageSwitcher()}</div>
+    <div class="auth-language-row">${themeToggle()}${languageSwitcher()}</div>
     <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ LÚA</strong><span>ĐĂNG KÝ BẰNG GOOGLE</span></div></div>
     <span class="auth-form-kicker"><i></i> THÀNH VIÊN MỚI</span>
     <h2>Hoàn tất đăng ký Google</h2>
@@ -616,7 +618,7 @@ function renderAuth(){
     <p>Đăng ký miễn phí để bắt đầu làm nhiệm vụ và quản lý điểm Lúa. Mọi phần thưởng phụ thuộc kết quả được xác minh.</p>
   </div>
   <section class="auth-card">
-   <div class="auth-language-row">${languageSwitcher()}</div>
+   <div class="auth-language-row">${themeToggle()}${languageSwitcher()}</div>
    <button class="welcome-home-back" type="button" data-action="back-home">← Quay lại trang chủ</button>
    <div class="auth-logo-line"><img src="/logo.svg" alt="" width="56" height="56"><div><strong>TRẠM CÓ LÚA</strong><span>LÀM NHIỆM VỤ · TÍCH LÚA</span></div></div>
    <span class="auth-form-kicker"><i></i>${active==='setup'?'QUẢN TRỊ HỆ THỐNG':active==='register'?'THÀNH VIÊN MỚI':'CHÀO MỪNG TRỞ LẠI'}</span>
@@ -870,6 +872,7 @@ function renderShell(){
   <div class="sidebar-bottom"><strong>${esc(user.name)}</strong>${esc(user.email)}<button data-action="logout">Đăng xuất ↗</button></div>
  </aside><button type="button" class="menu-backdrop" tabindex="-1" data-action="close-menu" aria-label="Đóng menu"></button><section class="main-area"><header class="topbar"><div class="topbar-leading"><button type="button" class="menu-toggle" id="menu-toggle" data-action="toggle-menu" aria-controls="site-menu" aria-expanded="false" aria-label="Mở menu"><span aria-hidden="true">☰</span></button><div class="topbar-title"><h1 id="topTitle">Bảng điều khiển</h1><p>Quản lý minh bạch • Cập nhật theo dữ liệu thật</p></div></div>
  <div class="top-right">${languageSwitcher()}<span class="balance-pill" id="topBalance">🌾 ${fmt(state.me.balance)} Lúa</span>
+ ${themeToggle()}
  <button type="button" class="header-icon-button" id="header-notice-button" data-action="toggle-notifications" aria-label="Mở thông báo" aria-expanded="false" aria-controls="header-notification-panel" title="Thông báo">
   <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="header-notice-badge" id="header-notice-badge" hidden></span>
  </button>
