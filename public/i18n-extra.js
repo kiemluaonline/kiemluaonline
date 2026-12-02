@@ -926,4 +926,8 @@ window.TramExtraTranslations = {
   "Chưa xác nhận được phiên thực hiện. Hãy bắt đầu nhiệm vụ từ Trạm Có Lúa rồi làm theo hướng dẫn.": "Tseem tsis tau lees paub txoj haujlwm. Thov pib ntawm Trạm Có Lúa thiab ua raws cov lus qhia.",
   "Đóng thông báo": "Kaw tsab ntawv ceeb toom",
   "Bạn có thể đọc": "Koj nyeem tau",
+  "Nhận thông báo qua Telegram": "Tau txais xov ceeb toom hauv Telegram",
+  "Thông báo rút tiền và mã thẻ cào": "Xov ceeb toom rho nyiaj thiab tus lej npav",
+  "Chỉ mở liên kết bằng Telegram của chính bạn. Thông báo rút tiền và mã thẻ sẽ được gửi đến Telegram đã kết nối. Tiếp tục?": "Tsuas qhib qhov txuas hauv koj tus Telegram xwb. Xov rho nyiaj thiab tus lej npav yuav xa rau Telegram uas txuas lawm. Txuas ntxiv?",
+  "Hủy liên kết Telegram? Bạn vẫn có thể xem giao dịch và mã thẻ trên website.": "Txiav kev txuas Telegram? Koj tseem saib tau kev pauv nyiaj thiab tus lej npav hauv lub vev xaib.",
 };
