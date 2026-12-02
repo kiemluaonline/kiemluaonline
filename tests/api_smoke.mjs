@@ -397,13 +397,30 @@ const checkin=await call('/api/checkin','POST',{},cookie,'203.0.113.10');assert.
 assert.equal((await call('/api/checkin','POST',{},cookie,'203.0.113.10')).status,409);
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,105);
 // Fund only the isolated SQLite fixture, preserving earlier small-balance assertions.
+// Telegram bank notices: isolated SQLite + mocked Bot, never sends real messages.
+sqlite.exec(readFileSync(new URL('../migrations/0009_telegram_cards.sql',import.meta.url),'utf8'));
+sqlite.prepare("INSERT INTO settings(key,value) VALUES('telegram_card_enabled','1')").run();
+sqlite.prepare("INSERT INTO telegram_card_links(user_id,chat_id) VALUES(?,?)").run(userMe.data.user.id,'123456');
+env.TELEGRAM_BOT_TOKEN='123456:FAKE_TEST_TOKEN_NOT_REAL_12345';
+const bankBotMessages=[],bankBotOriginalFetch=globalThis.fetch;
+let bankBotFail=false;
+globalThis.fetch=async(url,options)=>{
+ assert.match(String(url),/^https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/);
+ const b=JSON.parse(options.body);assert.equal(b.chat_id,'123456');assert.equal(b.protect_content,true);
+ assert.doesNotMatch(b.text,/1234567890|NGUYEN VAN A|Giao dich da doi chieu/);
+ bankBotMessages.push(b);
+ return Response.json({ok:!bankBotFail,result:{}});
+};
 adjustPayoutTestWallet(userMe.data.user.id,69960);
 const w1=await call('/api/withdrawals','POST',{amount:50000,expected_fee_lua:20000,bank_name:'Ngan hang A',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie,'203.0.113.10');
 assert.equal(w1.status,200,JSON.stringify(w1));
+assert.equal(w1.data.telegram,'sent');assert.equal(bankBotMessages.length,1);assert.match(bankBotMessages[0].text,/Chờ duyệt/);
+assert.match(bankBotMessages[0].text,new RegExp(w1.data.id.replace(/-/g,'').slice(0,12).toUpperCase()));
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,65);
 assert.equal((await call('/api/withdrawals','POST',{amount:80,bank_name:'Ngan hang A',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie,'203.0.113.10')).status,400);
 const reject=await call(`/api/admin/withdrawals/${w1.data.id}`,'POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.'},admCookie);
 assert.equal(reject.status,200,JSON.stringify(reject));
+assert.equal(bankBotMessages.length,2);assert.match(bankBotMessages.at(-1).text,/Đã hoàn Lúa và phí/);
 adjustPayoutTestWallet(userMe.data.user.id,-69960);
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,105);
 // STK không đúng: hiển thị trạng thái riêng cho khách, nhưng vẫn hoàn Lúa
@@ -414,8 +431,10 @@ const invalidWd=await call('/api/withdrawals','POST',{
 },cookie,'203.0.113.10');
 assert.equal(invalidWd.status,200,JSON.stringify(invalidWd));
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,85);
+bankBotFail=true;
 const invalidAction=await call('/api/admin/withdrawals/'+invalidWd.data.id,'POST',{status:'invalid_account'},admCookie);
 assert.equal(invalidAction.status,200,JSON.stringify(invalidAction));
+assert.equal(invalidAction.data.telegram,'failed');assert.equal(bankBotMessages.length,4);bankBotFail=false;
 adjustPayoutTestWallet(userMe.data.user.id,-69980);
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,105);
 const invalidHistory=await call('/api/history','GET',undefined,cookie,'203.0.113.10');
@@ -475,6 +494,16 @@ assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'pa
 assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'paid',admin_note:'Trung lap'},admCookie)).status,409);
 const paidWithdrawal=(await call('/api/history','GET',undefined,cookie)).data.withdrawals.find(w=>w.id===w2.data.id);
 assert.equal(paidWithdrawal.status,'paid');
+assert.equal(bankBotMessages.length,11,'Only successful transitions notify; no duplicate notices');
+assert.match(bankBotMessages.at(-1).text,/Đã thanh toán/);
+assert.ok(bankBotMessages.some(b=>b.text.includes('Đã duyệt – Chờ chuyển khoản')));
+assert.ok(bankBotMessages.some(b=>b.text.includes('tạm giữ')));
+globalThis.fetch=bankBotOriginalFetch;
+delete env.TELEGRAM_BOT_TOKEN;
+sqlite.prepare("DELETE FROM telegram_card_links WHERE user_id=?").run(userMe.data.user.id);
+sqlite.prepare("DELETE FROM settings WHERE key='telegram_card_enabled'").run();
+console.log('PASS: bank Telegram notices after successful writes, failures preserve refunds, no sensitive bank fields and no duplicate transition notices.');
+
 assert.equal((await call('/api/me','GET',undefined,cookie,'203.0.113.10')).data.balance,115);
 const dashboard=await call('/api/task-dashboard','GET',undefined,cookie,'203.0.113.10');
 assert.equal(dashboard.status,200);
