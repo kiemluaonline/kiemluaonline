@@ -1787,7 +1787,7 @@ function refreshSharedSecretChoices(form){
  if(preview)preview.textContent=owner?'Dùng chung '+owner.name+' · '+(owner.secret_name||'LINK_PROVIDER_TOKEN_'+owner.id.toUpperCase())+' · '+(owner.token_configured?'Đã có Secret.':'Chưa có Secret trên Cloudflare.'):'Dùng Secret riêng'+(id?' · LINK_PROVIDER_TOKEN_'+id.toUpperCase():'')+'. Chọn đúng tên miền API để hiện các nguồn dùng chung.';
 }
 function sourceApiLabel(config,label){
- try{const u=new URL(config?.create_url);if(u.hostname==='api.phienchoso.com'){if(u.pathname==='/tukhoa.php')return label+' · Từ Khóa Quick (.tk)';if(u.pathname==='/tukhoa-dev.php')return label+' · Từ Khóa (.tk)';if(u.pathname==='/review-dev.php')return label+' · Review (.rv)';}}catch{}
+ try{const u=new URL(config?.create_url);if(u.hostname==='api.phienchoso.com'){if(u.pathname==='/tukhoa.php')return label+' · Từ Khóa Quick (.tk)';if(u.pathname==='/tukhoa-dev.php')return label+' · Từ Khóa (.tk)';if(u.pathname==='/review.php')return label+' · Review Quick (.rv)';if(u.pathname==='/review-dev.php')return label+' · Review (.rv)';}}catch{}
  return label;
 }
 function sourceTestChoices(source){
@@ -1806,7 +1806,7 @@ function sourceProfileForm(source,method,label,sources=[]){
  ${f('host','Tên miền API',config.host||source.host,'required')}${f('short_host','Tên miền link rút gọn',config.short_host||source.short_host,'required')}
  ${f('create_url','API GET tạo link',config.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
  <p class="note">Nguồn hỗ trợ nhãn riêng: thêm <code>&amp;label={label}</code> để tự tạo nhãn đối soát mỗi phiên.</p>
- ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],config.create_format||(method==='quick'?'text':'json'))}
+ ${s('create_format','Kiểu phản hồi',[['json','JSON'],['text','Link dạng chữ'],['redirect','Chuyển hướng HTTP — Từ khóa / Review PCS']],config.create_format||(method==='quick'?'text':'json'))}
  ${s('create_auth','Xác thực API',auth,config.create_auth||'query')}${f('create_header','Tên header',config.create_header||'','placeholder="X-API-Key"')}
  <div data-source-json-fields ${(config.create_format||(method==='quick'?'text':'json'))!=='json'?'hidden':''}>${f('short_path','Trường JSON chứa link',config.short_path||'')}${f('alias_path','Trường JSON chứa alias (tùy chọn)',config.alias_path||'')}</div>
  ${s('shared_secret_id','Secret tạo link',sharedSecretChoices(sources,config.shared_secret_id,config.host||source.host),config.shared_secret_id||'')}
@@ -1835,7 +1835,7 @@ function sourceSettingsForm(source={},sources=[]){
  ${s('create_method','Loại API (có thể đổi trực tiếp)',[['auto','Tự mô tả theo phản hồi'],['developer','Developer API'],['quick','Quick Link'],['other','API khác']],source.create_method||'auto')}
  ${f('create_url','API GET tạo link',source.create_url||'','placeholder="https://.../?api={token}&url={destination}"')}
  <p class="note">Nguồn hỗ trợ nhãn riêng: thêm <code>&amp;label={label}</code> để tự tạo nhãn đối soát mỗi phiên.</p>
- ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link'],['redirect','Chuyển hướng HTTP — Từ khóa PCS']],source.create_format||'json')}
+ ${s('create_format','Kiểu phản hồi tạo link',[['json','JSON — thường là Developer API'],['text','Link dạng chữ — thường là Quick Link'],['redirect','Chuyển hướng HTTP — Từ khóa / Review PCS']],source.create_format||'json')}
  ${s('create_auth','Xác thực API',authChoices,source.create_auth||'query')}
  ${f('create_header','Tên header (nếu chọn Header)',source.create_header||'','placeholder="X-API-Key"')}
  <div data-source-json-fields ${['text','redirect'].includes(source.create_format)?'hidden':''}>${f('short_path','Trường JSON chứa link',source.short_path||'','placeholder="shortenedUrl hoặc data.short_url"')}
