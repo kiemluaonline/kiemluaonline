@@ -1709,8 +1709,16 @@ async function handler(req, env) {
       if(candidates.results.length===1)attempt=candidates.results[0];
     }
     if (!attempt) fail(409, 'Chưa tìm được đúng phiên nhiệm vụ. Hãy giữ đường dẫn này và liên hệ Admin để đối soát; không cần làm lại ngay.');
-    if(attempt.available_at>=0&&attempt.expires_at===0)
-      fail(409,'Phiên Link này đã được thay bằng phiên mới. Hãy mở nhiệm vụ đang làm trên Trạm Có Lúa.');
+    if(attempt.available_at>=0&&attempt.expires_at===0){
+      // An old URL can remain in another tab or a provider redirect cache.
+      // Never substitute a newer attempt or reserve a quota from this URL.
+      if(attempt.device_code!==await deviceCode(req,env))
+        fail(409,'Hãy xác minh bằng trình duyệt đã mở nhiệm vụ.');
+      const retiredSource=await getAttemptSource(env,attempt.id);
+      if(retiredSource?.returnSession&&body.link_session!==retiredSource.returnSession)
+        fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
+      fail(409,'Phiên Link cũ không còn hiệu lực. Quay lại nhiệm vụ để tiếp tục lượt hợp lệ.',{link_session_retired:true});
+    }
     const sourceLink=await getAttemptSource(env,attempt.id);
     if(sourceConfig.creation==='api'&&!sourceLink)fail(409,'Phiên chưa được cấp link riêng. Hãy bắt đầu lại.');
     if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession)fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
