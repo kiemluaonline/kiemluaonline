@@ -1709,22 +1709,24 @@ async function handler(req, env) {
       if(candidates.results.length===1)attempt=candidates.results[0];
     }
     if (!attempt) fail(409, 'Chưa tìm được đúng phiên nhiệm vụ. Hãy giữ đường dẫn này và liên hệ Admin để đối soát; không cần làm lại ngay.');
-    if(attempt.available_at>=0&&attempt.expires_at===0){
-      // An old URL can remain in another tab or a provider redirect cache.
-      // Never substitute a newer attempt or reserve a quota from this URL.
-      if(attempt.device_code!==await deviceCode(req,env))
-        fail(409,'Hãy xác minh bằng trình duyệt đã mở nhiệm vụ.');
-      const retiredSource=await getAttemptSource(env,attempt.id);
-      if(retiredSource?.returnSession&&body.link_session!==retiredSource.returnSession)
-        fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
-      fail(409,'Phiên Link cũ không còn hiệu lực. Quay lại nhiệm vụ để tiếp tục lượt hợp lệ.',{link_session_retired:true});
-    }
     const sourceLink=await getAttemptSource(env,attempt.id);
-    if(sourceConfig.creation==='api'&&!sourceLink)fail(409,'Phiên chưa được cấp link riêng. Hãy bắt đầu lại.');
-    if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession)fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
     const returnIP=clientIP(req);
     if(attempt.device_code!==await deviceCode(req,env))
       fail(409,'Hãy xác minh bằng trình duyệt đã mở nhiệm vụ.');
+    if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession)
+      fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
+    let recoverRetired=false;
+    if(attempt.available_at>=0&&attempt.expires_at===0){
+      // The exact issued alias may finish after the member starts another Link.
+      // Recover its own evidence only, never attribute it to the replacement.
+      // Failed issuances, unbound/static URLs and old replay attempts are excluded.
+      const aliasOwner=sourceLink?.id&&sourceLink?.alias
+        ?await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('link_source_alias:'+sourceLink.id+':'+sourceLink.alias).first():null;
+      recoverRetired=Boolean(exactAttempt&&sourceLink?.returnSession===attempt.id&&body.link_session===attempt.id&&sourceLink?.shortUrl&&aliasOwner?.value===attempt.id&&attempt.available_at>0&&attempt.available_at<=now()&&attempt.available_at+86400000>now());
+      if(!recoverRetired)
+        fail(409,'Phiên Link cũ không còn hiệu lực. Quay lại nhiệm vụ để tiếp tục lượt hợp lệ.',{link_session_retired:true});
+    }
+    if(sourceConfig.creation==='api'&&!sourceLink)fail(409,'Phiên chưa được cấp link riêng. Hãy bắt đầu lại.');
     // Once the confirmation is open, the same account and browser may resume on a different IP.
     // Keep attempt.ip pinned to the original reservation for all quota checks.
     if(attempt.available_at<0&&attempt.expires_at===0){
@@ -1776,10 +1778,13 @@ async function handler(req, env) {
           .bind('link_return_recovery:'+attempt.id,'1').run();
       }
       const mark=await env.DB.prepare(`UPDATE task_attempts SET available_at=?,expires_at=?
-        WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at>=0 AND expires_at<>0
+        WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at>=0 AND (expires_at<>0 OR (?=1 AND expires_at=0 AND available_at>0 AND available_at+86400000>?))
           AND NOT EXISTS (SELECT 1 FROM task_attempts x WHERE x.user_id=? AND x.task_id=? AND x.id<>? AND x.consumed_by IS NULL AND x.available_at<0 AND x.expires_at<>0)
+          AND ((SELECT COUNT(*) FROM task_completions WHERE user_id=? AND task_id=? AND date(created_at,'+7 hours')=date('now','+7 hours'))
+            + (SELECT COUNT(*) FROM task_attempts WHERE user_id=? AND task_id=? AND consumed_by IS NULL AND available_at<0
+              AND date(datetime(-available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours'))) < ?
           AND (${LINK_START_CONFLICT}) IS NULL`)
-        .bind(-arrivedAt,LINK_CONFIRM_OPEN,attempt.id,me.id,me.id,task.id,attempt.id,...arrivalConflict).run();
+        .bind(-arrivedAt,LINK_CONFIRM_OPEN,attempt.id,me.id,recoverRetired?1:0,arrivedAt,me.id,task.id,attempt.id,me.id,task.id,me.id,task.id,perTaskLimit,...arrivalConflict).run();
       if(!mark.meta?.changes){
         const same=await env.DB.prepare('SELECT * FROM task_attempts WHERE id=? AND user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0 AND device_code=?').bind(attempt.id,me.id,attempt.device_code).first();
         if(!same){
@@ -1793,6 +1798,7 @@ async function handler(req, env) {
         if(attempt.ip!==returnIP)await event(env,req,'link_return_network_changed',me.id,'attempt:'+attempt.id).catch(()=>{});
         attempt.available_at=-arrivedAt;
         attempt.expires_at=LINK_CONFIRM_OPEN;
+        if(recoverRetired)await event(env,req,'link_retired_return_recovered',me.id,'attempt:'+attempt.id).catch(()=>{});
       }
     }
     // Lượt quay về sớm bất thường cần được Admin xem xét. Người dùng có thể
