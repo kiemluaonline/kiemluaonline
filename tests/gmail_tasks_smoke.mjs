@@ -13,7 +13,7 @@ const ids={},tokens={},devices={};
 for(const [name,role,status] of [['admin','admin','active'],['one','member','active'],['two','member','active'],['locked','member','suspended']]){const uid=randomUUID(),token=createHash('sha256').update('gmail-normal-test-'+name).digest('hex');ids[name]=uid;tokens[name]=token;devices[name]=randomUUID();db.prepare('INSERT INTO users(id,email,name,password_hash,password_salt,role,status,referral_code) VALUES(?,?,?,?,?,?,?,?)').run(uid,name+'@example.test',name,'test-unusable-hash','test-salt',role,status,'ref-'+name);db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),uid,Date.now()+3600000);}
 const origin='https://tram.example';
 async function call(path,method='GET',body,who='one',extra={}){const headers={...(who?{Cookie:'__Host-kl_session='+tokens[who],'X-TL-Device':devices[who]}:{}),'CF-Connecting-IP':who==='one'?'192.0.2.21':'192.0.2.22',...(body===undefined?{}:{Origin:origin,'X-Tram-Lua':'1','Content-Type':'application/json'}),...extra};const r=await worker.fetch(new Request(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);return {status:r.status,data:await r.json(),headers:r.headers};}
-async function create(reward=731,repeat='once'){const r=await call('/api/admin/tasks','POST',{title:'Gmail thử '+reward,category:'gmail',description:'Nội dung thử do Admin nhập.',reward,review_mode:'manual',repeat_policy:repeat,min_seconds:5,is_active:true},'admin');assert.equal(r.status,201,JSON.stringify(r.data));return r.data.id;}
+async function create(reward=731,repeat='once',dailyLimit){const r=await call('/api/admin/tasks','POST',{title:'Gmail thử '+reward,category:'gmail',description:'Nội dung thử do Admin nhập.',reward,review_mode:'manual',repeat_policy:repeat,min_seconds:5,is_active:true,...(dailyLimit===undefined?{}:{gmail_daily_limit:dailyLimit})},'admin');assert.equal(r.status,201,JSON.stringify(r.data));return r.data.id;}
 async function start(task,who='one'){const r=await call('/api/tasks/'+task+'/start','POST',{},who);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.category,'gmail');return r.data;}
 const password=' TEST-ONLY Gmail password <>& 123 ';
 const proof=email=>({gmail_email:email,gmail_password:password,gmail_consent:true});
@@ -96,5 +96,43 @@ assert.equal((await direct(openTask,'fixture.first@gmail.com')).status,409);
 assert.equal((await direct(openTask,'fixture.first@gmail.com','THIRD-password-789')).status,200);
 assert.equal((await direct(openTask,'fixture.admin@gmail.com',password,'admin')).status,403);
 assert.equal((await direct(openTask,'fixture.locked@gmail.com',password,'locked')).status,403);
+// Admin-configured Gmail cap is per member/task/day and counts every saved status.
+const capped=await create(97,'once',1);
+const editGmail=(task,changes={})=>call('/api/admin/tasks/'+task,'PATCH',{title:'Gmail daily edit',category:'gmail',description:'TEST daily limit',reward:97,review_mode:'manual',repeat_policy:'once',min_seconds:5,is_active:true,...changes},'admin');
+assert.equal((await call('/api/admin/tasks','GET',undefined,'admin')).data.tasks.find(t=>t.id===capped).gmail_daily_limit,1);
+assert.equal((await direct(capped,'fixture.limitinvalid@gmail.com','short')).status,400);
+const capFirst=await direct(capped,'fixture.limitfirst@gmail.com');assert.equal(capFirst.status,200);assert.equal(capFirst.data.gmail_daily_remaining,0);
+assert.equal((await direct(capped,'fixture.limitfirst@gmail.com')).status,409);
+let quotaDenied=await direct(capped,'fixture.limitsecond@gmail.com');assert.equal(quotaDenied.status,429);assert.match(quotaDenied.data.error,/00:00/);
+assert.equal(db.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=? AND user_id=?').get(capped,ids.one).n,1);
+assert.equal((await call('/api/admin/reviews/'+capFirst.data.id,'POST',{status:'rejected'},'admin')).status,200);
+assert.equal((await direct(capped,'fixture.limitsecond@gmail.com')).status,429);
+assert.equal((await call('/api/admin/reviews/'+capFirst.data.id+'/erase-evidence','POST',{confirm:'DELETE_EVIDENCE'},'admin')).status,200);
+assert.equal((await direct(capped,'fixture.limitsecond@gmail.com')).status,429);
+const memberList=(await call('/api/tasks')).data.tasks.find(t=>t.id===capped);assert.equal(memberList.gmail_daily_used,1);assert.equal(memberList.gmail_daily_remaining,0);
+assert.equal((await editGmail(capped)).status,200);assert.equal(db.prepare('SELECT value FROM settings WHERE key=?').get('gmail_daily_limit:'+capped).value,'1');
+assert.equal((await direct(capped,'fixture.limitmembertwo@gmail.com',password,'two',{'CF-Connecting-IP':'192.0.2.21','X-TL-Device':devices.one})).status,200);
+assert.equal((await editGmail(capped,{gmail_daily_limit:1000})).status,200);assert.equal((await direct(capped,'fixture.limitsecond@gmail.com')).status,200);
+assert.equal((await editGmail(capped,{gmail_daily_limit:1})).status,200);assert.equal((await direct(capped,'fixture.limitthird@gmail.com')).status,429);
+assert.equal((await editGmail(capped,{gmail_daily_limit:0})).status,200);assert.equal((await direct(capped,'fixture.limitthird@gmail.com')).status,200);
+for(const value of [-1,1.5,null,true,'', '1e3',9007199254740992])assert.equal((await editGmail(capped,{gmail_daily_limit:value})).status,400,JSON.stringify(value));
+assert.equal((await editGmail(capped,{gmail_daily_limit:'1000'})).status,200);
+// Exactly one concurrent different-pair request wins the final daily slot.
+const racing=await create(41,'once',1);
+const candidates=['fixture.dailyracea@gmail.com','fixture.dailyraceb@gmail.com'];
+const raced=await Promise.all(candidates.map(email=>direct(racing,email)));
+assert.equal(raced.filter(r=>r.status===200).length,1);assert.equal(raced.filter(r=>r.status===429).length,1);
+const winner=raced.find(r=>r.status===200),loserEmail=candidates[raced.findIndex(r=>r.status===429)];
+const failedProof=await prepareGmailProof(env,proof(loserEmail),{id:randomUUID(),user_id:ids.one,task_id:racing},fail);
+assert.equal(db.prepare('SELECT key FROM settings WHERE key=?').get(failedProof.claimKey),undefined);
+// Before midnight Vietnam doesn't count; exactly midnight does. No clock override or sleeping.
+db.prepare("UPDATE task_completions SET created_at=datetime(date('now','+7 hours'),'-7 hours','-1 second') WHERE id=?").run(winner.data.id);
+const reset=await direct(racing,loserEmail);assert.equal(reset.status,200);assert.equal(reset.data.gmail_daily_used,1);
+db.prepare("UPDATE task_completions SET created_at=datetime(date('now','+7 hours'),'-7 hours') WHERE id=?").run(reset.data.id);
+assert.equal((await direct(racing,'fixture.dailyboundary@gmail.com')).status,429);
+// Another task has its own daily allowance, and approved receipts still occupy their saved slot.
+const independent=await create(31,'daily',1),ind=await direct(independent,'fixture.dailyindependent@gmail.com');assert.equal(ind.status,200);
+assert.equal((await call('/api/admin/reviews/'+ind.data.id,'POST',{status:'approved'},'admin')).status,200);assert.equal((await direct(independent,'fixture.dailyapproved@gmail.com')).status,429);
+const unused=await create(5,'once',1000);assert.equal((await call('/api/admin/tasks/'+unused,'DELETE',{},'admin')).status,200);assert.equal(db.prepare('SELECT key FROM settings WHERE key=?').get('gmail_daily_limit:'+unused),undefined);
 assert.equal((await call('/api/gmail-submissions')).status,404);
-console.log('PASS: Unlimited inline Gmail, same-email different-password accepted, exact-pair/legacy/race dedupe, no starts/IP/browser/period caps, private paginated history, Admin-only details and exact-once rewards.');
+console.log('PASS: Gmail default-unlimited plus Admin daily caps, concurrency, Vietnam midnight reset, rejected/erased counts, pair dedupe, no IP/browser caps, private history and exact-once rewards.');

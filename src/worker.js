@@ -1193,6 +1193,21 @@ async function retainLegacyGmailPairs(env,scope,args){
   await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING').bind(key,c.id).run();
  }
 }
+const GMAIL_DAILY_LIMIT_PREFIX='gmail_daily_limit:';
+function normalizeGmailDailyLimit(value){
+ if(value===undefined)return 0;
+ if((typeof value!=='number'&&typeof value!=='string')||typeof value==='string'&&!/^\d+$/.test(value))fail(400,'Số lượt gửi Gmail mỗi ngày phải là số nguyên từ 0 trở lên.');
+ const limit=Number(value);
+ if(!Number.isSafeInteger(limit)||limit<0)fail(400,'Số lượt gửi Gmail mỗi ngày phải là số nguyên từ 0 trở lên.');
+ return limit;
+}
+async function gmailDailyQuota(env,taskId,userId){
+ const row=await env.DB.prepare(`SELECT COALESCE((SELECT value FROM settings WHERE key=?),'0') AS limit_value,
+  (SELECT COUNT(*) FROM task_completions WHERE task_id=? AND user_id=? AND date(created_at,'+7 hours')=date('now','+7 hours')) AS used,
+  date('now','+7 hours') AS day`).bind(GMAIL_DAILY_LIMIT_PREFIX+taskId,taskId,userId).first();
+ const limit=normalizeGmailDailyLimit(row.limit_value),used=Number(row.used)||0;
+ return {gmail_daily_limit:limit,gmail_daily_used:used,gmail_daily_remaining:limit?Math.max(0,limit-used):null,gmail_quota_day:row.day};
+}
 async function submitGmailTask(env,req,me,task,body){
  if(me.role!=='member')fail(403,'Chỉ thành viên được gửi nhiệm vụ Gmail.');
  if(task.review_mode!=='manual')fail(409,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
@@ -1204,7 +1219,8 @@ async function submitGmailTask(env,req,me,task,body){
   const previous=await openGmailProof(env,legacy.evidence,legacy);
   if(previous&&previous.temporary_password===body.gmail_password)fail(409,'Gmail và mật khẩu này đã được gửi trước đó.');
  }
- // Gmail has no start, per-period, pending, network or browser quota. Each proof
+ // Gmail has no start, network or browser quota. Its Admin daily cap is checked
+ // atomically with the saved proof. Each proof
  // receives a distinct ledger reference; the transaction prevents repeated pairs.
  const batch=await env.DB.batch([
   env.DB.prepare(`INSERT INTO task_completions(id,user_id,task_id,period_key,status,reward,evidence,ip,device_code)
@@ -1212,13 +1228,24 @@ async function submitGmailTask(env,req,me,task,body){
    WHERE t.id=? AND t.is_active=1 AND t.category='other' AND t.review_mode='manual'
     AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value='1')
     AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='member' AND status='active')
-    AND NOT EXISTS(SELECT 1 FROM settings WHERE key=?)`)
-   .bind(completionId,me.id,'gmail:'+completionId,proof.evidence,task.id,GMAIL_TASK_PREFIX+task.id,me.id,proof.claimKey),
+    AND NOT EXISTS(SELECT 1 FROM settings WHERE key=?)
+    AND (COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='gmail_daily_limit:'||t.id),0)=0
+     OR (SELECT COUNT(*) FROM task_completions gc WHERE gc.task_id=t.id AND gc.user_id=?
+       AND date(gc.created_at,'+7 hours')=date('now','+7 hours'))
+       < COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='gmail_daily_limit:'||t.id),0))`)
+   .bind(completionId,me.id,'gmail:'+completionId,proof.evidence,task.id,GMAIL_TASK_PREFIX+task.id,me.id,proof.claimKey,me.id),
   env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,id FROM task_completions WHERE id=? ON CONFLICT(key) DO NOTHING`).bind(proof.claimKey,completionId)
  ]);
- if(!batch[0].meta?.changes)fail(409,'Gmail và mật khẩu đã được gửi, hoặc nhiệm vụ vừa thay đổi. Vui lòng kiểm tra lại.');
+ if(!batch[0].meta?.changes){
+  const duplicate=await env.DB.prepare('SELECT key FROM settings WHERE key=?').bind(proof.claimKey).first();
+  if(duplicate)fail(409,'Gmail và mật khẩu này đã được gửi trước đó.');
+  const quota=await gmailDailyQuota(env,task.id,me.id);
+  if(quota.gmail_daily_limit&&quota.gmail_daily_remaining===0)fail(429,'Bạn đã gửi đủ '+quota.gmail_daily_limit+' lượt cho nhiệm vụ này hôm nay. Lượt gửi được đặt lại lúc 00:00 (giờ Việt Nam).',quota);
+  fail(409,'Nhiệm vụ vừa thay đổi. Vui lòng tải lại và kiểm tra.');
+ }
  const saved=await env.DB.prepare('SELECT reward FROM task_completions WHERE id=? AND user_id=?').bind(completionId,me.id).first();
- return json({ok:true,id:completionId,status:'pending',reward:saved.reward,message:'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn có thể tiếp tục gửi.'});
+ const quota=await gmailDailyQuota(env,task.id,me.id);
+ return json({ok:true,id:completionId,status:'pending',reward:saved.reward,...quota,message:'Đã gửi nhiệm vụ, đang chờ Admin duyệt.'});
 }
 function period(task) { return task.repeat_policy === 'daily' ? vnDay() : '*'; }
 function validateTaskBody(b) {
@@ -1232,6 +1259,7 @@ function validateTaskBody(b) {
   if (!Number.isInteger(minSeconds) || minSeconds < 5 || minSeconds > 3600) fail(400, 'Thời gian thực hiện từ 5–3600 giây.');
   if (!['manual', 'auto'].includes(review) || !['once', 'daily'].includes(repeat)) fail(400, 'Cấu hình nhiệm vụ không hợp lệ.');
   if(category==='gmail'&&review!=='manual')fail(400,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
+  const gmailDailyLimit=category==='gmail'?normalizeGmailDailyLimit(b.gmail_daily_limit):0;
   const appCode = str(b.app_referral_code, 80);
   const appConfirmation=b.app_confirmation_mode||'photo';
   if(category==='app'&&!['simple','photo'].includes(appConfirmation))fail(400,'Cách gửi App không hợp lệ.');
@@ -1244,7 +1272,7 @@ function validateTaskBody(b) {
   let bbmkts;
   try { bbmkts = bbmktsTaskConfig(b,category); }
   catch (error) { fail(400,error.message); }
-  return {title,description,category,url,reward,minSeconds,review,repeat,active:b.is_active?1:0,linkLimit,appCode:category==='app'?appCode:'',appConfirmation:category==='app'?appConfirmation:'photo',bbmkts};
+  return {title,description,category,url,reward,minSeconds,review,repeat,active:b.is_active?1:0,linkLimit,gmailDailyLimit,appCode:category==='app'?appCode:'',appConfirmation:category==='app'?appConfirmation:'photo',bbmkts};
 }
 const isPath = (p, prefix) => p.startsWith(prefix);
 async function handler(req, env) {
@@ -1589,8 +1617,8 @@ async function handler(req, env) {
         AND date(created_at,'+7 hours')=date('now','+7 hours') LIMIT 1`).bind(me.id,ip,browserCode).first();
       if(!seen)await event(env,req,'link_browser_quota_denied',me.id,'link_browser_owner:list|list');
     }
-    const [overrides,counts,linkReturnCounts,unfinishedReturns]=await Promise.all([
-      env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%'").all(),
+    const [overrides,counts,linkReturnCounts,unfinishedReturns,gmailCounts]=await Promise.all([
+      env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%' OR key LIKE 'gmail_daily_limit:%'").all(),
       env.DB.prepare("SELECT task_id,COUNT(*) AS n,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending FROM task_completions WHERE user_id=? AND status IN ('pending','approved') AND date(created_at,'+7 hours')=date('now','+7 hours') GROUP BY task_id").bind(me.id).all(),
       // Một lượt đến link đích được tính ngay khi quay về, kể cả chưa giải phép tính;
       // lượt đã gửi (kể cả bị từ chối) tính một lần, không đếm lại phiên đã tiêu thụ.
@@ -1603,20 +1631,24 @@ async function handler(req, env) {
             AND date(datetime(-available_at/1000,'unixepoch'),'+7 hours')=date('now','+7 hours')
           GROUP BY task_id
        ) GROUP BY task_id`).bind(me.id,me.id).all(),
-      env.DB.prepare('SELECT DISTINCT task_id FROM task_attempts WHERE user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0').bind(me.id).all()
+      env.DB.prepare('SELECT DISTINCT task_id FROM task_attempts WHERE user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0').bind(me.id).all(),
+      env.DB.prepare("SELECT task_id,COUNT(*) AS n FROM task_completions WHERE user_id=? AND date(created_at,'+7 hours')=date('now','+7 hours') GROUP BY task_id").bind(me.id).all()
     ]);
     const limits=new Map(overrides.results.map(r=>[r.key,int(r.value,1)]));
     const done=new Map(counts.results.map(r=>[r.task_id,{n:Number(r.n),pending:Number(r.pending||0)}]));
     const returned=new Map(linkReturnCounts.results.map(r=>[r.task_id,Number(r.n||0)]));
     const unfinished=new Set(unfinishedReturns.results.map(r=>r.task_id));
+    const gmailUsed=new Map(gmailCounts.results.map(r=>[r.task_id,Number(r.n)||0]));
     const tasks=results.results.map(t=>{
       const appCode=str(overrides.results.find(r=>r.key==='app_referral_code:'+t.id)?.value,80);
       const displayCategory=t.category==='other'&&overrides.results.some(r=>r.key===GMAIL_TASK_PREFIX+t.id&&r.value==='1')?'gmail':t.category==='other'&&appCode?'app':t.category;
+      const gmailLimit=displayCategory==='gmail'?normalizeGmailDailyLimit(overrides.results.find(r=>r.key===GMAIL_DAILY_LIMIT_PREFIX+t.id)?.value):0;
+      const gmailCount=gmailUsed.get(t.id)||0;
       const max=t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1;
       const entry=done.get(t.id)||{n:0,pending:0};
       const used=t.category==='link'?(returned.get(t.id)||0):entry.n;
       const blocked=t.category==='link'?(used>=max?'link_task_limit':(browserDenied||(ipBlockedTasks.has(t.id)?'link_owner':denied))):null;
-      return {...t,url:t.category==='link'?'':t.url,category:displayCategory,app_referral_code:displayCategory==='app'?appCode:'',app_logo:displayCategory==='app'?(overrides.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||''):'',link_24h_limit:max,link_24h_count:used,link_blocked:blocked,link_needs_confirmation:t.category==='link'&&unfinished.has(t.id),
+      return {...t,...(displayCategory==='gmail'?{gmail_daily_limit:gmailLimit,gmail_daily_used:gmailCount,gmail_daily_remaining:gmailLimit?Math.max(0,gmailLimit-gmailCount):null}:{}),url:t.category==='link'?'':t.url,category:displayCategory,app_referral_code:displayCategory==='app'?appCode:'',app_logo:displayCategory==='app'?(overrides.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||''):'',link_24h_limit:max,link_24h_count:used,link_blocked:blocked,link_needs_confirmation:t.category==='link'&&unfinished.has(t.id),
         my_status:t.category==='link'&&max>1?(used>=max?(entry.pending>0?'pending':'approved'):null):t.my_status};
     });
     return json({tasks,link_quota:{limit,used:used.total,blocked:denied,scope:'task',
@@ -2400,7 +2432,7 @@ async function handler(req, env) {
     if (m === 'GET' && p === '/api/admin/tasks') {
       const [rows,settings,activity]=await Promise.all([
         env.DB.prepare("SELECT t.* FROM tasks t WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) ORDER BY t.created_at DESC LIMIT 200").all(),
-        env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%' OR key LIKE 'bbmkts_task_creation:%' OR key LIKE 'bbmkts_task_verification:%' OR key LIKE 'link_source_task:%' OR key LIKE 'app_confirmation_mode:%'").all(),
+        env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%' OR key LIKE 'gmail_daily_limit:%' OR key LIKE 'bbmkts_task_creation:%' OR key LIKE 'bbmkts_task_verification:%' OR key LIKE 'link_source_task:%' OR key LIKE 'app_confirmation_mode:%'").all(),
         env.DB.prepare(`SELECT task_id,COUNT(*) AS submitted_today,
           SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_today
           FROM task_completions WHERE date(created_at,'+7 hours')=date('now','+7 hours')
@@ -2412,7 +2444,7 @@ async function handler(req, env) {
         const appCode=str(settings.results.find(r=>r.key==='app_referral_code:'+t.id)?.value,80);
         const usage=dailyActivity.get(t.id);
         const source=JSON.parse(settings.results.find(r=>r.key===TASK_SOURCE_PREFIX+t.id)?.value||'{}');
-        return {...t,app_confirmation_mode:settings.results.find(r=>r.key===APP_CONFIRM_PREFIX+t.id)?.value||'photo',link_source_id:source.id||'',link_source_creation:source.creation||'manual',link_source_method:source.method||'',link_source_verification:source.verification||'manual',
+        return {...t,gmail_daily_limit:normalizeGmailDailyLimit(settings.results.find(r=>r.key===GMAIL_DAILY_LIMIT_PREFIX+t.id)?.value),app_confirmation_mode:settings.results.find(r=>r.key===APP_CONFIRM_PREFIX+t.id)?.value||'photo',link_source_id:source.id||'',link_source_creation:source.creation||'manual',link_source_method:source.method||'',link_source_verification:source.verification||'manual',
           bbmkts_creation:settings.results.find(r=>r.key==='bbmkts_task_creation:'+t.id)?.value||'manual',
           bbmkts_verification:settings.results.find(r=>r.key==='bbmkts_task_verification:'+t.id)?.value||'manual',category:t.category==='other'&&settings.results.some(r=>r.key===GMAIL_TASK_PREFIX+t.id&&r.value==='1')?'gmail':t.category==='other'&&appCode?'app':t.category,
           link_24h_limit:t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1,app_referral_code:appCode,app_logo:settings.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||'',
@@ -2428,6 +2460,7 @@ async function handler(req, env) {
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('link_task_limit:'+taskId,String(t.linkLimit)),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('app_referral_code:'+taskId,t.appCode),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(GMAIL_TASK_PREFIX+taskId,t.category==='gmail'?'1':'0'),
+        ...(t.category==='gmail'?[env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(GMAIL_DAILY_LIMIT_PREFIX+taskId,String(t.gmailDailyLimit))]:[]),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('bbmkts_task_creation:'+taskId,t.bbmkts.creation),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('bbmkts_task_verification:'+taskId,t.bbmkts.verification),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(TASK_SOURCE_PREFIX+taskId,JSON.stringify(source)),
@@ -2460,8 +2493,8 @@ async function handler(req, env) {
         ]);
         return json({ok:true,history_preserved:true});
       }
-      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?)")
-        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId,GMAIL_TASK_PREFIX+taskId).run();
+      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?,?)")
+        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId,GMAIL_TASK_PREFIX+taskId,GMAIL_DAILY_LIMIT_PREFIX+taskId).run();
       return json({ok:true});
     }
     const taskEdit = p.match(/^\/api\/admin\/tasks\/([^/]+)$/);
@@ -2477,6 +2510,7 @@ async function handler(req, env) {
       if(!Object.hasOwn(body,'app_confirmation_mode')){const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(APP_CONFIRM_PREFIX+taskEdit[1]).first();body.app_confirmation_mode=old?.value||'photo';}
       const previousSource=await getTaskSource(env,taskEdit[1]);
       for(const key of ['id','creation','verification','method'])if(!Object.hasOwn(body,'link_source_'+key))body['link_source_'+key]=previousSource[key];
+      if(body.category==='gmail'&&!Object.hasOwn(body,'gmail_daily_limit')){const old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(GMAIL_DAILY_LIMIT_PREFIX+taskEdit[1]).first();body.gmail_daily_limit=old?.value??'0';}
       const t = validateTaskBody(body);
       let source;try{source=await validateTaskSource(env,body,t.category);}catch(error){fail(400,error.message);}
       const exists=await env.DB.prepare("SELECT id FROM tasks WHERE id=? AND NOT EXISTS (SELECT 1 FROM settings WHERE key='task_deleted:'||tasks.id)").bind(taskEdit[1]).first();
@@ -2490,6 +2524,7 @@ async function handler(req, env) {
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
           .bind('app_referral_code:'+taskEdit[1],t.appCode),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(GMAIL_TASK_PREFIX+taskEdit[1],t.category==='gmail'?'1':'0'),
+        ...(t.category==='gmail'?[env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(GMAIL_DAILY_LIMIT_PREFIX+taskEdit[1],String(t.gmailDailyLimit))]:[]),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
           .bind('bbmkts_task_creation:'+taskEdit[1],t.bbmkts.creation),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")

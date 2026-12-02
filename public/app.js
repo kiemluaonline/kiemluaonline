@@ -1718,7 +1718,10 @@ function gmailTaskForm(task={}){
  ${field('title','Tên nhiệm vụ',task.title||'','required minlength="3"')}
  <div class="field"><label for="description">Hướng dẫn</label><textarea id="description" name="description">${esc(task.description||'')}</textarea></div>
  ${field('reward','Thưởng (Lúa)',task.reward??'','type="number" min="1" max="10000000" required')}
- <input type="hidden" name="repeat_policy" value="once"><p class="note">Không giới hạn lượt gửi. Hồ sơ đang chờ duyệt không ngăn thành viên gửi tiếp.</p>
+ <input type="hidden" name="repeat_policy" value="once">
+ ${select('gmail_limit_mode','Lượt gửi của mỗi thành viên',[['unlimited','Không giới hạn'],['daily','Đặt số lượt mỗi ngày']],Number(task.gmail_daily_limit)>0?'daily':'unlimited')}
+ ${field('gmail_daily_limit','Số lượt mỗi thành viên/ngày',Number(task.gmail_daily_limit)>0?task.gmail_daily_limit:1,'type="number" min="1" step="1" '+(Number(task.gmail_daily_limit)>0?'required':'disabled')+' placeholder="Ví dụ: 1 hoặc 1000"')}
+ <p class="note">Chọn Không giới hạn để gửi liên tục, hoặc đặt số lượt mỗi ngày như 1 hay 1000. Lượt được đặt lại lúc 00:00 theo giờ Việt Nam. Mỗi hồ sơ gửi thành công tính một lượt, kể cả đang chờ duyệt hoặc bị từ chối.</p>
  ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
  <p class="note">Thành viên gửi tài khoản và mật khẩu Gmail. Admin duyệt thì Lúa được cộng vào ví.</p>
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?'<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button>':''}</div></form>`;
@@ -1895,14 +1898,14 @@ async function adminTasks(){
  const edit=state.taskEdit?selected.find(x=>x.id===state.taskEdit):null;
  const rows=selected.map(t=>{
   const max=Math.max(1,Math.min(20,Number(t.link_24h_limit)||1));
-  const quota=t.category==='gmail'?'Không giới hạn lượt gửi':t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
+  const quota=t.category==='gmail'?(Number(t.gmail_daily_limit)>0?fmt(t.gmail_daily_limit)+' lượt/thành viên/ngày':'Không giới hạn lượt gửi'):t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
   const provider=t.category==='link'&&t.link_source_id?(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id):'';
   const mode=t.category==='link'?(t.link_source_creation==='api'?(sourceMethods.find(([method])=>method===t.link_source_method)?.[1]||sourceCreationLabel(sources.find(s=>s.id===t.link_source_id))):'Link thủ công'):t.category==='gmail'?'Gmail':'App';
   return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
    <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
    <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
    <div class="admin-task-today">Hôm nay: ${fmt(t.submitted_today)} gửi · ${fmt(t.pending_today)} chờ duyệt</div>
-   <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.category==='gmail'?'Không giới hạn lượt gửi':t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
+   <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.category==='gmail'?quota:t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
    ${t.category==='link'&&t.link_source_id?`<div>Kiểm tra: ${esc(({manual:'Admin đối soát',api_view:'API kiểm tra lượt',api_auto:'API tự động xét thưởng'})[t.link_source_verification]||'Admin đối soát')}</div>`:''}
    ${t.category==='link'&&t.review_mode!=='manual'?'<div class="red">⚠ Link tự quay về cần duyệt tay; không cộng Lúa chỉ bằng CAPTCHA.</div>':''}</div></details>
    <div class="admin-task-actions"><button type="button" class="btn alt sm" data-action="edit-task" data-id="${esc(t.id)}">Sửa</button>
@@ -2532,16 +2535,26 @@ function clearGmailTaskContext(){
  clearGmailTaskInputs();
  if(state.attempt?.category==='gmail')state.attempt=null;
 }
+function gmailDailyLimitText(data){
+ const limit=Number(data?.gmail_daily_limit)||0;
+ return limit>0?'Mỗi thành viên được gửi tối đa '+fmt(limit)+' hồ sơ/ngày. Đặt lại lúc 00:00 (giờ Việt Nam).':'';
+}
+function updateGmailDailyLimit(form,data){
+ if(data?.gmail_daily_limit===undefined)return;
+ const note=form.closest?.('.gmail-task-form')?.querySelector('[data-gmail-daily-quota]');
+ if(note){note.textContent=gmailDailyLimitText(data);note.hidden=Number(data.gmail_daily_limit)<=0;}
+}
 function renderGmailSubmissionForm(task){
  const suffix=esc(task.id);
  return `<section class="card gmail-task-form"><div class="gmail-task-heading"><span aria-hidden="true">✉</span><div><span class="eyebrow">NHIỆM VỤ GMAIL</span><h3>${esc(task.title)}</h3></div></div>
  ${task.description?`<p class="gmail-task-description">${esc(task.description)}</p>`:''}
  <div class="gmail-task-reward"><span>Thưởng khi được duyệt</span><strong>🌾 ${fmt(task.reward)} Lúa</strong></div>
- <p class="gmail-task-pending">Gửi nhiệm vụ để Admin kiểm tra. Bạn có thể gửi tiếp trong lúc chờ duyệt.</p>
+ <p class="gmail-task-pending">Gửi nhiệm vụ để Admin kiểm tra. Bạn có thể gửi tiếp khi còn lượt theo cài đặt nhiệm vụ.</p>
+ <p class="note" data-gmail-daily-quota ${Number(task.gmail_daily_limit)>0?'':'hidden'}>${esc(gmailDailyLimitText(task))}</p>
  <form data-form="gmail-task-submit" data-task-id="${suffix}" autocomplete="off">
  <div class="field"><label for="gmail-email-${suffix}">Tài khoản Gmail</label><input id="gmail-email-${suffix}" name="gmail_email" type="email" inputmode="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" data-gmail-private></div>
  <div class="field"><label for="gmail-password-${suffix}">Mật khẩu Gmail</label><input id="gmail-password-${suffix}" name="gmail_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" autocapitalize="none" spellcheck="false" data-gmail-private></div>
- <label class="gmail-task-consent"><input name="gmail_consent" type="checkbox" value="1" required><span>Tôi tạo tài khoản này, có quyền bàn giao và tự nguyện gửi thông tin cho Admin xét duyệt.</span></label>
+ <aside class="gmail-task-warning" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.7 4.1 7.7 8 9 3.9-1.3 8-4.3 8-9V6l-8-3Z"/><path d="M12 8v5m0 3h.01"/></svg><div><strong>Gửi đúng mật khẩu và đăng xuất ngay sau khi gửi.</strong><p>Không thay đổi mật khẩu cho đến khi nhiệm vụ được duyệt.</p></div></aside>
  <button class="btn gmail-task-submit" type="submit">Gửi nhiệm vụ →</button></form></section>`;
 }
 function renderGmailTaskHistory(data){
@@ -2574,16 +2587,16 @@ async function submitGmailTaskForm(form,b){
   const email=String(b.gmail_email||'').trim();
   if(!/^[^\s@]+@gmail\.com$/i.test(email))throw new Error('Nhập địa chỉ @gmail.com hợp lệ.');
   if(typeof b.gmail_password!=='string'||b.gmail_password.length<8||b.gmail_password.length>128)throw new Error('Mật khẩu Gmail cần từ 8 đến 128 ký tự.');
-  if(b.gmail_consent!=='1')throw new Error('Vui lòng xác nhận quyền bàn giao tài khoản trước khi gửi.');
   body={gmail_email:email,gmail_password:b.gmail_password,gmail_consent:true};
   for(const input of inputs)input.disabled=true;
   const pending=api('/api/tasks/'+encodeURIComponent(taskId)+'/submit','POST',body);
   clearGmailTaskInputs(form);body.gmail_password='';body.gmail_email='';b.gmail_password='';b.gmail_email='';
   const result=await pending;if(!current())return;
   if(result.status!=='pending'||!result.id)throw new Error('Chưa nhận được xác nhận gửi hồ sơ. Vui lòng kiểm tra lịch sử.');
-  form.reset();inlineToast(form,'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn có thể tiếp tục gửi.');
+  updateGmailDailyLimit(form,result);
+  form.reset();inlineToast(form,result.gmail_daily_limit>0&&result.gmail_daily_remaining===0?'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn đã dùng hết lượt hôm nay; lượt mới mở lúc 00:00 (giờ Việt Nam).':'Đã gửi nhiệm vụ, đang chờ Admin duyệt. Bạn có thể tiếp tục gửi.');
   void refreshGmailTaskHistory(1);
- }catch(error){if(current())throw error;}
+ }catch(error){if(current()){updateGmailDailyLimit(form,error);throw error;}}
  finally{
   clearGmailTaskInputs(form);for(const input of inputs)input.disabled=false;b.gmail_password='';b.gmail_email='';
   if(body){body.gmail_password='';body.gmail_email='';}
@@ -2821,6 +2834,10 @@ app.addEventListener('input',e=>{
  if(e.target.matches('form[data-secret-owners] [name="id"],form[data-secret-owners] [name="host"]'))refreshSharedSecretChoices(e.target.form);
 });
 app.addEventListener('change',e=>{
+ if(e.target.matches('[name="gmail_limit_mode"]')){
+  const input=e.target.closest('form[data-form="admin-task"]')?.querySelector('[name="gmail_daily_limit"]');
+  if(input){input.disabled=e.target.value!=='daily';input.required=!input.disabled;}return;
+ }
  if(e.target.matches('form[data-secret-owners] [name="shared_secret_id"]'))refreshSharedSecretChoices(e.target.form);
  if(e.target.matches('[data-source-api-group] [name="edit_saved_api"]')){
   const entry=e.target.closest('[data-source-entry]');if(entry)showSavedSourceEditor(entry,e.target.value);
@@ -3298,6 +3315,7 @@ app.addEventListener('submit',async e=>{
     catch(error){if(output)output.textContent=chosen.title+'\n'+(error.message||'Kiểm tra thất bại');}return;
   }
   if(kind==='admin-task'){
+    if(b.category==='gmail'){if(b.gmail_limit_mode==='unlimited')b.gmail_daily_limit=0;else if(b.gmail_limit_mode!=='daily')throw new Error('Chọn cách đặt lượt gửi Gmail.');}
     if(b.category==='link'&&!b.link_source_id){b.link_source_creation='manual';b.link_source_verification='manual';}
     if(b.category==='link'){const method=b.link_source_creation;b.link_source_method=sourceMethods.some(([v])=>v===method)?method:'';if(b.link_source_method)b.link_source_creation='api';}
 
