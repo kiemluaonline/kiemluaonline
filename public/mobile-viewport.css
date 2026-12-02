@@ -1,0 +1,11 @@
+/* Avoid involuntary zoom without removing pinch-to-zoom accessibility.
+   Keep styles limited to touch devices and editable controls. */
+@media (any-pointer: coarse){
+ html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+ button, a.btn, a.welcome-btn, [role="button"], summary, input[type="submit"], input[type="button"] { touch-action:manipulation; }
+ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]), textarea, select {
+  font-size:max(16px,1em)!important;
+ }
+ /* Retain the already approved larger verification input. */
+ .return-gate-verified input {font-size:20px!important;}
+}
