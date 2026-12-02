@@ -269,22 +269,26 @@ for(const x of [{views:0},{views:2},{views:null},{baseline:null},{baseline:1},{f
  await resolveSharedSecret(env,review);
  assert.equal(sourceToken(env,review),'fixture-secret');
  assert.equal(presentSource(env,review).secret_name,'LINK_PROVIDER_TOKEN_PCS_SHARED_OWNER');
- assert.equal(presentSource(env,review).create_format,'redirect');
+ assert.equal(presentSource(env,review).create_format,'json');
+ assert.equal(review.short_path,'url');
+ assert.deepEqual(normalizeSource({...review,create_format:'json'}),review);
  assert.equal(presentSource(env,review).create_ready,true);
  assert.equal(autoRewardEnabled({LINK_PROVIDER_PAID_VIEW_CONFIRMED_PCS_REVIEW_QUICK:'confirmed'},review),false);
  const dest='https://nhiemvu.click/verify-link?link_return=fixture&link_session=fixture';
  let calls=0;
  assert.deepEqual(await createSourceLink(review,dest,sourceToken(env,review),async(raw,opts)=>{
   calls++;const u=new URL(raw);assert.equal(u.pathname,'/review.php');assert.equal(u.searchParams.get('token'),'fixture-secret');assert.equal(u.searchParams.get('url'),dest);assert.equal(opts.redirect,'manual');
-  return new Response(null,{status:302,headers:{Location:'https://phienchoso.com/fixture123.rv'}});
+  return response({status:'success',url:'https://phienchoso.com/fixture123.rv'});
  }),{alias:'fixture123',shortUrl:'https://phienchoso.com/fixture123.rv'});
  assert.equal(calls,1);
- for(const location of ['https://phienchoso.com/fixture123.tk','https://evil.org/fixture123.rv','https://phienchoso.com/fixture123.rv?site=','https://phienchoso.com/fixture-secret.rv','https://nhiemvu.click/'])await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:location}})));
- assert.throws(()=>normalizeSource({...review,create_format:'json',short_path:'url'}));
+ for(const url of ['https://phienchoso.com/fixture123.tk','https://evil.org/fixture123.rv','https://phienchoso.com/fixture123.rv?site=','https://phienchoso.com/fixture-secret.rv','https://nhiemvu.click/'])await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>response({status:'success',url})));
+ await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>new Response(null,{status:302,headers:{Location:'https://phienchoso.com/fixture123.rv'}})));
+ await assert.rejects(createSourceLink(review,dest,'fixture-secret',async()=>response({status:'error',url:'https://phienchoso.com/fixture123.rv'})));
+ assert.throws(()=>normalizeSource({...review,create_format:'text',short_path:'url'}));
  assert.throws(()=>normalizeSource({...review,view_url:'https://api.phienchoso.com/check?alias={alias}',view_path:'views'}));
  assert.throws(()=>normalizeSource({...review,create_url:review.create_url+'&url_duphong=https://nhiemvu.click/'}));
  const cfg={link_source_id:review.id,link_source_creation:'api',link_source_verification:'manual',review_mode:'manual',is_active:true};
  assert.deepEqual(await validateTaskSource(env,cfg,'link'),{id:review.id,creation:'api',verification:'manual'});
  await assert.rejects(validateTaskSource(env,{...cfg,link_source_verification:'api_auto'},'link'),/Admin đối soát/);
- console.log('PASS: PCS Review Quick strict redirect, shared base credential, manual review only.');
+ console.log('PASS: PCS Review Quick strict JSON, legacy redirect correction, shared base credential, manual review only.');
 }
