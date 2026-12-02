@@ -44,7 +44,9 @@ with sync_playwright() as pw:
     status=q.get('status',['pending'])[0];cat=q.get('category',['link'])[0];rows=[r for r in state['rows'] if r['status']==status and cat=='gmail'];return fulfill(route,{'reviews':rows,'status_counts':{'pending':sum(r['status']=='pending' for r in state['rows']),'approved':sum(r['status']=='approved' for r in state['rows']),'rejected':0},'page':1,'page_size':150,'total':len(rows),'task_options':[]})
    if path=='/api/admin/reviews/review-test' and method=='POST':
     state['posts'].append(req.post_data_json);state['rows'][0]['status']=req.post_data_json['status'];return fulfill(route,{'ok':True})
-   if path=='/api/admin/tasks':return fulfill(route,{'tasks':[task]})
+   if path=='/api/admin/tasks':return fulfill(route,{'tasks':[state.get('admin_task',task)]})
+   if path=='/api/admin/tasks/gmail-task' and method=='PATCH':
+    state.setdefault('task_updates',[]).append(req.post_data_json);state['admin_task']={**task,**req.post_data_json,'gmail_daily_limit':int(req.post_data_json['gmail_daily_limit'])};return fulfill(route,{'ok':True})
    if path=='/api/admin/link-sources':return fulfill(route,{'sources':[]})
    if path=='/api/auth/logout':
     if state.get('hold_logout'):state['held_logout']=route;return
@@ -134,6 +136,21 @@ with sync_playwright() as pw:
  page.evaluate('window.oldInput=document.querySelectorAll(".gmail-review-credentials input")[1]')
  page.evaluate('document.querySelector("[data-go=profile]").click()');page.wait_for_selector('form[data-form="password"]')
  assert page.evaluate('oldInput.value==="" && oldInput.defaultValue==="" && oldInput.getAttribute("value")===null');checks+=1
+ assert not errors,errors;context.close()
+ # Admin can explicitly select unlimited or edit a daily numeric limit and reopen it.
+ context,page,state,errors=setup('admin',390,844)
+ page.evaluate('document.querySelector("[data-go=admin-tasks]").click()')
+ page.click('[data-action="admin-task-filter"][data-filter="gmail"]')
+ page.click('[data-action="edit-task"][data-id="gmail-task"]')
+ editor=page.locator('.gmail-task-editor');mode=editor.locator('[name="gmail_limit_mode"]');limit=editor.locator('[name="gmail_daily_limit"]')
+ expect(mode).to_have_value('unlimited');expect(limit).to_be_disabled();checks+=1
+ mode.select_option('daily');expect(limit).to_be_enabled();limit.fill('1000')
+ page.screenshot(path=str(ART/'gmail-admin-daily-390.png'),full_page=True,animations='disabled')
+ editor.locator('button[type="submit"]').click();expect(page.locator('.admin-task-metrics')).to_contain_text('1.000 lượt/thành viên/ngày')
+ assert int(state['task_updates'][-1]['gmail_daily_limit'])==1000;checks+=1
+ page.click('[data-action="edit-task"][data-id="gmail-task"]');expect(mode).to_have_value('daily');expect(limit).to_have_value('1000')
+ mode.select_option('unlimited');expect(limit).to_be_disabled();editor.locator('button[type="submit"]').click()
+ expect(page.locator('.admin-task-metrics')).to_contain_text('Không giới hạn lượt gửi');assert state['task_updates'][-1]['gmail_daily_limit']==0;checks+=1
  assert not errors,errors;context.close();browser.close()
 server.shutdown()
 print(f'PASS: Chromium actual UI / fake API, {checks} checks: 360/390/1280, inline form, no start/progress gate, successive pending proofs, isolated multiple forms, history/failures, restore menu, direct Admin values and approval confirmation.')
