@@ -1735,7 +1735,24 @@ function gmailTaskForm(task={}){
 function gmailReviewCredentials(c){
  if(c.gmail_credentials_unavailable)return '<p class="callout">Chưa đọc được thông tin Gmail của hồ sơ này. Vui lòng kiểm tra lại trước khi duyệt.</p>';
  if(!c.gmail_credentials)return '';
- return `<section class="gmail-review-credentials"><h4>✉ Thông tin Gmail đã gửi</h4><div class="field"><label>Địa chỉ Gmail<input type="text" readonly autocomplete="off" data-gmail-private value="${esc(c.gmail_credentials.email)}"></label></div><div class="field"><label>Mật khẩu Gmail<input type="text" readonly autocomplete="off" spellcheck="false" data-gmail-private value="${esc(c.gmail_credentials.temporary_password)}"></label></div></section>`;
+ const key=esc(c.id||'gmail');
+ return `<section class="gmail-review-credentials"><h4>✉ Thông tin Gmail đã gửi</h4>
+ <div class="field"><label for="gmail-review-email-${key}">Địa chỉ Gmail</label><div class="gmail-copy-row"><input id="gmail-review-email-${key}" type="text" readonly autocomplete="off" data-gmail-private value="${esc(c.gmail_credentials.email)}"><button type="button" class="btn alt sm gmail-copy-button" data-action="copy-gmail" data-gmail-copy="email" aria-label="Sao chép địa chỉ Gmail">Sao chép</button></div></div>
+ <div class="field"><label for="gmail-review-password-${key}">Mật khẩu Gmail</label><div class="gmail-copy-row"><input id="gmail-review-password-${key}" type="text" readonly autocomplete="off" spellcheck="false" data-gmail-private value="${esc(c.gmail_credentials.temporary_password)}"><button type="button" class="btn alt sm gmail-copy-button" data-action="copy-gmail" data-gmail-copy="password" aria-label="Sao chép mật khẩu Gmail">Sao chép</button></div></div></section>`;
+}
+
+async function copyGmailCredential(input){
+ let value='';
+ try{
+  if(!input?.isConnected)return false;
+  value=input.value;if(value==='')return false;
+  try{if(typeof navigator.clipboard?.writeText==='function'){await navigator.clipboard.writeText(value);return true;}}catch{}
+  // Older mobile browsers: select the same readonly field; no duplicate secret node.
+  if(!input.isConnected||input.value!==value)return false;
+  input.focus({preventScroll:true});input.select();input.setSelectionRange(0,value.length);
+  return typeof document.execCommand==='function'&&document.execCommand('copy')===true;
+ }catch{return false;}
+ finally{value='';}
 }
 
 function taskForm(task={},sources=[]){
@@ -3031,6 +3048,19 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='ack-overview-notice'){closeOverviewNotice();checkApprovedTaskPopups().catch(()=>{});return;}
   if(act==='close-task-result'){closeTaskResultModal();setTimeout(()=>checkApprovedTaskPopups().catch(()=>{}),0);return;}
   if(act==='close-modal'){clearGmailTaskContext();state.attempt=null;document.getElementById('modal-root').innerHTML='';return;}
+  if(act==='copy-gmail'){
+   if(state.me?.user?.role!=='admin'||state.view!=='admin-reviews'||el.disabled)return;
+   const input=el.closest('.gmail-copy-row')?.querySelector('input[data-gmail-private]');
+   if(!input?.isConnected||input.value==='')return;
+   const sequence=navigationSequence,userId=state.me.user.id,generation=gmailContextGeneration;
+   el.disabled=true;
+   try{
+    const copied=await copyGmailCredential(input);
+    if(!el.isConnected||generation!==gmailContextGeneration||sequence!==navigationSequence||state.me?.user?.id!==userId||state.me?.user?.role!=='admin'||state.view!=='admin-reviews')return;
+    toast(copied?(el.dataset.gmailCopy==='password'?'Đã sao chép mật khẩu.':'Đã sao chép địa chỉ Gmail.'):'Không thể sao chép tự động. Hãy chạm giữ ô và chọn Sao chép.',!copied);
+   }finally{if(el.isConnected)el.disabled=false;}
+   return;
+  }
   if(act==='copy'){await navigator.clipboard.writeText(el.dataset.value);toast('Đã sao chép liên kết.');return;}
   if(act==='review-check-view'){
     if(el.disabled)return;const output=el.closest('.review-view-compact')?.querySelector('[data-review-view-result]');if(!output)return;

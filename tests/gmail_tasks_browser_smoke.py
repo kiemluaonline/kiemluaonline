@@ -127,16 +127,46 @@ with sync_playwright() as pw:
  expect(inputs.nth(0)).to_have_value('fixturecreated@gmail.com');expect(inputs.nth(1)).to_have_value(secret)
  assert inputs.nth(1).get_attribute('type')=='text';assert page.locator('.gmail-review-credentials img').count()==0
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1');checks+=1
+ # Copy controls read their own field, preserve exact text and never use real OS clipboard.
+ page.evaluate("window.copyWrites=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copyWrites.push(value);}}})")
+ page.get_by_role('button',name='Sao chép địa chỉ Gmail',exact=True).click()
+ expect(page.locator('.gmail-copy-row .tl-inline-notice')).to_contain_text('Đã sao chép địa chỉ Gmail.')
+ page.get_by_role('button',name='Sao chép mật khẩu Gmail',exact=True).click()
+ expect(page.locator('.gmail-copy-row .tl-inline-notice')).to_contain_text('Đã sao chép mật khẩu.')
+ assert page.evaluate('copyWrites')==['fixturecreated@gmail.com',secret];checks+=1
+ assert page.locator('.gmail-copy-button[data-value]').count()==0;checks+=1
+ page.set_viewport_size({'width':360,'height':800});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1');checks+=1
+ page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});document.execCommand=command=>{window.fallbackCopy={command,value:document.activeElement.value};return true;}")
+ page.get_by_role('button',name='Sao chép mật khẩu Gmail',exact=True).click()
+ assert page.evaluate('fallbackCopy')=={'command':'copy','value':secret};checks+=1
+ page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('TEST_DENIED')}}});document.execCommand=()=>false")
+ page.get_by_role('button',name='Sao chép mật khẩu Gmail',exact=True).click()
+ expect(page.locator('.gmail-copy-row .tl-inline-notice')).to_contain_text('Không thể sao chép tự động')
+ assert secret not in page.locator('.gmail-copy-row .tl-inline-notice').inner_text();checks+=1
  page.screenshot(path=str(ART/'gmail-tasks-admin-390.png'),full_page=True,animations="disabled")
  page.click('[data-action="review"][data-status="approved"]');expect(page.locator('.tl-inline-dialog')).to_be_visible()
  page.locator('.tl-inline-dialog').get_by_role('button',name='Hủy',exact=True).click();assert not state['posts'];checks+=1
  page.click('[data-action="review"][data-status="approved"]');page.locator('.tl-inline-dialog').get_by_role('button',name='Xác nhận',exact=True).click()
  page.wait_for_timeout(200);assert state['posts']==[{'status':'approved'}];checks+=1
  page.click('[data-action="admin-review-status"][data-status="approved"]');expect(page.locator('.gmail-review-credentials input').nth(0)).to_have_value('fixturecreated@gmail.com')
+ page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>new Promise(resolve=>window.finishCopy=resolve)}})")
+ page.get_by_role('button',name='Sao chép mật khẩu Gmail',exact=True).click()
  page.evaluate('window.oldInput=document.querySelectorAll(".gmail-review-credentials input")[1]')
  page.evaluate('document.querySelector("[data-go=profile]").click()');page.wait_for_selector('form[data-form="password"]')
  assert page.evaluate('oldInput.value==="" && oldInput.defaultValue==="" && oldInput.getAttribute("value")===null');checks+=1
+ page.evaluate('finishCopy()');page.wait_for_timeout(100);assert 'Đã sao chép mật khẩu.' not in page.locator('#viewContent').inner_text();checks+=1
  assert not errors,errors;context.close()
+ # A pending clipboard action cannot show feedback after logout initiation.
+ context,page,state,errors=setup('admin',390,844)
+ page.click('[data-action="admin-review-filter"][data-filter="gmail"]');state['hold_logout']=True
+ page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>new Promise(resolve=>window.finishLogoutCopy=resolve)}})")
+ page.get_by_role('button',name='Sao chép mật khẩu Gmail',exact=True).click()
+ page.evaluate('document.querySelector("[data-action=logout]").click()');page.wait_for_timeout(100)
+ assert state.get('held_logout') is not None
+ page.evaluate('finishLogoutCopy()');page.wait_for_timeout(100)
+ assert page.locator('.gmail-copy-row .tl-inline-notice').count()==0;checks+=1
+ state['held_logout'].fulfill(status=200,content_type='application/json',body=json.dumps({'ok':True}));state['held_logout']=None
+ expect(page.locator('.gmail-review-credentials')).to_have_count(0);assert not errors,errors;context.close()
  # Admin can explicitly select unlimited or edit a daily numeric limit and reopen it.
  context,page,state,errors=setup('admin',390,844)
  page.evaluate('document.querySelector("[data-go=admin-tasks]").click()')

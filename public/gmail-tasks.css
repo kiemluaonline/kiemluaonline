@@ -31,7 +31,11 @@
 .gmail-history-pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:18px;font-size:12px;color:#708476}
 .gmail-review-credentials{display:grid;gap:12px;margin:15px 0;padding:16px;border:1px solid #dce5c6;border-radius:14px;background:#f8fbf1;min-width:0}
 .gmail-review-credentials h4{margin:0;color:#356143;font-size:14px}
-.gmail-review-credentials .field{margin:0;min-width:0}
+.gmail-review-credentials .field{display:grid;gap:6px;margin:0;min-width:0}
 .gmail-review-credentials label{display:grid;gap:6px;font-size:12px;color:#60735f}
 .gmail-review-credentials input[readonly]{background:white;color:#254c36;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.gmail-copy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0}
+.gmail-copy-row input{min-width:0}
+.gmail-copy-row>.tl-inline-notice{grid-column:1/-1}
+.gmail-copy-button{min-height:44px;min-width:44px;white-space:nowrap;margin:0}
 @media(max-width:480px){.gmail-task-form{padding:20px 17px}.gmail-task-heading{gap:11px}.gmail-task-heading>span{width:46px;height:46px;flex-basis:46px;border-radius:13px}.gmail-task-heading h3{font-size:20px}.gmail-review-credentials{padding:13px}.gmail-history-item{padding:13px}}
