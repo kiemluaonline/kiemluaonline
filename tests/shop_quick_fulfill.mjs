@@ -321,7 +321,7 @@ console.log('PASS: direct product creation, one-time fulfillment, per-member not
     await pasteShopField(el,kind);
     assert.match(hint.textContent,/Bạn chưa sao chép/);
     assert.equal(input.value,'');
-    raw='not a valid clipboard value';
+    raw='not a valid clipboard value!';
     await pasteShopField(el,kind);
     assert.match(hint.textContent,/Hãy sao chép đúng/);
     assert.equal(input.value,'');
