@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const read=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
+const js=read('theme.js'),css=read('theme.css'),html=read('index.html'),app=read('app.js');
+function boot(initial,blocked=false){
+ const attrs={},events={},windowEvents={},data=new Map(initial?[['tram-lua.theme.v1',initial]]:[]);
+ const root={dataset:{}},meta={content:''},button={setAttribute:(k,v)=>attrs[k]=v};
+ const document={documentElement:root,querySelectorAll:()=>[button],querySelector:()=>meta,addEventListener:(n,fn)=>events[n]=fn};
+ const window={addEventListener:(n,fn)=>windowEvents[n]=fn};
+ const localStorage={getItem:k=>{if(blocked)throw Error('blocked');return data.get(k);},setItem:(k,v)=>{if(blocked)throw Error('blocked');data.set(k,v);}};
+ runInNewContext(js,{document,window,localStorage});
+ events.DOMContentLoaded();
+ return {root,attrs,meta,data,window,windowEvents,click:()=>events.click({target:{closest:()=>button},preventDefault(){}})};
+}
+let t=boot();
+assert.equal(t.root.dataset.theme,'light');assert.equal(t.attrs['aria-pressed'],'false');
+t.click();assert.equal(t.root.dataset.theme,'dark');assert.equal(t.attrs['aria-pressed'],'true');assert.equal(t.data.get('tram-lua.theme.v1'),'dark');assert.equal(t.meta.content,'#102820');
+const reload=boot(t.data.get('tram-lua.theme.v1'));assert.equal(reload.window.TramTheme.current,'dark');reload.click();assert.equal(reload.root.dataset.theme,'light');
+t.windowEvents.storage({key:'tram-lua.theme.v1',newValue:'light'});assert.equal(t.root.dataset.theme,'light');
+t.windowEvents.storage({key:'tram-lua.theme.v1',newValue:'invalid'});assert.equal(t.root.dataset.theme,'light');
+const denied=boot(undefined,true);denied.click();assert.equal(denied.root.dataset.theme,'dark');
+assert.match(html,/data-theme-toggle/);assert.match(html,/\/theme\.js\?v=/);assert.match(html,/\/theme\.css\?v=/);
+assert.ok(html.indexOf('/theme.js?')<html.indexOf('/style.css?'));
+assert.ok(html.indexOf('/theme.css?')>html.indexOf('/member-sample-a.css?'));
+assert.match(app,/\$\{themeToggle\(\)\}\s*<button type="button" class="header-icon-button"/);
+assert.match(app,/window\.TramTheme\?\.sync\(\)/);
+assert.match(css,/html\[data-theme="dark"\]\{color-scheme:dark/);
+assert.match(css,/html\[data-theme="dark"\] \.layout \.content \.task-card-modern\{/);
+assert.match(css,/html\[data-theme="dark"\] \.theme-toggle \.theme-sun\{display:block\}/);
+assert.match(css,/html\[data-theme="dark"\] \.theme-toggle \.theme-moon\{display:none\}/);
+assert.doesNotMatch(css,/filter:\s*invert\(/);
+assert.doesNotMatch(js,/fetch\(|location\.reload\(|innerHTML/);
+console.log('PASS: light/dark persistence, storage denial, cross-tab sync, accessible controls and no page reload or API changes.');
