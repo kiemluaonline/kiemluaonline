@@ -1279,7 +1279,6 @@ html[data-theme="dark"] .return-gate-verified .return-session-panel{background:#
 html[data-theme="dark"] .return-gate-verified input{background:#11251b;color:#effaf2;border-color:#58866b}
 html[data-theme="dark"] .return-gate-verified .return-gate-foot{background:#3b3020;color:#f5d993;border-color:#70582d}
 html[data-theme="dark"] .return-gate-verified button[type="submit"]{background:#087c53;color:#fff;border-color:#32936b}
-html[data-theme="dark"] img{filter:none}
 @media(max-width:730px){
  .layout .topbar .theme-toggle{flex-basis:32px;min-width:32px;width:32px;height:34px;border-radius:10px}
  .layout .topbar .theme-toggle svg{width:18px;height:18px}
@@ -1290,3 +1289,21 @@ html[data-theme="dark"] img{filter:none}
  .welcome-nav-actions .theme-toggle{width:32px;height:32px;min-width:32px;flex-basis:32px}
 }
 @media(prefers-reduced-motion:reduce){.theme-toggle{transition:none}}
+
+html[data-theme="dark"] .layout .content .field input,
+html[data-theme="dark"] .layout .content .field textarea,
+html[data-theme="dark"] .layout .content .field select{
+ background:#172b22;color:#e5efe8;border-color:#456151;
+}
+html[data-theme="dark"] .layout .content .field input::placeholder,
+html[data-theme="dark"] .layout .content .field textarea::placeholder{color:#9ab0a1}
+html[data-theme="dark"] .layout .content .field input:focus,
+html[data-theme="dark"] .layout .content .field textarea:focus,
+html[data-theme="dark"] .layout .content .field select:focus{border-color:#67a886;background:#1c3327}
+html[data-theme="dark"] .layout .content .btn.alt{background:#23392d;color:#c1e8cf;border-color:#496956}
+html[data-theme="dark"] .layout .content .btn.danger{background:#3b2626;color:#f2b4aa;border-color:#79524d}
+html[data-theme="dark"] .layout .content .chip.approved{background:#214631;color:#b6f0c7;border-color:#3d7952}
+html[data-theme="dark"] .layout .content .chip.pending,
+html[data-theme="dark"] .layout .content .chip.review{background:#43361e;color:#f4d68d;border-color:#7d632e}
+html[data-theme="dark"] .layout .content .chip.rejected,
+html[data-theme="dark"] .layout .content .chip.serious{background:#49292a;color:#fac0ba;border-color:#855351}
