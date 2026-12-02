@@ -1,5 +1,5 @@
 import {attachPayoutReferences,payoutReferences} from './payout-references.js';
-import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram} from './telegram-cards.js';
+import {telegramMemberStatus,telegramAdminStatus,sendCardTelegram,sendCardRequestTelegram,sendCardStatusTelegram} from './telegram-cards.js';
 // Đổi Lúa lấy thẻ cào: chỉ Admin phát thẻ thực tế. Mã thẻ được mã hóa AES-GCM trong D1.
 export const CARD_CARRIERS=Object.freeze(['Viettel','VinaPhone','MobiFone','Vietnamobile','Garena']);
 export const CARD_DENOMINATIONS=Object.freeze([10000,20000,50000,100000,200000,500000]);
@@ -182,7 +182,7 @@ export async function cardRedemptionsAPI(req,env,H){
      const nextNote=action==='held'?CARD_HOLD_PREFIX+note:'';
      const changed=await db.prepare("UPDATE card_redemptions SET admin_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND COALESCE(admin_note,'')=?").bind(nextNote,rid,row.status,previousNote).run();
      if(!changed.meta?.changes)fail(409,'Yêu cầu đã thay đổi. Hãy tải lại.');
-     return json({ok:true,message:action==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,action),message:action==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
    }
    if(held&&['approved','delivered'].includes(action))fail(409,'Yêu cầu đang tạm giữ. Hãy bỏ tạm giữ trước.');
    if(action==='approved'){
@@ -192,7 +192,7 @@ export async function cardRedemptionsAPI(req,env,H){
        reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
        WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?`).bind(rid,previousNote).run();
      if(!changed.meta?.changes)fail(409,'Yêu cầu đã thay đổi. Hãy tải lại.');
-     return json({ok:true,message:'Đã duyệt yêu cầu. Chỉ đánh dấu đã phát khi có mã thẻ thật.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,'approved'),message:'Đã duyệt yêu cầu. Chỉ đánh dấu đã phát khi có mã thẻ thật.'});
    }
    if(action==='rejected'){
      const note=str(b.note,240);
@@ -208,7 +208,7 @@ export async function cardRedemptionsAPI(req,env,H){
          .bind(id(),row.user_id,row.user_id,rid,rid,rid)
      ]);
      if(!results[0].meta?.changes||!results[1].meta?.changes)fail(409,'Yêu cầu đã thay đổi, vui lòng tải lại.');
-     return json({ok:true,message:'Đã từ chối đổi thẻ và hoàn Lúa đúng một lần.'});
+     return json({ok:true,telegram:await sendCardStatusTelegram(env,row,'rejected'),message:'Đã từ chối đổi thẻ và hoàn Lúa đúng một lần.'});
    }
    if(row.status!=='approved')fail(409,'Cần duyệt trước khi phát thẻ.');
    if(row.account_status!=='active')fail(409,'Tài khoản tạm khóa, chưa thể phát thẻ.');
