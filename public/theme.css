@@ -1417,3 +1417,18 @@ html[data-theme="light"] .layout:not(.admin-workspace) .content .task-stat span{
 html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium{background:linear-gradient(110deg,#fff 65%,#fdfcf7);border-color:#d6e2d3}
 html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled){background:linear-gradient(110deg,#145b43,#19845a);border-color:#237c55;color:#fff}
 html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled):active{background:#0b533b}
+
+/* Daily check-in: only the member benefits card. */
+.layout:not(.admin-workspace) .content .daily-checkin-card{padding:16px;max-width:560px;width:100%;box-sizing:border-box}
+.daily-checkin-card h3{margin:5px 0 10px}
+.layout:not(.admin-workspace) .content .daily-checkin-card .metric{font-size:32px;font-weight:800;color:#176b50}
+.daily-checkin-card .daily-checkin-rule{display:flex;align-items:center;gap:8px;border-top:1px solid #d6e2d3;padding-top:12px;margin:14px 0 12px}
+.layout:not(.admin-workspace) .content .daily-checkin-card .daily-checkin-received{display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;min-height:44px;border-radius:10px;background:#e0f4e7;color:#21664a;border:1px solid #a9d7bb;font-weight:700}
+.daily-checkin-card .daily-checkin-action{width:100%;min-height:44px}
+.layout:not(.admin-workspace) .content .daily-checkin-card .daily-checkin-next{text-align:center;font-size:13px;color:#87641b;margin:12px 0 0}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card{background:var(--night-card);border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card h3{color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card .metric{color:var(--night-accent)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card .daily-checkin-rule{color:var(--night-muted);border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card .daily-checkin-received{background:#204c39;color:#a7eac1;border-color:#397e57}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .daily-checkin-card .daily-checkin-next{color:var(--night-gold)}
