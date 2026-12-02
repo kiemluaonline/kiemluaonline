@@ -1,4 +1,4 @@
-import {pasteShopField,shopHistoryTabs,shopRequestHistory,shopOrderIdSteps} from './shop-ui.js?v=20261202-order-id-guide';
+import {pasteShopField,shopHistoryTabs,shopRequestHistory,shopOrderIdSteps} from './shop-ui.js?v=20261202-text-guides';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);
@@ -136,7 +136,7 @@ export async function adminShopOrdersPage(ctx){
 
 
 export async function handleShopOrderAction(action,el,ctx){
- const {toast,navigate,state,api}=ctx;
+ const {toast,navigate,state}=ctx;
  if(action==='shop-order-history-open'){document.getElementById('modal-root').innerHTML='';if(state)state.shopHistoryTab='orders';await navigate('shop-orders');return true;}
  if(action==='shop-copy-order-id'){await navigator.clipboard.writeText(el.dataset.reference||'');toast('Đã sao chép ID đơn hàng.');return true;}
  if(action==='shop-paste-id'){await pasteShopField(el,'id');return true;}
@@ -147,15 +147,10 @@ export async function handleShopOrderAction(action,el,ctx){
  <div class="sorder-report-icon">📦</div><h3>Báo ID đơn hàng</h3><p>Bạn đã đặt hàng thành công trên TikTok Shop?</p>
  <form data-form="shop-order-report" class="sorder-admin-form">
   <label for="sorder-report-id">ID đơn hàng TikTok</label><div class="shop-order-paste-row"><input id="sorder-report-id" aria-describedby="shop-id-hint" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Nhập ID đơn hàng..."><button type="button" class="shop-paste" data-action="shop-paste-id">Dán ID</button></div><div class="shop-paste-hint" id="shop-id-hint" data-shop-paste-hint role="status" aria-live="polite"></div>
-  <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol>${shopOrderIdSteps.map(step=>`<li>${step}</li>`).join('')}<li>Quay lại Trạm Có Lúa, bấm Dán ID và Gửi xác minh đơn hàng.</li></ol></details>
+  <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol>${shopOrderIdSteps.map(step=>`<li>${step}</li>`).join('')}<li>Quay lại Trạm Có Lúa, bấm Dán ID và Gửi xác minh đơn hàng.</li><li>Kiểm tra đúng ID đơn hàng, không phải ID sản phẩm hay mã yêu cầu.</li></ol></details>
   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.</p></div>
   <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
  </form><p class="note">Admin sẽ kiểm tra đơn hàng trước khi xét thưởng.</p></section></div>`;
- const guide=root.querySelector('.sorder-report-howto');
- if(guide&&api)api('/api/shop').then(data=>{
-  if(!guide.isConnected||!data.guide_images?.order)return;
-  const link=document.createElement('a');link.href='/api/shop/guide-images/order';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Xem ảnh hướng dẫn ↗';guide.appendChild(link);
- }).catch(()=>{});
  return true;
 }
 export async function handleShopOrderSubmit(kind,b,ctx){

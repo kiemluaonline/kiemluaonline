@@ -1,6 +1,6 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-order-id-guide';
-import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-order-id-guide';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-text-guides';
+import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
@@ -1601,7 +1601,6 @@ function prepareAdminPage(root,view){
   fold(root.querySelector('#shop-product-form'),state.shopEdit?'✎ Chỉnh sửa sản phẩm':'+ Thêm sản phẩm mới',!!state.shopEdit);
   fold(root.querySelector('form[data-form="shop-contact"]'),'Kênh liên hệ Admin');
   fold(root.querySelector('form[data-form="shop-showcase"]'),'Trang trưng bày TikTok Shop');
-  fold(root.querySelector('.shop-guide-admin'),'Ảnh hướng dẫn mua hàng');
  }
  if(view==='admin-cards'||view==='admin-withdrawals'){
   fold(root.querySelector('.cards-admin-settings'),'Cấu hình dịch vụ đổi thẻ');
