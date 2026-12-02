@@ -1,3 +1,4 @@
+import { GMAIL_TASK_PREFIX, GMAIL_PROOF_PREFIX, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
 import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-rules.js';
 import { checkLinkProxy } from './link-proxy.js';
@@ -533,7 +534,7 @@ async function isColorSortReferralTask(env, task) {
 }
 const PROOF_REMOVED_MARKER = 'EVIDENCE_REMOVED_V1';
 const ADMIN_REVIEW_CLEARED = 'ADMIN_REVIEW_CLEARED_V1';
-const REVIEW_CATEGORY_SQL = "CASE WHEN t.category='app' OR (t.category='other' AND EXISTS (SELECT 1 FROM settings ss WHERE ss.key='app_referral_code:'||t.id AND ss.value<>'')) THEN 'app' ELSE t.category END";
+const REVIEW_CATEGORY_SQL = "CASE WHEN t.category='other' AND EXISTS(SELECT 1 FROM settings gs WHERE gs.key='gmail_task:'||t.id AND gs.value='1') THEN 'gmail' WHEN t.category='app' OR (t.category='other' AND EXISTS (SELECT 1 FROM settings ss WHERE ss.key='app_referral_code:'||t.id AND ss.value<>'')) THEN 'app' ELSE t.category END";
 const APP_PHOTO_MAX_BYTES = 180000;
 // Ảnh do trình duyệt thu nhỏ, lưu trong D1 với mức dung lượng nhỏ;
 // không cần R2, chỉ Admin mới có đường dẫn đọc ảnh.
@@ -1174,9 +1175,11 @@ async function linkBrowserQuota(env,req,userId,task,settings,stage='unknown'){
 }
 // D1 hiện hỗ trợ 3 loại ban đầu. Nhiệm vụ App lưu dạng 'other' kèm
 // settings app_referral_code:<taskId> để không phải thay schema cũ.
-const storedTaskCategory = category => category === 'app' ? 'other' : category;
+const storedTaskCategory = category => ['app','gmail'].includes(category) ? 'other' : category;
 async function resolveTaskCategory(env,task) {
  if(task.category!=='other')return task.category;
+ const gmail=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(GMAIL_TASK_PREFIX+task.id).first();
+ if(gmail?.value==='1')return 'gmail';
  const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('app_referral_code:'+task.id).first();
  return row?.value?'app':'other';
 }
@@ -1186,11 +1189,12 @@ function validateTaskBody(b) {
   const url = str(b.url, 700), reward = Number(b.reward), minSeconds = category === 'video' ? Number(b.min_seconds) : 5;
   const review = str(b.review_mode, 20), repeat = str(b.repeat_policy, 20);
   if (title.length < 3) fail(400, 'Tiêu đề nhiệm vụ phải có ít nhất 3 ký tự.');
-  if (!['video', 'link', 'other', 'app'].includes(category)) fail(400, 'Loại nhiệm vụ không hợp lệ.');
+  if (!['video', 'link', 'other', 'app', 'gmail'].includes(category)) fail(400, 'Loại nhiệm vụ không hợp lệ.');
   if (url && (!/^https:\/\//i.test(url) || !URL.canParse(url))) fail(400, 'Liên kết phải là HTTPS hợp lệ.');
   if (!positive(reward)) fail(400, 'Thưởng nhiệm vụ phải là số nguyên dương.');
   if (!Number.isInteger(minSeconds) || minSeconds < 5 || minSeconds > 3600) fail(400, 'Thời gian thực hiện từ 5–3600 giây.');
   if (!['manual', 'auto'].includes(review) || !['once', 'daily'].includes(repeat)) fail(400, 'Cấu hình nhiệm vụ không hợp lệ.');
+  if(category==='gmail'&&review!=='manual')fail(400,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
   const appCode = str(b.app_referral_code, 80);
   const appConfirmation=b.app_confirmation_mode||'photo';
   if(category==='app'&&!['simple','photo'].includes(appConfirmation))fail(400,'Cách gửi App không hợp lệ.');
@@ -1520,7 +1524,7 @@ async function handler(req, env) {
     const results = await env.DB.prepare(`SELECT t.*, c.status AS my_status FROM tasks t
       LEFT JOIN task_completions c ON c.task_id=t.id AND c.user_id=?
       AND c.period_key=CASE WHEN t.repeat_policy='daily' THEN ? ELSE '*' END
-      WHERE t.is_active=1 AND (t.category='link' OR (t.category='other' AND EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>''))) ORDER BY t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all();
+      WHERE t.is_active=1 AND (t.category='link' OR (t.category='other' AND (EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>'') OR EXISTS(SELECT 1 FROM settings s WHERE s.key='gmail_task:'||t.id AND s.value='1')))) ORDER BY t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all();
     const settings=await getSettings(env),ip=clientIP(req);
     const used=await linkIPUsage(env,ip,me.id),limit=0;
     const browserCode=browserDeviceId(req)?await deviceCode(req,env):'';
@@ -1549,7 +1553,7 @@ async function handler(req, env) {
       if(!seen)await event(env,req,'link_browser_quota_denied',me.id,'link_browser_owner:list|list');
     }
     const [overrides,counts,linkReturnCounts,unfinishedReturns]=await Promise.all([
-      env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%'").all(),
+      env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%'").all(),
       env.DB.prepare("SELECT task_id,COUNT(*) AS n,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending FROM task_completions WHERE user_id=? AND status IN ('pending','approved') AND date(created_at,'+7 hours')=date('now','+7 hours') GROUP BY task_id").bind(me.id).all(),
       // Một lượt đến link đích được tính ngay khi quay về, kể cả chưa giải phép tính;
       // lượt đã gửi (kể cả bị từ chối) tính một lần, không đếm lại phiên đã tiêu thụ.
@@ -1570,7 +1574,7 @@ async function handler(req, env) {
     const unfinished=new Set(unfinishedReturns.results.map(r=>r.task_id));
     const tasks=results.results.map(t=>{
       const appCode=str(overrides.results.find(r=>r.key==='app_referral_code:'+t.id)?.value,80);
-      const displayCategory=t.category==='other'&&appCode?'app':t.category;
+      const displayCategory=t.category==='other'&&overrides.results.some(r=>r.key===GMAIL_TASK_PREFIX+t.id&&r.value==='1')?'gmail':t.category==='other'&&appCode?'app':t.category;
       const max=t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1;
       const entry=done.get(t.id)||{n:0,pending:0};
       const used=t.category==='link'?(returned.get(t.id)||0):entry.n;
@@ -2010,21 +2014,24 @@ async function handler(req, env) {
     const me = await auth(req, env), body = await readBody(req, 260000), task = await env.DB.prepare('SELECT * FROM tasks WHERE id=? AND is_active=1').bind(submitMatch[1]).first();
     if (!task) fail(404, 'Nhiệm vụ đã ngừng hoạt động.');
     task.category=await resolveTaskCategory(env,task);
+    if(task.category==='gmail'&&task.review_mode!=='manual')fail(409,'Nhiệm vụ Gmail bắt buộc Admin duyệt.');
     const attempt = await env.DB.prepare('SELECT * FROM task_attempts WHERE id=? AND user_id=? AND task_id=?')
       .bind(str(body.attempt_id, 60), me.id, task.id).first();
     if (!attempt || attempt.consumed_by || attempt.expires_at <= now()) fail(410, 'Phiên nhiệm vụ hết hạn. Vui lòng mở lại nhiệm vụ.');
     if(task.category==='link'&&(task.review_mode==='manual'||attempt.available_at<0||(await getTaskSource(env,task.id)).creation==='api'||await getAttemptSource(env,attempt.id)))fail(409,'Nhiệm vụ Link phải xác nhận qua trang đích.');
     if (task.category === 'video' && now() < attempt.available_at) fail(425, 'Chưa đủ thời gian thực hiện nhiệm vụ.', { remaining_seconds: Math.ceil((attempt.available_at - now()) / 1000) });
-    if (task.category!=='app' && (Number(body.answer) !== attempt.captcha_a + attempt.captcha_b || !/^\d+$/.test(String(body.answer)))) {
+    if (!['app','gmail'].includes(task.category) && (Number(body.answer) !== attempt.captcha_a + attempt.captcha_b || !/^\d+$/.test(String(body.answer)))) {
       const a = rand(), b = rand();
       await env.DB.prepare('UPDATE task_attempts SET captcha_a=?,captcha_b=? WHERE id=? AND consumed_by IS NULL').bind(a, b, attempt.id).run();
       await event(env, req, 'captcha_wrong', me.id, `task:${task.id}`);
       fail(422, 'Phép tính chưa đúng. Hãy giải phép tính mới.', { a, b });
     }
+    const completionId = id();
+    const gmailProof=task.category==='gmail'?await prepareGmailProof(env,body,{id:completionId,user_id:me.id,task_id:task.id},fail):null;
     const colorSortNoPhoto = await isColorSortReferralTask(env, task);
     const simpleApp=await appSimpleConfirmation(env,task);
-    const evidence = colorSortNoPhoto ? COLOR_SORT_NO_PHOTO : simpleApp?'[APP_CONFIRM_V1] Thành viên xác nhận đã thực hiện hướng dẫn. Chờ Admin xét duyệt.':task.category === 'app' ? appPhotoEvidence(body.evidence, body.photo) : str(body.evidence, 2000);
-    if (task.category !== 'app' && task.review_mode === 'manual' && evidence.length < 12) fail(400, 'Nhiệm vụ này cần bằng chứng ít nhất 12 ký tự.');
+    const evidence = gmailProof?gmailProof.evidence:colorSortNoPhoto ? COLOR_SORT_NO_PHOTO : simpleApp?'[APP_CONFIRM_V1] Thành viên xác nhận đã thực hiện hướng dẫn. Chờ Admin xét duyệt.':task.category === 'app' ? appPhotoEvidence(body.evidence, body.photo) : str(body.evidence, 2000);
+    if (!['app','gmail'].includes(task.category) && task.review_mode === 'manual' && evidence.length < 12) fail(400, 'Nhiệm vụ này cần bằng chứng ít nhất 12 ký tự.');
     if(task.category==='link'&&attempt.ip!==clientIP(req))
       fail(409,'IP mạng thay đổi trong lúc thực hiện link. Hãy mở nhiệm vụ lại trên mạng hiện tại.');
     const settings=await getSettings(env);
@@ -2033,11 +2040,10 @@ async function handler(req, env) {
       fail(409,'Mã trình duyệt thay đổi trong lúc làm nhiệm vụ link. Vui lòng mở lại trên cùng trình duyệt.');
     const link=await linkIPQuota(env,req,me.id,task,settings,'submit');
     const browserLink=await linkBrowserQuota(env,req,me.id,task,settings,'submit');
-    const completionId = id();
-    const status = task.review_mode === 'manual' ? 'pending' : 'approved';
+    const status = task.category==='gmail'||task.review_mode === 'manual' ? 'pending' : 'approved';
     const completionPeriod=link.perTask>1?'link24:'+completionId:period(task);
     const batch = await env.DB.batch([
-      env.DB.prepare(TASK_CLAIM_UPDATE)
+      env.DB.prepare(TASK_CLAIM_UPDATE+(gmailProof?' AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?)':''))
         .bind(completionId, attempt.id, me.id, now(), now(), task.category,
           quota.maxUser,me.id,quota.day,quota.maxUser,
           quota.maxIP,quota.ip,me.id,quota.day,quota.maxIP,
@@ -2046,7 +2052,7 @@ async function handler(req, env) {
           link.owner,link.ip,me.id,
           link.perTask,me.id,task.id,link.perTask,
           browserLink.enabled,browserLink.code,browserLink.limit,
-          browserLink.owner,browserLink.code,me.id),
+          browserLink.owner,browserLink.code,me.id,...(gmailProof?[gmailProof.claimKey]:[])),
       env.DB.prepare(`INSERT OR IGNORE INTO task_completions
         (id,user_id,task_id,period_key,status,reward,evidence,ip,device_code)
         SELECT ?,?,?,?,?,?,?,?,? FROM task_attempts
@@ -2057,7 +2063,8 @@ async function handler(req, env) {
         SELECT ?,?,?,?,'task',? WHERE EXISTS
         (SELECT 1 FROM task_completions WHERE id=? AND status='approved')
         ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`)
-        .bind(id(), me.id, task.reward, `Nhiệm vụ: ${task.title}`, completionId, completionId)
+        .bind(id(), me.id, task.reward, `Nhiệm vụ: ${task.title}`, completionId, completionId),
+      ...(gmailProof?[env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,id FROM task_completions WHERE id=? ON CONFLICT(key) DO NOTHING`).bind(gmailProof.claimKey,completionId)]:[])
     ]);
     if ((batch[0].meta?.changes || 0) < 1 || (batch[1].meta?.changes || 0) < 1) {
       if(task.category==='link'){
@@ -2076,7 +2083,7 @@ async function handler(req, env) {
     const [walletEntries, completionRows, withdrawals] = await Promise.all([
       env.DB.prepare('SELECT * FROM wallet_entries WHERE user_id=? ORDER BY created_at DESC LIMIT 80').bind(me.id).all(),
       env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.period_key,c.status,c.reward,
-            CASE WHEN substr(c.evidence,1,13)='APP_PHOTO_V1|' THEN '[Ảnh bằng chứng đã gửi]' WHEN c.evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN '[Bằng chứng đã xóa sau xét duyệt]' ELSE c.evidence END AS evidence,
+            CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN '[Thông tin Gmail đã gửi]' WHEN substr(c.evidence,1,13)='APP_PHOTO_V1|' THEN '[Ảnh bằng chứng đã gửi]' WHEN c.evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN '[Bằng chứng đã xóa sau xét duyệt]' ELSE c.evidence END AS evidence,
             c.ip,c.device_code,c.created_at,c.reviewed_at,t.title FROM task_completions c JOIN tasks t ON t.id=c.task_id
           WHERE c.user_id=? ORDER BY c.created_at DESC LIMIT 80`).bind(me.id).all(),
       env.DB.prepare(`SELECT w.*,
@@ -2324,7 +2331,7 @@ async function handler(req, env) {
     if (m === 'GET' && p === '/api/admin/tasks') {
       const [rows,settings,activity]=await Promise.all([
         env.DB.prepare("SELECT t.* FROM tasks t WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) ORDER BY t.created_at DESC LIMIT 200").all(),
-        env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'bbmkts_task_creation:%' OR key LIKE 'bbmkts_task_verification:%' OR key LIKE 'link_source_task:%' OR key LIKE 'app_confirmation_mode:%'").all(),
+        env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%' OR key LIKE 'bbmkts_task_creation:%' OR key LIKE 'bbmkts_task_verification:%' OR key LIKE 'link_source_task:%' OR key LIKE 'app_confirmation_mode:%'").all(),
         env.DB.prepare(`SELECT task_id,COUNT(*) AS submitted_today,
           SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_today
           FROM task_completions WHERE date(created_at,'+7 hours')=date('now','+7 hours')
@@ -2338,7 +2345,7 @@ async function handler(req, env) {
         const source=JSON.parse(settings.results.find(r=>r.key===TASK_SOURCE_PREFIX+t.id)?.value||'{}');
         return {...t,app_confirmation_mode:settings.results.find(r=>r.key===APP_CONFIRM_PREFIX+t.id)?.value||'photo',link_source_id:source.id||'',link_source_creation:source.creation||'manual',link_source_method:source.method||'',link_source_verification:source.verification||'manual',
           bbmkts_creation:settings.results.find(r=>r.key==='bbmkts_task_creation:'+t.id)?.value||'manual',
-          bbmkts_verification:settings.results.find(r=>r.key==='bbmkts_task_verification:'+t.id)?.value||'manual',category:t.category==='other'&&appCode?'app':t.category,
+          bbmkts_verification:settings.results.find(r=>r.key==='bbmkts_task_verification:'+t.id)?.value||'manual',category:t.category==='other'&&settings.results.some(r=>r.key===GMAIL_TASK_PREFIX+t.id&&r.value==='1')?'gmail':t.category==='other'&&appCode?'app':t.category,
           link_24h_limit:t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1,app_referral_code:appCode,app_logo:settings.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||'',
           submitted_today:Number(usage?.submitted_today||0),pending_today:Number(usage?.pending_today||0)};
       })});
@@ -2351,6 +2358,7 @@ async function handler(req, env) {
           VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(taskId,t.title,t.description,storedTaskCategory(t.category),t.url,t.reward,t.minSeconds,t.review,t.repeat,t.active),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('link_task_limit:'+taskId,String(t.linkLimit)),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('app_referral_code:'+taskId,t.appCode),
+        env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(GMAIL_TASK_PREFIX+taskId,t.category==='gmail'?'1':'0'),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('bbmkts_task_creation:'+taskId,t.bbmkts.creation),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('bbmkts_task_verification:'+taskId,t.bbmkts.verification),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(TASK_SOURCE_PREFIX+taskId,JSON.stringify(source)),
@@ -2383,8 +2391,8 @@ async function handler(req, env) {
         ]);
         return json({ok:true,history_preserved:true});
       }
-      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?)")
-        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId).run();
+      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?)")
+        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId,GMAIL_TASK_PREFIX+taskId).run();
       return json({ok:true});
     }
     const taskEdit = p.match(/^\/api\/admin\/tasks\/([^/]+)$/);
@@ -2412,6 +2420,7 @@ async function handler(req, env) {
           .bind('link_task_limit:'+taskEdit[1],String(t.linkLimit)),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
           .bind('app_referral_code:'+taskEdit[1],t.appCode),
+        env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(GMAIL_TASK_PREFIX+taskEdit[1],t.category==='gmail'?'1':'0'),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
           .bind('bbmkts_task_creation:'+taskEdit[1],t.bbmkts.creation),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
@@ -2475,14 +2484,14 @@ async function handler(req, env) {
       // Keep the original unfiltered endpoint compatible with existing Admin clients.
       const reviewStatus=u.searchParams.get('status'),reviewCategory=u.searchParams.get('category');
       const scoped=reviewStatus!==null||reviewCategory!==null;
-      if(scoped&&(!['pending','approved','rejected'].includes(reviewStatus)||!['link','app','archive'].includes(reviewCategory)))fail(400,'Bộ lọc duyệt nhiệm vụ không hợp lệ.');
+      if(scoped&&(!['pending','approved','rejected'].includes(reviewStatus)||!['link','app','gmail','archive'].includes(reviewCategory)))fail(400,'Bộ lọc duyệt nhiệm vụ không hợp lệ.');
       const pageRaw=u.searchParams.get('page')||'1',page=Number(pageRaw),pageSize=150;
       if(scoped&&(!/^\d+$/.test(pageRaw)||!Number.isSafeInteger(page)||page<1||page>1000000))fail(400,'Trang không hợp lệ.');
-      const effectiveCategory=REVIEW_CATEGORY_SQL;
+      const effectiveCategory="CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN 'gmail' ELSE ("+REVIEW_CATEGORY_SQL+") END";
       const retryOnly=u.searchParams.get('retry_only')==='1';
       if(retryOnly&&(!scoped||reviewCategory!=='app'||reviewStatus!=='rejected'))fail(400,'Bộ lọc lượt App không hợp lệ.');
       const visibleWhere=retryOnly?"c.evidence='ADMIN_REVIEW_CLEARED_V1' AND c.period_key NOT LIKE 'app_retry_rejected:%'":"c.evidence<>'ADMIN_REVIEW_CLEARED_V1'";
-      const categoryWhere=reviewCategory==='archive'?`(${effectiveCategory}) NOT IN ('link','app')`:`(${effectiveCategory})=?`;
+      const categoryWhere=reviewCategory==='archive'?`(${effectiveCategory}) NOT IN ('link','app','gmail')`:`(${effectiveCategory})=?`;
       const categoryArgs=reviewCategory==='archive'?[]:[reviewCategory];
       const taskId=u.searchParams.get('task_id')||'';
       if(taskId&&(!scoped||taskId.length>100))fail(400,'Bộ lọc nhiệm vụ không hợp lệ.');
@@ -2537,6 +2546,12 @@ async function handler(req, env) {
         deviceEvents.push(...result.results);
       }
       const audited=attachTaskDeviceAudit(rows.results,deviceEvents);
+      for(const c of audited){
+        if(!isGmailProof(c.evidence))continue;
+        c.gmail_credentials=await openGmailProof(env,c.evidence,c);
+        c.gmail_credentials_unavailable=!c.gmail_credentials;
+        c.evidence='[Thông tin Gmail đã gửi]';
+      }
       // Admin-only reconciliation. Match the exact observed IPv6, account, browser
       // and a prior report within six hours; never infer IPv4 from an IPv6 prefix.
       const stages=audited.filter(c=>c.category==='link').flatMap(c=>[
@@ -2576,15 +2591,16 @@ async function handler(req, env) {
       const b=await readBody(req);
       if(b.confirm!=='DELETE_REVIEWED_EVIDENCE')
         fail(400,'Cần xác nhận thao tác xóa hồ sơ.');
-      if(!['approved','rejected'].includes(b.status)||!['link','app','archive'].includes(b.category))
+      if(!['approved','rejected'].includes(b.status)||!['link','app','gmail','archive'].includes(b.category))
         fail(400,'Cần chọn đúng loại nhiệm vụ và mục Đã duyệt hoặc Từ chối.');
       const expected=Number(b.expected_count);
       if(!Number.isSafeInteger(expected)||expected<1)
         fail(400,'Cần xác nhận số lượng hồ sơ muốn xóa.');
       const single=b.id!==undefined;
       if(single&&(typeof b.id!=='string'||!b.id||expected!==1))fail(400,'Hồ sơ muốn xóa không hợp lệ.');
-      const categoryWhere=b.category==='archive'?`(${REVIEW_CATEGORY_SQL}) NOT IN ('link','app')`:`(${REVIEW_CATEGORY_SQL})=?`;
-      const scope=`status=? AND evidence<>? AND task_id IN (SELECT t.id FROM tasks t WHERE ${categoryWhere})${single?' AND id=?':''}`;
+      const effectiveCategory="CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN 'gmail' ELSE ("+REVIEW_CATEGORY_SQL+") END";
+      const categoryWhere=b.category==='archive'?`(${effectiveCategory}) NOT IN ('link','app','gmail')`:`(${effectiveCategory})=?`;
+      const scope=`status=? AND evidence<>? AND id IN (SELECT c.id FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE ${categoryWhere})${single?' AND id=?':''}`;
       const args=[b.status,ADMIN_REVIEW_CLEARED,...(b.category==='archive'?[]:[b.category]),...(single?[b.id]:[])];
       // One atomic statement: a changed count cannot partially clear a selection.
       const result=await env.DB.prepare(`UPDATE task_completions SET evidence=? WHERE ${scope}
@@ -2623,7 +2639,7 @@ async function handler(req, env) {
       const c=await env.DB.prepare('SELECT * FROM task_completions WHERE id=?').bind(appRetry[1]).first();
       if(!c||c.status!=='rejected')fail(409,'Chỉ có thể mở lại yêu cầu App đã bị từ chối.');
       const task=await env.DB.prepare('SELECT * FROM tasks WHERE id=?').bind(c.task_id).first();
-      if(!task||await resolveTaskCategory(env,task)!=='app')fail(400,'Chỉ áp dụng nhiệm vụ App.');
+      if(!task||isGmailProof(c.evidence)||await resolveTaskCategory(env,task)!=='app')fail(400,'Chỉ áp dụng nhiệm vụ App.');
       const other=await env.DB.prepare("SELECT id FROM task_completions WHERE user_id=? AND task_id=? AND status IN ('pending','approved') LIMIT 1")
         .bind(c.user_id,c.task_id).first();
       if(other)fail(409,'Thành viên đã có yêu cầu chờ duyệt hoặc đã nhận thưởng.');
@@ -2638,8 +2654,9 @@ async function handler(req, env) {
       if (!['approved', 'rejected'].includes(b.status)) fail(400, 'Trạng thái không hợp lệ.');
       const c = await env.DB.prepare('SELECT * FROM task_completions WHERE id=?').bind(review[1]).first();
       if (!c || c.status !== 'pending') fail(409, 'Không tìm thấy bằng chứng đang chờ duyệt.');
+      if(b.status==='approved'&&isGmailProof(c.evidence)&&!await openGmailProof(env,c.evidence,c))fail(409,'Chưa đọc được thông tin Gmail để xét duyệt. Vui lòng kiểm tra lại.');
       const reviewTask = await env.DB.prepare('SELECT * FROM tasks WHERE id=?').bind(c.task_id).first();
-      const isAppReview = reviewTask && await resolveTaskCategory(env,reviewTask)==='app';
+      const isAppReview = !isGmailProof(c.evidence) && reviewTask && await resolveTaskCategory(env,reviewTask)==='app';
       if (b.retry_allowed !== undefined && (b.status!=='rejected' || !isAppReview || typeof b.retry_allowed!=='boolean'))
         fail(400,'Chỉ được chọn cho làm lại khi từ chối nhiệm vụ App.');
       const colorSortNoPhoto = c.evidence === COLOR_SORT_NO_PHOTO;
