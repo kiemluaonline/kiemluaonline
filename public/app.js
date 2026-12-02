@@ -5,12 +5,36 @@ import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleC
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
+// Stable action/record keys survive rerenders; never store passwords, tokens or form contents.
+const pendingInteractions=new Set();
+function interactionKey(type,name,id=''){
+ const record=String(id||'');
+ if(name==='withdraw'||name==='card-redeem')return 'member-payout';
+ if(name==='leave-link-return'||name==='retry-link-return'||name==='link-return-captcha')return 'link-return';
+ if(name==='review'||name==='allow-app-retry'||name==='erase-review-record')return 'review:'+record;
+ if(name==='withdraw-admin')return 'withdrawal:'+record;
+ if(name.startsWith('card-admin-')||name==='card-deliver')return 'card-record:'+record;
+ if(name.startsWith('card-telegram-'))return 'telegram-link';
+ if(name==='shop-showcase-ready'||name==='shop-request-ready'||name==='shop-request-reject'||name==='shop-direct-reply'||name==='shop-fulfill')return 'shop-request:'+record;
+ if(['shop-order-provisional','shop-order-estimate','shop-order-resolve','shop-order-reject'].includes(name))return 'shop-order:'+record;
+ if(name==='payout-account-default'||name==='payout-account-delete'||name==='payout-account')return 'payout-account:'+record;
+ if(name==='delete-task'||name==='admin-task')return 'task-edit:'+record;
+ if(name==='delete-link-source'||name==='link-source-identity'||name==='link-source-save')return 'source-edit:'+record;
+ if(['login','register','google-login','google-register','google-complete','google-cancel','google-link','logout','setup'].includes(name))return 'auth-operation';
+ return type+':'+name+':'+record;
+}
+function beginInteraction(key){
+ if(pendingInteractions.has(key))return null;
+ pendingInteractions.add(key);
+ let released=false;
+ return ()=>{if(!released){released=true;pendingInteractions.delete(key);}};
+}
 let tlActiveDialog=null;
 const reviewDecisionsPending=new Set();
 // One Admin card decision at a time, including both dialogs and the API request.
 let adminCardDecisionPending=false;
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.closest('.tl-inline-dialog'))tlDialogAnchor=b;},true);
-document.addEventListener('submit',e=>{tlDialogAnchor=e.target;},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!tlActiveDialog&&!b.closest('.tl-inline-dialog'))tlDialogAnchor=b;},true);
+document.addEventListener('submit',e=>{if(!tlActiveDialog)tlDialogAnchor=e.target;},true);
 function tlAsk(message,initial,entry){
  // A second click must cancel its own request, never share the first confirmation.
  if(tlActiveDialog){
@@ -19,6 +43,7 @@ function tlAsk(message,initial,entry){
  }
  return new Promise(resolve=>{
   const anchor=tlDialogAnchor;
+  if(anchor&&!anchor.isConnected){resolve(entry?null:false);return;}
   const scope=anchor?.isConnected?anchor.closest('form,.card,.modal,.auth-card')||anchor.parentElement:app.querySelector('.modal,.auth-card,.content')||app;
   const panel=document.createElement('div');panel.className='tl-inline-dialog';panel.setAttribute('role','group');panel.setAttribute('aria-label','Xác nhận thao tác');
   const title=document.createElement('strong');title.textContent=entry?'Nhập thông tin':'Xác nhận thao tác';
@@ -2942,6 +2967,11 @@ app.addEventListener('click',async e=>{
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
  if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
+ if(el.disabled)return;
+ // Do not run another command behind an unanswered confirmation. Closing/navigating remains possible.
+ if(tlActiveDialog?.panel.isConnected&&!['close-modal','close-menu','close-notifications','toggle-menu'].includes(act))return;
+ const releaseInteraction=beginInteraction(interactionKey('click',act,el.dataset.id||''));
+ if(!releaseInteraction)return;
  const toast=(msg,bad=false)=>inlineToast(el,msg,bad);
  try{
   if(act==='member-history-tab'||act==='member-history-filter'){if(state.me?.user?.role==='member'&&state.view==='history')handleMemberHistoryAction(el);return;}
@@ -3278,14 +3308,16 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    await api('/api/admin/withdrawals/'+encodeURIComponent(el.dataset.id),'POST',{status:el.dataset.status,admin_note:note,risk_override_note:riskOverride});toast('Đã xử lý yêu cầu rút tiền.');await afterAction('admin-withdrawals');return;
   }
  }catch(err){toast(err.message,true);}
+ finally{releaseInteraction();}
 });
 app.addEventListener('submit',async e=>{
  const form=e.target.closest('form[data-form]');if(!form)return;
  e.preventDefault();const kind=form.dataset.form,button=form.querySelector('button[type="submit"]');
- if(kind==='gmail-task-submit'&&button?.disabled)return;
+ if(button?.disabled||tlActiveDialog?.panel.isConnected)return;
  const b=formData(form);
  const toast=(msg,bad=false)=>inlineToast(form,msg,bad);
- if(['link-source-test','shop-direct-request','shop-order-report'].includes(kind)&&button?.disabled)return;
+ const releaseInteraction=beginInteraction(interactionKey('submit',kind,b.id||b.request_id||''));
+ if(!releaseInteraction)return;
  if(button)button.disabled=true;
  try{
   if(kind==='gmail-task-submit'){await submitGmailTaskForm(form,b);return;}
@@ -3415,7 +3447,7 @@ app.addEventListener('submit',async e=>{
      }
    }
    toast(err.message,true);
- }finally{if(button&&button.isConnected)button.disabled=false;}
+ }finally{releaseInteraction();if(button&&button.isConnected)button.disabled=false;}
 });
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkApprovedTaskPopups().catch(()=>{});});
 window.addEventListener('pageshow',()=>checkApprovedTaskPopups().catch(()=>{}));
