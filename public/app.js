@@ -2652,7 +2652,7 @@ async function refreshTelegramPayoutCard(status){
  if(!slot||state.view!=='withdrawals')return;
  const r=status?.enabled===true?status:await api('/api/telegram/cards');
  if(slot.isConnected&&state.me?.user?.id===userId&&state.view==='withdrawals'){
-  slot.innerHTML=telegramPayoutCard(r,esc);window.TramI18n?.apply?.();
+  slot.innerHTML=telegramPayoutCard(r,esc);window.TramI18n?.translateTree?.(slot);
  }
 }
 let telegramRefreshBusy=false;
