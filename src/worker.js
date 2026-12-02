@@ -4,7 +4,7 @@ import { readMemberRules,saveMemberRules,normalizeMemberRules } from './member-r
 import { checkLinkProxy } from './link-proxy.js';
 import { shopAPI } from './shop.js';
 import { shopOrdersAPI } from './shop-orders.js';
-import { telegramCardsAPI } from './telegram-cards.js';
+import { telegramCardsAPI, sendWithdrawalTelegram } from './telegram-cards.js';
 import { cardRedemptionsAPI } from './card-redemptions.js';
 import { payoutAccountsAPI } from './payout-accounts.js';
 import { taskDeviceEventDetail, attachTaskDeviceAudit } from './task-device.js';
@@ -2231,7 +2231,8 @@ async function handler(req, env) {
         .bind(id(), me.id, amount+fee, wid, wid, me.id)
     ]);
     if (!results[0].meta?.changes || !results[1].meta?.changes) fail(400, 'Số dư Lúa không đủ cho khoản rút và phí xử lý.');
-    return json({ ok: true, message: 'Yêu cầu rút tiền đã lưu, bao gồm phí xử lý. Đang chờ Admin duyệt.', id: wid,
+    const telegram=await sendWithdrawalTelegram(env,{id:wid,user_id:me.id,vnd_amount:vndAmount},'pending');
+    return json({ ok: true, telegram, message: 'Yêu cầu rút tiền đã lưu, bao gồm phí xử lý. Đang chờ Admin duyệt.', id: wid,
       amount_lua: amount, fee_lua: fee, total_lua: amount+fee });
   }
   // -------------------- KHU VỰC ADMIN --------------------
@@ -2782,7 +2783,8 @@ async function handler(req, env) {
         const result=await env.DB.prepare("UPDATE withdrawals SET admin_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND COALESCE(admin_note,'')=?").bind(nextNote,w.id,previousNote).run();
         if(!result.meta?.changes)fail(409,'Yêu cầu đã thay đổi, vui lòng tải lại.');
         await event(env,req,'admin_withdrawal_action',admin.id,`${w.id}:${status}`);
-        return json({ok:true,message:status==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
+        const telegram=await sendWithdrawalTelegram(env,w,status);
+        return json({ok:true,telegram,message:status==='held'?'Đã tạm giữ yêu cầu.':'Đã bỏ tạm giữ.'});
       }
       if(holdPrefix&&['approved','paid'].includes(status))fail(409,'Yêu cầu đang tạm giữ. Hãy bỏ tạm giữ trước.');
       if(['approved','paid'].includes(status)){
@@ -2817,7 +2819,8 @@ async function handler(req, env) {
           await event(env,req,'fraud_payout_override',admin.id,
            `${w.id}:approved:score=${payoutRiskScore}; ${payoutRiskOverride}`);
         await event(env, req, 'admin_withdrawal_action', admin.id, `${w.id}:approved`);
-        return json({ ok: true, message: 'Đã duyệt yêu cầu, đang chờ chuyển tiền.' });
+        const telegram=await sendWithdrawalTelegram(env,w,'approved');
+        return json({ ok: true, telegram, message: 'Đã duyệt yêu cầu, đang chờ chuyển tiền.' });
       }
       const dbStatus = status === 'invalid_account' ? 'rejected' : status;
       const dbNote = status === 'invalid_account' ? INVALID_BANK_ACCOUNT_PREFIX + invalidBankAccountNote : note;
@@ -2838,7 +2841,8 @@ async function handler(req, env) {
         await event(env,req,'fraud_payout_override',admin.id,
           `${w.id}:${status}:score=${payoutRiskScore}; ${payoutRiskOverride}`);
       await event(env, req, 'admin_withdrawal_action', admin.id, `${w.id}:${status}`);
-      return json({ ok: true, message: status === 'paid' ? 'Đã đánh dấu thanh toán. Giao dịch đã được đối chiếu.' : status === 'invalid_account' ? 'Đã báo thông tin nhận tiền không đúng và hoàn Lúa để khách gửi lại.' : 'Đã từ chối và hoàn Lúa.' });
+      const telegram=await sendWithdrawalTelegram(env,w,status);
+      return json({ ok: true, telegram, message: status === 'paid' ? 'Đã đánh dấu thanh toán. Giao dịch đã được đối chiếu.' : status === 'invalid_account' ? 'Đã báo thông tin nhận tiền không đúng và hoàn Lúa để khách gửi lại.' : 'Đã từ chối và hoàn Lúa.' });
     }
     if (m === 'POST' && p === '/api/admin/preflight-test') {
       return json({ok:true,observation:linkObservationTags(req,null),server_at:now(),test_only:true});

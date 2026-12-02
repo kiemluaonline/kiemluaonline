@@ -1,7 +1,7 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261130-v1';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261115-three-visual-guide-uploads-v1';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit } from './shop-orders-ui.js?v=20261128-admin-status-v2';
-import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit } from './card-redemptions-ui.js?v=20261130-payout-history';
+import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-telegram-payout';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -1448,10 +1448,10 @@ async function memberPayoutPage(){
  const method=state.payoutMethod==='card'?'card':'bank';
  const options=[['bank','🏦 Chuyển khoản ngân hàng'],['card','🎁 Đổi thẻ cào']];
  const tabs=`<div role="group" aria-label="Rút tiền" class="section" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0">${options.map(([key,label])=>`<button type="button" class="btn ${method===key?'':'alt'}" style="min-height:48px;white-space:normal;line-height:1.3;padding:10px 6px" data-action="payout-method" data-method="${key}" aria-pressed="${method===key}">${esc(label)}</button>`).join('')}</div>`;
- const [bank,card]=await Promise.all([api('/api/history').catch(()=>null),api('/api/card-redemptions').catch(()=>null)]);
- const content=method==='card'?await cardRedemptionsPage({api,esc,heading,dt},{includeHistory:false,initialData:card}):await withdrawals({includeHistory:false,initialData:bank});
+ const [bank,card,telegram]=await Promise.all([api('/api/history').catch(()=>null),api('/api/card-redemptions').catch(()=>null),api('/api/telegram/cards').catch(()=>null)]);
+ const content=method==='card'?await cardRedemptionsPage({api,esc,heading,dt},{includeHistory:false,initialData:card,showTelegram:false}):await withdrawals({includeHistory:false,initialData:bank});
  const rows=[...withdrawalHistoryRows(bank?.withdrawals||[]),...cardHistoryRows(card?.redemptions||[],{esc,dt})];
- return tabs+content+`<section class="section payout-history"><h3>🕘 Lịch sử giao dịch</h3>${!bank||!card?'<p class="note">Chưa tải đủ lịch sử giao dịch. Hãy tải lại trang.</p>':''}<div class="withdraw-history-list payout-list">${sortPayoutRows(rows)}</div>${!rows.length&&bank&&card?empty('Chưa có giao dịch'):''}</section>`;
+ return tabs+`<div id="telegram-payout-slot">${telegramPayoutCard(telegram||card?.telegram,esc)}</div>`+content+`<section class="section payout-history"><h3>🕘 Lịch sử giao dịch</h3>${!bank||!card?'<p class="note">Chưa tải đủ lịch sử giao dịch. Hãy tải lại trang.</p>':''}<div class="withdraw-history-list payout-list">${sortPayoutRows(rows)}</div>${!rows.length&&bank&&card?empty('Chưa có giao dịch'):''}</section>`;
 }
 async function withdrawals({includeHistory=true,initialData=null}={}){
  const [data,accountsData,meta]=await Promise.all([initialData||api('/api/history').catch(()=>({withdrawals:[]})),api('/api/payout-accounts').catch(()=>({accounts:[],unavailable:true})),api('/api/meta')]);
@@ -2647,14 +2647,22 @@ function resumeMemberMenu(){
 window.addEventListener('pagehide',noteMenuDeparture);
 window.addEventListener('pageshow',resumeMemberMenu);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)noteMenuDeparture();else resumeMemberMenu();});
+async function refreshTelegramPayoutCard(status){
+ const slot=document.getElementById('telegram-payout-slot'),userId=state.me?.user?.id;
+ if(!slot||state.view!=='withdrawals')return;
+ const r=status?.enabled===true?status:await api('/api/telegram/cards');
+ if(slot.isConnected&&state.me?.user?.id===userId&&state.view==='withdrawals'){
+  slot.innerHTML=telegramPayoutCard(r,esc);window.TramI18n?.translateTree?.(slot);
+ }
+}
 let telegramRefreshBusy=false;
 async function refreshTelegramCardLink(){
  const section=document.querySelector('#telegram-card-link[data-pending="1"]'),user=state.me?.user;
- if(document.hidden||telegramRefreshBusy||!section||user?.role!=='member'||state.view!=='withdrawals'||state.payoutMethod!=='card')return;
+ if(document.hidden||telegramRefreshBusy||!section||user?.role!=='member'||state.view!=='withdrawals')return;
  telegramRefreshBusy=true;
  try{
   const r=await api('/api/telegram/cards');
-  if(section.isConnected&&state.me?.user?.id===user.id&&state.view==='withdrawals'&&state.payoutMethod==='card'&&(!r.pending||r.linked))await navigate('cards');
+  if(section.isConnected&&state.me?.user?.id===user.id&&state.view==='withdrawals'&&(!r.pending||r.linked))await refreshTelegramPayoutCard(r);
  }catch{}finally{telegramRefreshBusy=false;}
 }
 window.addEventListener('pageshow',refreshTelegramCardLink);
@@ -2910,7 +2918,7 @@ app.addEventListener('click',async e=>{
    if(decision&&adminCardDecisionPending)return;
    if(decision)adminCardDecisionPending=true;
    try{
-    if(await handleCardAction(act,el,{api,toast,navigate}))return;
+    if(await handleCardAction(act,el,{api,toast,navigate,refreshTelegram:refreshTelegramPayoutCard}))return;
    }finally{
     if(decision)adminCardDecisionPending=false;
    }

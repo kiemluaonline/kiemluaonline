@@ -37,12 +37,12 @@ export async function telegramCardsAPI(req,e,H){
   if(msg?.chat?.type!=='private'||!Number.isSafeInteger(msg.chat.id)||msg.chat.id!==msg.from?.id)return json({ok:true});
   const chat=String(msg.chat.id),match=String(msg.text||'').match(/^\/start(?:@TramCoLuaBot)?(?: ([a-f0-9]{48}))?$/i);
   if(!match)return json({ok:true});
-  let text='🌾 Trạm Có Lúa\nHãy mở mục Đổi thẻ cào trên website và bấm Liên kết Telegram để tạo liên kết mới.';
+  let text='🌾 Trạm Có Lúa\nHãy mở mục Rút tiền trên website và bấm Liên kết Telegram để tạo liên kết mới.';
   if(match[1]){
    const now=Date.now(),challenge=match[1].toLowerCase();
    // Single conditional write; consume the bearer challenge and refuse existing chat ownership.
    const result=await db.prepare("UPDATE telegram_card_links SET chat_id=?,challenge=NULL,pending_chat_id=NULL,confirmation=NULL,expires_at=0,attempts=0 WHERE challenge=? AND chat_id IS NULL AND expires_at>? AND NOT EXISTS(SELECT 1 FROM telegram_card_links t WHERE t.chat_id=?)").bind(chat,challenge,now,chat).run();
-   if(result.meta?.changes)text='🌾 Trạm Có Lúa\n✅ Liên kết Telegram thành công!\nBạn sẽ nhận thẻ cào đã được Admin phát tại đây. Hãy quay lại website để kiểm tra. Nếu liên kết nhầm, hãy hủy ngay trên website.';
+   if(result.meta?.changes)text='🌾 Trạm Có Lúa\n✅ Liên kết Telegram thành công!\nBạn sẽ nhận thông báo rút tiền và mã thẻ cào tại đây. Hãy quay lại website để kiểm tra. Nếu liên kết nhầm, hãy hủy ngay trên website.';
    else text='🌾 Trạm Có Lúa\nLiên kết đã hết hạn, đã được sử dụng hoặc Telegram này đã liên kết tài khoản khác. Hãy quay lại website để kiểm tra.';
   }
   // A failed acknowledgement must not undo a successfully saved link.
@@ -99,6 +99,21 @@ export async function sendCardRequestTelegram(e,userId,{ids,carrier,denomination
  const codes=ids.map(cardCode).join('\n');
  try{
   await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n📝 Đã tạo yêu cầu đổi thẻ cào\n\n'+(ids.length===1?'Mã lệnh: ':'Mã lệnh từng thẻ:\n')+codes+'\nNhà mạng: '+carrier+'\nMệnh giá: '+money(denomination)+'đ/thẻ\nSố lượng: '+quantity+' thẻ\nTổng Lúa đã giữ: '+money(totalLua)+' Lúa\n\n⏳ Trạng thái: Đang chờ duyệt',protect_content:true});
+  return 'sent';
+ }catch{return 'failed';}
+}
+
+
+// Only called after a successful financial state transition. No bank account,
+// owner name, internal Admin notes, or secrets are sent to Telegram.
+export async function sendWithdrawalTelegram(e,row,status){
+ const labels={pending:'⏳ Đã tiếp nhận yêu cầu rút tiền – Chờ duyệt',approved:'✅ Đã duyệt – Chờ chuyển khoản',paid:'✅ Đã thanh toán',rejected:'❌ Yêu cầu bị từ chối – Đã hoàn Lúa và phí',invalid_account:'⚠️ Thông tin nhận tiền không đúng – Đã hoàn Lúa và phí',held:'⏸ Yêu cầu đang tạm giữ để đối soát',resume:'▶️ Đã bỏ tạm giữ – Tiếp tục xử lý'};
+ if(!Object.hasOwn(labels,status))return 'failed';
+ try{
+  if(!await enabled(e))return 'not_linked';
+  const link=await e.DB.prepare('SELECT chat_id FROM telegram_card_links WHERE user_id=? AND chat_id IS NOT NULL').bind(row.user_id).first();
+  if(!link)return 'not_linked';
+  await bot(e,'sendMessage',{chat_id:link.chat_id,text:'🌾 TRẠM CÓ LÚA\n🏦 Rút tiền ngân hàng\n\nMã lệnh: '+cardCode(row.id)+'\nSố tiền: '+Number(row.vnd_amount).toLocaleString('vi-VN')+'đ\n'+labels[status]+'\n\nXem chi tiết tại mục Rút tiền trên https://nhiemvu.click',protect_content:true,disable_web_page_preview:true});
   return 'sent';
  }catch{return 'failed';}
 }
