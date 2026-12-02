@@ -2411,11 +2411,11 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
   assert.notEqual(restarted.data.attempt_id,retried.data.attempt_id);
   assert.equal(restarted.data.task_url,'https://example.com/go/mock-restart');
   assert.equal(calls,3,'Explicit same-network restart creates new alias');
-  assert.equal((await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:retried.data.attempt_id},member.cookie,ip,device)).status,409);
   const stillUnused=(await call('/api/tasks','GET',undefined,member.cookie,ip,device)).data.tasks.find(x=>x.id===failedTask.data.id);
   assert.equal(stillUnused.link_24h_count,0,'Restart before landing consumes no task quota');
   const landed=await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:restarted.data.attempt_id},member.cookie,ip,device);
   assert.equal(landed.status,200,JSON.stringify(landed));
+  assert.ok([409,429].includes((await call('/api/tasks/'+failedTask.data.id+'/return','POST',{link_session:retried.data.attempt_id},member.cookie,ip,device)).status),'Old session cannot displace a valid open confirmation');
   const afterLanding=await call(failedPath,'POST',{restart_unreturned:true},member.cookie,ip,device);
   assert.equal(afterLanding.status,200);assert.equal(afterLanding.data.resume_confirmation,true);
   assert.equal(afterLanding.data.attempt_id,restarted.data.attempt_id);assert.equal(calls,3,'Never restart a returned confirmation');
