@@ -140,7 +140,7 @@ export async function adminShopOrdersPage(ctx){
 
 
 export async function handleShopOrderAction(action,el,ctx){
- const {toast,navigate,state}=ctx;
+ const {toast,navigate,state,api}=ctx;
  if(action==='shop-order-history-open'){document.getElementById('modal-root').innerHTML='';if(state)state.shopHistoryTab='orders';await navigate('shop-orders');return true;}
  if(action==='shop-paste-id'){await pasteShopField(el,'id',toast);return true;}
  if(action!=='shop-report-order')return false;
@@ -154,6 +154,11 @@ export async function handleShopOrderAction(action,el,ctx){
   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.</p></div>
   <button type="submit" class="btn">Gửi xác minh đơn hàng</button>
  </form><p class="note">Admin sẽ kiểm tra đơn hàng trước khi xét thưởng.</p></section></div>`;
+ const guide=root.querySelector('.sorder-report-howto');
+ if(guide&&api)api('/api/shop').then(data=>{
+  if(!guide.isConnected||!data.guide_images?.order)return;
+  const link=document.createElement('a');link.href='/api/shop/guide-images/order';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Xem ảnh hướng dẫn ↗';guide.appendChild(link);
+ }).catch(()=>{});
  return true;
 }
 export async function handleShopOrderSubmit(kind,b,ctx){

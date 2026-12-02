@@ -88,6 +88,8 @@ export async function pasteShopField(el,kind,toast){
   const raw=await navigator.clipboard.readText();
   const value=kind==='id'?raw.trim().replace(/\s/g,''):raw.trim();
   if(!value||value.length>(kind==='id'?64:900))throw new Error('invalid');
+  if(kind==='id'&&!/^[A-Za-z0-9_-]{8,64}$/.test(value))throw new Error('invalid');
+  if(kind==='link'){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||!(u.hostname==='tiktok.com'||u.hostname.endsWith('.tiktok.com')||u.hostname==='tiktokshop.com'||u.hostname.endsWith('.tiktokshop.com')))throw new Error('invalid');}
   if(!input.isConnected)return;
   input.value=value;
   input.dispatchEvent(new Event('input',{bubbles:true}));

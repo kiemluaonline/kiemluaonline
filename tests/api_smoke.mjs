@@ -151,8 +151,8 @@ assert.match(shopHTML,/id="shop-report-order"/,'Report orders in a separate area
 assert.doesNotMatch(shopHTML,/id="shop-report-product"/,'Remove the product selection field');
 assert.match(shopHTML,/data-action="shop-report-order"/,'Keep the independent report order button');
 assert.doesNotMatch(shopHTML,/data-action="shop-report-selected"/);
-assert.ok(shopHTML.indexOf('id="shop-report-order"')>shopHTML.indexOf('class="shop-products"'),
- 'Order report must be outside and after the product cards');
+assert.doesNotMatch(shopHTML,/class="shop-products"|shop-product-card/,'No product catalogue in new member shopping page');
+assert.match(shopHTML,/Đã mua – Báo ID đơn hàng/);
 const orderSource=readFileSync(new URL('../public/shop-orders-ui.js',import.meta.url),'utf8');
 const orderCss=readFileSync(new URL('../public/shop-orders.css',import.meta.url),'utf8');
 assert.doesNotMatch(orderSource,/root\.querySelector\('#sorder-report-id'\)\?\.focus\(\);/,
