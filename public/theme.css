@@ -1307,3 +1307,113 @@ html[data-theme="dark"] .layout .content .chip.pending,
 html[data-theme="dark"] .layout .content .chip.review{background:#43361e;color:#f4d68d;border-color:#7d632e}
 html[data-theme="dark"] .layout .content .chip.rejected,
 html[data-theme="dark"] .layout .content .chip.serious{background:#49292a;color:#fac0ba;border-color:#855351}
+
+
+/* Approved 2026-12-02 palette: preserve all existing layout metrics.
+   Colors sampled from the approved HTML preview, not a new layout. */
+html[data-theme="dark"]{
+ --night-bg:#111827;--night-card:#1d2939;--night-ink:#f0f5fa;--night-muted:#b4c0cd;--night-line:#354456;
+ --night-head:#182434;--night-control:#263548;--night-accent:#8ce2b7;--night-strong:#e9f5ef;
+ --night-gold:#f7d88b;--night-gold-bg:#3c3426;--night-gold-line:#75623a;
+ --night-paid:#173b33;--night-paid-line:#306653;--night-paid-ink:#8ee5bb;
+ --night-notice:#253a35;--night-notice-line:#3b5b4d;--night-code:#293d40;--night-track:#111d2b;
+ --night-chip:#2c3b4b;--night-icon:#24473d;--night-stat-label:#b5c5d6;
+ background:var(--night-bg);color:var(--night-ink);--line:var(--night-line);--muted:var(--night-muted);
+}
+html[data-theme="dark"] body{background:var(--night-bg);color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace),
+html[data-theme="dark"] .layout.admin-workspace{
+ background:var(--night-bg);color:var(--night-ink);
+ --member-bg:var(--night-bg);--member-ink:var(--night-ink);--member-line:var(--night-line);--member-muted:var(--night-muted);
+ --admin-bg:var(--night-bg);--admin-ink:var(--night-ink);--admin-line:var(--night-line);
+}
+html[data-theme="dark"] .layout:not(.admin-workspace) .main-area,
+html[data-theme="dark"] .layout.admin-workspace .main-area{background:var(--night-bg)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .main-area::before,
+html[data-theme="dark"] .layout.admin-workspace .main-area::before{background:none}
+html[data-theme="dark"] .layout:not(.admin-workspace) .topbar,
+html[data-theme="dark"] .layout.admin-workspace .topbar{
+ background:var(--night-head);border-color:var(--night-line);color:var(--night-ink);
+}
+html[data-theme="dark"] .layout .topbar h1{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .topbar::after{background:linear-gradient(90deg,#4c9478,#d6b65f)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .menu-toggle,
+html[data-theme="dark"] .layout:not(.admin-workspace) .header-icon-button,
+html[data-theme="dark"] .layout.admin-workspace .menu-toggle,
+html[data-theme="dark"] .layout.admin-workspace .header-icon-button,
+html[data-theme="dark"] .theme-toggle{
+ background:var(--night-control);border-color:var(--night-line);color:var(--night-strong);
+}
+html[data-theme="dark"] .theme-toggle .theme-sun{color:var(--night-gold)}
+html[data-theme="dark"] .layout .header-notice-badge{background:#d14431;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .topbar .header-avatar{background:#21684f;color:white}
+html[data-theme="dark"] .layout:not(.admin-workspace) .balance-pill,
+html[data-theme="dark"] .layout.admin-workspace .balance-pill{background:var(--night-gold-bg);border-color:var(--night-gold-line);color:var(--night-gold)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .page-head h2,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-section-head h3{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .page-head p,
+html[data-theme="dark"] .layout:not(.admin-workspace) .eyebrow{color:var(--night-muted)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .card:not(.task-payment){border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .global-payment-wrap>.task-payment,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment{background:var(--night-paid);border-color:var(--night-paid-line);color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-status-line strong,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-compact-copy strong{color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-highlight,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-compact-copy .paid-highlight{color:var(--night-paid-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-bank-line,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-bank-line b{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-payment .paid-compact-meta{color:var(--night-muted)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-stat,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-stat:last-child,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-security-compact.card{background:var(--night-card);border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stat span{color:var(--night-stat-label)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stat strong{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stat #taskResetCountdown{color:#ff7995}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stats>.task-stat:nth-child(1)::before{background:#208bd1;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stats>.task-stat:nth-child(2)::before{background:#13aa74;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stats>.task-stat:nth-child(3)::before{background:#dca022;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-stats>.task-stat:nth-child(4)::before{background:#985cc5;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-title{color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-ip,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-id,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-quotas,
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-details{color:var(--night-muted)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-ip strong{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-compact p.task-security-policy{background:var(--night-notice);border-color:var(--night-notice-line);border-left-color:#438b65;color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-id code{background:var(--night-code);color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .task-security-quotas{border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium{background:var(--night-card);border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium::before{background:linear-gradient(90deg,#176b4a,#409d71 48%,#e2bf59)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern h3,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium h3{color:var(--night-ink)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-type{color:var(--night-muted)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-icon{background:var(--night-icon);border-color:var(--night-notice-line);color:var(--night-accent)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-timing{background:var(--night-chip);color:var(--night-muted)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-count,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-reward,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-count,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-clock,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-reward{background:var(--night-gold-bg);border-color:var(--night-gold-line);color:var(--night-gold)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-count strong,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-count small,
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-section-head>span{color:var(--night-gold)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-quota{color:var(--night-strong)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-bottom{border-color:var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-track{background:var(--night-track);box-shadow:inset 0 0 0 1px var(--night-line)}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled){background:linear-gradient(110deg,#126646,#19845a);border-color:#237c55;color:#fff}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled):active{background:#0b533b}
+html[data-theme="dark"] .layout .content .field :is(input,textarea,select){background:var(--night-head);color:var(--night-ink);border-color:var(--night-line)}
+html[data-theme="dark"] .layout .content .field :is(input,textarea,select):focus{background:var(--night-control);border-color:#67a886}
+html[data-theme="dark"] .layout .content .field :is(input,textarea)::placeholder{color:var(--night-muted)}
+html[data-theme="dark"] .return-gate.return-gate-verified{background:var(--night-bg);color:var(--night-ink)}
+html[data-theme="dark"] .return-gate-verified .return-gate-card{background:var(--night-card);border-color:var(--night-line)}
+html[data-theme="dark"] .return-gate-verified input{background:var(--night-head);color:var(--night-ink);border-color:var(--night-line)}
+/* Light preview retains the original green/gold identity, with clearer surface contrast. */
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-stat,
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-security-compact.card{border-color:#d6e2d3}
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-stat:last-child{background:#f8f2df;border-color:#e9d8a8}
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-stat span{color:#526a7c}
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium{background:linear-gradient(110deg,#fff 65%,#fdfcf7);border-color:#d6e2d3}
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled){background:linear-gradient(110deg,#145b43,#19845a);border-color:#237c55;color:#fff}
+html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action:not(.is-disabled):not(:disabled):active{background:#0b533b}
