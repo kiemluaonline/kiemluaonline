@@ -2359,7 +2359,7 @@ async function handler(req, env) {
         if(body.kind==='create'){
           const label=await reserveSourceLabel(env,source,'test:'+crypto.randomUUID());
           const result=await createSourceLink(source,'https://nhiemvu.click/',sourceToken(env,source),fetch,label);
-          return json({ok:true,...result,profile:source.profile_method||'',api_kind:(source.create_url?.includes('api.phienchoso.com/tukhoa-dev.php?')||source.create_url?.includes('api.phienchoso.com/tukhoa.php?'))?'tk':source.create_url?.includes('api.phienchoso.com/review-dev.php?')?'rv':'',message:'Đã tạo link kiểm thử; không có thưởng.'});
+          return json({ok:true,...result,profile:source.profile_method||'',api_kind:(source.create_url?.includes('api.phienchoso.com/tukhoa-dev.php?')||source.create_url?.includes('api.phienchoso.com/tukhoa.php?'))?'tk':(source.create_url?.includes('api.phienchoso.com/review-dev.php?')||source.create_url?.includes('api.phienchoso.com/review.php?'))?'rv':'',message:'Đã tạo link kiểm thử; không có thưởng.'});
         }
         if(body.kind!=='view')fail(400,'Loại kiểm tra không hợp lệ.');
         const views=await checkSourceView(source,String(body.alias||''),sourceToken(env,source,'view'));
