@@ -933,4 +933,9 @@ window.TramExtraTranslations = {
   "🔔 Nhận thông báo giao dịch": "🔔 Tau txais xov ceeb toom kev pauv nyiaj",
   "Liên kết Telegram để theo dõi rút tiền và nhận thẻ cào.": "Txuas Telegram kom saib kev rho nyiaj thiab txais npav.",
   "Liên kết Telegram →": "Txuas Telegram →",
+  "Điểm danh mỗi ngày, tích thêm Lúa.": "Kos npe txhua hnub kom tau Lúa ntxiv.",
+  "Nhận quà mỗi ngày một lần.": "Txais khoom plig ib zaug txhua hnub.",
+  "✓ Đã nhận quà hôm nay": "✓ Twb txais khoom plig hnub no lawm",
+  "🌾 Quay lại vào 00:00 ngày mai nhé!": "🌾 Rov los thaum 00:00 tag kis!",
+  "☀️ Điểm danh hôm nay": "☀️ Kos npe hnub no",
 };
