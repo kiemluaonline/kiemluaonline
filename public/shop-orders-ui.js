@@ -1,4 +1,4 @@
-import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-showcase-only';
+import {pasteShopField,shopHistoryTabs,shopRequestHistory} from './shop-ui.js?v=20261202-paste-hint';
 // Native browser confirmation uses the currently selected language.
 function askOrderConfirm(message){
  const label=(typeof window.TramI18n?.translateLabel==='function'?window.TramI18n.translateLabel(message):message);
@@ -142,14 +142,14 @@ export async function adminShopOrdersPage(ctx){
 export async function handleShopOrderAction(action,el,ctx){
  const {toast,navigate,state,api}=ctx;
  if(action==='shop-order-history-open'){document.getElementById('modal-root').innerHTML='';if(state)state.shopHistoryTab='orders';await navigate('shop-orders');return true;}
- if(action==='shop-paste-id'){await pasteShopField(el,'id',toast);return true;}
+ if(action==='shop-paste-id'){await pasteShopField(el,'id');return true;}
  if(action!=='shop-report-order')return false;
  const root=document.getElementById('modal-root');
  root.innerHTML=`<div class="modal-cover"><section class="modal sorder-report-modal" role="dialog" aria-modal="true" aria-label="Báo ID đơn hàng">
  <button class="close" type="button" data-action="close-modal" aria-label="Đóng">×</button>
  <div class="sorder-report-icon">📦</div><h3>Báo ID đơn hàng</h3><p>Bạn đã đặt hàng thành công trên TikTok Shop?</p>
  <form data-form="shop-order-report" class="sorder-admin-form">
-  <label for="sorder-report-id">ID đơn hàng TikTok</label><div class="shop-order-paste-row"><input id="sorder-report-id" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Nhập ID đơn hàng..."><button type="button" class="shop-paste" data-action="shop-paste-id">Dán ID</button></div>
+  <label for="sorder-report-id">ID đơn hàng TikTok</label><div class="shop-order-paste-row"><input id="sorder-report-id" aria-describedby="shop-id-hint" name="order_reference" required minlength="8" maxlength="64" inputmode="numeric" placeholder="Nhập ID đơn hàng..."><button type="button" class="shop-paste" data-action="shop-paste-id">Dán ID</button></div><div class="shop-paste-hint" id="shop-id-hint" data-shop-paste-hint role="status" aria-live="polite"></div>
   <details class="sorder-report-howto"><summary>Cách lấy ID đơn hàng</summary><ol><li>Mở TikTok Shop → Đơn hàng.</li><li>Chọn đơn vừa đặt → Chi tiết đơn hàng.</li><li>Sao chép Số đơn hàng / ID đơn hàng.</li><li>Quay lại website → Dán ID.</li></ol></details>
   <div class="sorder-report-policy" role="note"><strong>⚠️ Lưu ý trước khi gửi ID đơn hàng</strong><p>Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.</p></div>
   <button type="submit" class="btn">Gửi xác minh đơn hàng</button>

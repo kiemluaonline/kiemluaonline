@@ -983,4 +983,9 @@ window.TramExtraTranslations = {
   "Bạn chưa gửi yêu cầu nào.": "Koj tseem tsis tau xa kev thov.",
   "Chỉ mua qua trang trưng bày TikTok của Admin. Nếu mua bên ngoài, ID đơn hàng sẽ không được xét thưởng Lúa.": "Yuav ntawm Admin TikTok nplooj nthuav khoom xwb. Yog yuav lwm qhov, ID daim xaj yuav tsis tau kuaj Lúa.",
   "Admin sẽ kiểm tra đơn hàng trước khi xét thưởng.": "Admin mam kuaj daim xaj ua ntej muab Lúa.",
+  "Bạn có thể chạm giữ ô nhập để dán thủ công.": "Koj nias tuav qhov chaw sau ntawv kom muab tso tau.",
+  "Bạn chưa sao chép ID đơn hàng.": "Koj tseem tsis tau luam ID daim xaj.",
+  "Bạn chưa sao chép link sản phẩm.": "Koj tseem tsis tau luam link khoom.",
+  "Hãy sao chép đúng ID đơn hàng trong TikTok Shop.": "Thov luam tus ID daim xaj hauv TikTok Shop kom raug.",
+  "Hãy sao chép đúng link sản phẩm TikTok Shop.": "Thov luam link khoom TikTok Shop kom raug.",
 };
