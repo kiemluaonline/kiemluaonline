@@ -3121,7 +3121,7 @@ async function retryPendingLinkViews(env){
     AND COALESCE(json_extract(retry.value,'$.stopped'),0)=0
     AND COALESCE(json_extract(retry.value,'$.last'),0)<=?
     AND NOT EXISTS(SELECT 1 FROM risk_events e WHERE e.user_id=c.user_id AND e.event_type='link_return_too_fast' AND e.detail='attempt:'||a.id)
-  ORDER BY COALESCE(json_extract(retry.value,'$.last'),0),c.created_at,c.id LIMIT 5`).bind(now()-14*60*1000).all();
+  ORDER BY COALESCE(json_extract(retry.value,'$.last'),0),c.created_at,c.id LIMIT 5`).bind(now()-90*1000).all();
  stats.selected=rows.results.length;
  for(const row of rows.results){
   try{
@@ -3164,12 +3164,14 @@ async function retryPendingLinkViews(env){
 }
 export default {
   async scheduled(event, env) {
-    if(event.cron==='*/15 * * * *'){
+    if(event.cron==='*/2 * * * *'){
       const started_at=new Date().toISOString();
       try{const stats=await retryPendingLinkViews(env);await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:stats.errors?'partial':'completed',...stats}).catch(()=>{});}
       catch(error){await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:'failed'}).catch(()=>{});throw error;}
       return;
     }
+    // Ignore obsolete or unknown triggers during deployment propagation.
+    if(event.cron!=='0 2 * * *')return;
     // Chỉ dọn dữ liệu tạm, không xóa lịch sử Lúa hay giao dịch ngân hàng.
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),

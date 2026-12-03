@@ -4,7 +4,7 @@
 - Frontend: public/ (JavaScript, HTML, CSS).
 - Backend: src/worker.js và các module chức năng; Cloudflare Workers.
 - Cơ sở dữ liệu: D1, các migration trong migrations/. Không chạy migration phá hủy dữ liệu.
-- Cron: mỗi 15 phút đối soát Link đủ điều kiện; hằng ngày dọn dữ liệu tạm. Không tự động chuyển khoản ngân hàng.
+- Cron: mỗi 2 phút đối soát tối đa 5 Link đủ điều kiện; mỗi hồ sơ cách lần kiểm tra trước ít nhất 90 giây; hằng ngày dọn dữ liệu tạm. Không tự động chuyển khoản ngân hàng.
 - Trung tâm vận hành trong Admin: tình trạng cấu hình, lần chạy cron đã ghi nhận, lượng Lúa được cộng tự động thực tế, danh sách cần xử lý. Không phải kiểm tra kết nối trực tiếp đến đối tác.
 
 ## 2. Hồ sơ bàn giao
