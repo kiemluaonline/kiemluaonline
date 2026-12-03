@@ -1746,8 +1746,41 @@ async function handler(req, env) {
     const returnIP=clientIP(req);
     if(attempt.device_code!==await deviceCode(req,env))
       fail(409,'Hãy xác minh bằng trình duyệt đã mở nhiệm vụ.');
-    if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession)
-      fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
+    if(sourceLink?.returnSession&&body.link_session!==sourceLink.returnSession){
+      // Missing session recovery requires independent provider evidence and one
+      // unambiguous issuance; never accept a wrong token or a direct CAPTCHA answer.
+      if(body.link_session||Object.hasOwn(body,'answer')||body.abandon===true)
+        fail(409,'Link quay về không thuộc phiên này. Hãy mở lại đúng link nhiệm vụ đã cấp.');
+      await takeLinkBudget(env,req,me.id,'return_recovery');
+      const candidates=await env.DB.prepare(`SELECT a.id FROM task_attempts a
+        JOIN settings s ON s.key=?||a.id
+        WHERE a.user_id=? AND a.task_id=? AND a.consumed_by IS NULL
+          AND (a.created_at>=datetime('now','-1 day') OR (a.available_at<0 AND a.expires_at<>0))
+        LIMIT 2`).bind(ATTEMPT_SOURCE_PREFIX,me.id,task.id).all();
+      const owner=sourceLink.id&&sourceLink.alias?await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind('link_source_alias:'+sourceLink.id+':'+sourceLink.alias).first():null;
+      let views=null;
+      if(candidates.results.length===1&&candidates.results[0].id===attempt.id&&sourceLink.returnSession===attempt.id&&sourceLink.shortUrl&&owner?.value===attempt.id&&attempt.expires_at!==0){
+        try{
+          const current=await getSource(env,sourceLink.id,sourceLink.profile||'');
+          if(current&&sourceConfig.creation==='api'&&sourceConfig.id===sourceLink.id&&(sourceConfig.method||'')===(sourceLink.method||'')&&sourceConfigKey(current)===(sourceLink.source_key||SOURCE_PREFIX+sourceLink.id)&&JSON.stringify(current)===sourceLink.config&&viewReady(env,current))
+            views=await checkSourceView(current,sourceLink.alias,sourceToken(env,current,'view'));
+        }catch{}
+      }
+      if(Number.isSafeInteger(views)&&views>0&&(sourceLink.baseline==null||views>sourceLink.baseline)){
+        // Mark BEFORE returning the session; automatic reward and scheduled retry
+        // both exclude recovery. No quota or wallet changes at this stage.
+        const marked=await env.DB.prepare(`INSERT INTO settings(key,value)
+          SELECT ?, '1' WHERE EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND user_id=? AND task_id=? AND consumed_by IS NULL AND device_code=? AND expires_at<>0)
+          AND (SELECT COUNT(*) FROM task_attempts a JOIN settings s ON s.key=?||a.id WHERE a.user_id=? AND a.task_id=? AND a.consumed_by IS NULL AND (a.created_at>=datetime('now','-1 day') OR (a.available_at<0 AND a.expires_at<>0)))=1
+          ON CONFLICT(key) DO UPDATE SET value='1'`)
+          .bind('link_return_recovery:'+attempt.id,attempt.id,me.id,task.id,attempt.device_code,ATTEMPT_SOURCE_PREFIX,me.id,task.id).run();
+        if(marked.meta?.changes)return json({ok:true,recovered_session:attempt.id});
+      }
+      const detail='attempt:'+attempt.id+'; nguồn:'+sourceLink.id+'; alias:'+sourceLink.alias;
+      if(!await env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND event_type='link_return_missing_session' AND detail=? LIMIT 1").bind(me.id,detail).first())
+        await event(env,req,'link_return_missing_session',me.id,detail).catch(()=>{});
+      fail(409,'Link quay về thiếu mã phiên. Lượt đã cấp vẫn được giữ. Hãy giữ trang này và liên hệ Admin để đối soát; không cần làm lại ngay.',{link_session_missing:true});
+    }
     let recoverRetired=false;
     if(attempt.available_at>=0&&attempt.expires_at===0){
       // The exact issued alias may finish after the member starts another Link.
@@ -2070,7 +2103,8 @@ async function handler(req, env) {
     if(source){
       try{
         const returnSession=attempt;
-        const destination='https://nhiemvu.click/verify-link?link_return='+encodeURIComponent(task.id)+'&link_session='+encodeURIComponent(returnSession);
+        // Keep identifiers in the path so a provider cannot lose just the second query parameter.
+        const destination='https://nhiemvu.click/verify-link/'+encodeURIComponent(task.id)+'/'+encodeURIComponent(returnSession);
         const label=await reserveSourceLabel(env,source,attempt);
         const link=await createSourceLink(source,destination,sourceToken(env,source),fetch,label);
         let baseline=null;
@@ -3153,6 +3187,13 @@ export default {
   },
   async fetch(req, env) {
     const path=new URL(req.url).pathname;
+    const pathReturn=/^\/verify-link\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/?$/i.exec(path);
+    if(pathReturn&&['GET','HEAD'].includes(req.method)){
+      const destination=new URL('/verify-link',req.url);
+      destination.searchParams.set('link_return',pathReturn[1]);
+      destination.searchParams.set('link_session',pathReturn[2]);
+      return new Response(null,{status:302,headers:{Location:destination.href,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+    }
     if(path==='/verify-link')return env.ASSETS.fetch(new Request(new URL('/',req.url),req));
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (!['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return json({ error: 'Phương thức không được hỗ trợ.' }, 405);
