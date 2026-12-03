@@ -2345,7 +2345,15 @@ async function handler(req, env) {
       const queries = [
         "SELECT COUNT(*) n FROM users WHERE role='member'",
         'SELECT COUNT(*) n FROM tasks WHERE is_active=1',
-        "SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM task_completions WHERE status='pending'",
+        `WITH pending AS (
+          SELECT c.rowid rid, CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN 'gmail' ELSE (${REVIEW_CATEGORY_SQL}) END category
+          FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id
+          WHERE c.status='pending' AND c.evidence<>'ADMIN_REVIEW_CLEARED_V1'
+        ) SELECT COUNT(*) n, COALESCE(MAX(rid),0) notice_revision,
+          COUNT(CASE WHEN category='link' THEN 1 END) link,
+          COUNT(CASE WHEN category='app' THEN 1 END) app,
+          COUNT(CASE WHEN category='gmail' THEN 1 END) gmail,
+          COUNT(CASE WHEN category NOT IN ('link','app','gmail') THEN 1 END) archive FROM pending`,
         "SELECT COUNT(*) n FROM withdrawals WHERE status='pending' AND admin_note NOT LIKE '[TL_WITHDRAWAL_APPROVED] %'",
         "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0",
         "SELECT COUNT(*) n FROM risk_events WHERE date(created_at,'+7 hours')=date('now','+7 hours')"
@@ -2359,6 +2367,7 @@ async function handler(req, env) {
       ]);
       return json({ members: r[0].n, tasks: r[1].n, pending_evidence: r[2].n,
         pending_withdrawals: r[3].n, total_issued_lua: r[4].n, risk_events_today: r[5].n,
+        pending_evidence_by_category:{link:r[2].link,app:r[2].app,gmail:r[2].gmail,archive:r[2].archive},
         withdrawals_to_process:withdrawWork.n,shop_orders_to_process:shopWork?.n??null,shop_requests_to_process:shopRequestWork?.n??null,cards_to_process:cardWork?.n??null,
         work_notice_revisions:{reviews:r[2].notice_revision,withdrawals:withdrawWork.notice_revision,shop:shopWork?.notice_revision??null,shop_requests:shopRequestWork?.notice_revision??null,cards:cardWork?.notice_revision??null} });
     }

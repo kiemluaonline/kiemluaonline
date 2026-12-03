@@ -81,22 +81,27 @@ const rotationLogic=frontendForWelcome.slice(frontendForWelcome.indexOf('functio
 assert.doesNotMatch(rotationLogic,/state\.view!=='tasks'/,'Payment rotation must continue on Overview, Shop and Profile');
 assert.match(frontendForWelcome,/async function collectHeaderNotices\(\)/);
 {
- const vm=await import('node:vm');
- const begin=frontendForWelcome.indexOf('function adminWorkReadStoreKey('),end=frontendForWelcome.indexOf('function noticeDate(',begin);
- const {adminWorkUnread,rememberAdminWork}=vm.runInNewContext(frontendForWelcome.slice(begin,end)+'\n;({adminWorkUnread,rememberAdminWork})');
- const read={},notice=(count,revision)=>({id:'admin-work:admin-reviews',workCount:count,workRevision:revision});
- assert.equal(adminWorkUnread(notice(3,12),read),true);
- rememberAdminWork(notice(3,12),read);
- assert.equal(adminWorkUnread(notice(3,12),read),false);
- assert.equal(adminWorkUnread(notice(2,11),read),false);
- rememberAdminWork(notice(2,11),read);
- assert.equal(adminWorkUnread(notice(2,13),read),true);
- assert.equal(adminWorkUnread(notice(3,12),read),true);
- rememberAdminWork(notice(0,0),read);
- assert.equal(adminWorkUnread(notice(1,14),read),true);
- assert.match(frontendForWelcome,/n\.workCount!==0/);
- assert.match(frontendForWelcome,/Đã đọc/);
- console.log('PASS: Admin bell separates unread work from pending requests and re-alerts for new work.');
+ const code=frontendForWelcome.slice(frontendForWelcome.indexOf('function adminBellCount('),frontendForWelcome.indexOf('function noticeDate('));
+ const {adminBellModel,renderAdminBell}=new Function('fmt','esc',code+'\nreturn {adminBellModel,renderAdminBell};')(String,String);
+ const s={pending_evidence:5,pending_evidence_by_category:{link:3,app:1,gmail:1,archive:0},withdrawals_to_process:2,shop_orders_to_process:3,shop_requests_to_process:0,cards_to_process:1};
+ const p={count:2,active_accounts:4};
+ const full=adminBellModel(s,p);
+ assert.equal(full.total,11);assert.equal(full.badge,'11');assert.equal(full.rows.length,8);
+ assert.equal(full.rows[0].filter,'link');assert.equal(full.rows[1].filter,'app');
+ assert.equal(full.rows[6].filter,'bank');assert.equal(full.rows[7].filter,'card');
+ assert.equal(full.risk,2);assert.equal(full.partial,false);
+ const html=renderAdminBell(full);assert.match(html,/Tổng hồ sơ cần xử lý/);assert.match(html,/data-filter="card"/);assert.match(html,/Cảnh báo chống gian lận/);
+ assert.equal(adminBellModel(s,p).badge,'11'); // Opening cannot consume work.
+ assert.equal(adminBellModel({...s,shop_orders_to_process:2},p).total,10);
+ assert.equal(adminBellModel({...s,shop_orders_to_process:null},p).badge,'8+?');
+ assert.equal(adminBellModel(null,null).badge,'?');
+ assert.equal(adminBellModel({...s,pending_evidence_by_category:null},p).total,11);
+ const empty={pending_evidence:0,pending_evidence_by_category:{link:0,app:0,gmail:0,archive:0},withdrawals_to_process:0,shop_orders_to_process:0,shop_requests_to_process:0,cards_to_process:0};
+ assert.equal(adminBellModel(empty,{count:0}).badge,'');assert.equal(adminBellModel(empty,p).badge,'!');
+ assert.equal(adminBellModel({...empty,withdrawals_to_process:105},p).badge,'99+');
+ assert.match(frontendForWelcome,/user\.role==='admin'\?60000:180000/);
+ assert.match(frontendForWelcome,/state\.adminBellPayoutFilter=\['bank','card'\]/);
+ console.log('PASS: Admin bell sums unresolved records, category breakdown, separate fraud, partial data and zero/large counts.');
 }
 
 assert.match(frontendForWelcome,/api\('\/api\/history'\)/);

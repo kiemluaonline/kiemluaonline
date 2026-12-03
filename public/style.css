@@ -677,6 +677,11 @@ html[lang="hmn"] .language-legal-notice{display:block}
 .header-notification-item span{font-size:12px;line-height:1.55;color:#647d6e;overflow-wrap:anywhere}
 .header-notification-item small{font-size:11px;color:#799083}
 .header-notification-empty{padding:18px 12px;color:#6b8576;font-size:13px}
+.admin-bell-total{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;font-size:13px;border-bottom:1px solid currentColor}
+.admin-bell-total b{font-size:21px;font-variant-numeric:tabular-nums}
+.header-notification-item.admin-bell-row{flex-direction:row;align-items:center;justify-content:space-between;padding:9px 12px}
+.admin-bell-number{flex-shrink:0;font-size:15px;font-variant-numeric:tabular-nums}
+.admin-bell-note{margin:0;padding:9px 12px;font-size:11px;opacity:.8;line-height:1.4}
 @media(max-width:600px){
  .topbar{padding-left:12px;padding-right:12px}
  .topbar .language-toggle{display:none}

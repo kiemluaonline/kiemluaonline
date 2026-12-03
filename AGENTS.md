@@ -38,3 +38,5 @@
 - Cron 2 phút phải xét cả hồ sơ pending có View ban đầu 1 (không suy ra doanh thu chỉ từ số cũ); đọc View mới từ đúng Alias đã cấp, kiểm tra cấu hình và rủi ro trước khi duyệt nguyên tử, không cộng trùng.
 
 - Dọn URL chỉ riêng tham số tv_st ở trang chủ / sau khi kiểm tra phiên đăng nhập và ưu tiên khôi phục xác minh đã lưu, hoặc sau khi kết thúc luồng quay về. Không dọn ở /verify-link hay khi URL còn link_return/link_session/return_attempt hoặc đang có CAPTCHA. Dùng history.replaceState giữ trạng thái và tham số khác, không reload, không đổi cookie, API, dữ liệu hay luật thưởng.
+
+- Chuông Admin đếm hồ sơ còn cần xử lý từ số liệu toàn hệ thống (Link/App/Gmail/Lưu trữ, TikTok, yêu cầu mua sắm, ngân hàng, thẻ cào), không đếm nhóm chưa đọc, không giảm khi mở. Cảnh báo gian lận tách riêng; thiếu API hiển thị ? chứ không suy ra 0. Mở đúng bộ lọc chờ xử lý; cập nhật khi vào trang và định kỳ 60 giây, giữ chuông thành viên như cũ.
