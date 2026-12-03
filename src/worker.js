@@ -18,6 +18,15 @@ const SESSION_MS = 14 * DAY;
 const LINK_RETURN_FAST_SECONDS = 20;
 // Returned Link claims stay recoverable until processed; not a client timer.
 const LINK_CONFIRM_OPEN = 253402300799000;
+// A recovered claim may enter independent provider reconciliation only if its
+// original server-recorded arrival was in the issuance window and on the
+// submission day, with the same reserved network and browser ownership.
+const LINK_RECOVERY_AUTO_WINDOW = `a.available_at<0
+ AND -a.available_at>=CAST(strftime('%s',a.created_at) AS INTEGER)*1000
+ AND -a.available_at<CAST(strftime('%s',a.created_at) AS INTEGER)*1000+86400000
+ AND date(datetime(-a.available_at/1000,'unixepoch'),'+7 hours')=date(c.created_at,'+7 hours')
+ AND a.device_code=c.device_code AND a.ip=c.ip
+ AND json_extract(snap.value,'$.returnSession')=a.id`;
 // Zero expiry on a returned Link means explicitly abandoned, not timed out.
 // Cloudflare Workers WebCrypto supports at most 100000 PBKDF2 iterations.
 const PBKDF2_ROUNDS = 100000;
@@ -1767,8 +1776,9 @@ async function handler(req, env) {
         }catch{}
       }
       if(Number.isSafeInteger(views)&&views>0&&(sourceLink.baseline==null||views>sourceLink.baseline)){
-        // Mark BEFORE returning the session; automatic reward and scheduled retry
-        // both exclude recovery. No quota or wallet changes at this stage.
+        // Mark BEFORE returning the session. The immediate claim stays pending;
+        // a separate eligible cron check can reconcile the original alias.
+        // No quota or wallet changes at this stage.
         const marked=await env.DB.prepare(`INSERT INTO settings(key,value)
           SELECT ?, '1' WHERE EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND user_id=? AND task_id=? AND consumed_by IS NULL AND device_code=? AND expires_at<>0)
           AND (SELECT COUNT(*) FROM task_attempts a JOIN settings s ON s.key=?||a.id WHERE a.user_id=? AND a.task_id=? AND a.consumed_by IS NULL AND (a.created_at>=datetime('now','-1 day') OR (a.available_at<0 AND a.expires_at<>0)))=1
@@ -1924,7 +1934,7 @@ async function handler(req, env) {
     const risk=await safeLinkRiskAssessment(env,me.id,linkObservationTags(req,null).tags.length>0,attempt.id);
     const evidence='[LINK_RETURN_V1] Thành viên đã quay về và giải phép tính trên Trạm Có Lúa (không phải xác nhận lượt xem hoặc doanh thu của bên rút gọn). Phiên: ' +
       attempt.id + '; UTC: ' + new Date().toISOString() +
-      (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần Admin đối soát.':'')+sourceAudit+linkRiskEvidence(risk);
+      (fastReturn?' [LINK_RETURN_FAST_V1] Cảnh báo: phiên quay về trong dưới 20 giây, cần đối soát riêng.':'')+(recoveredLate?' [LINK_RETURN_RECOVERED_V1] Phiên được khôi phục hoặc xác minh qua ngày; cần đối soát lại.':'')+sourceAudit+linkRiskEvidence(risk);
     const batch=await env.DB.batch([
       env.DB.prepare(TASK_CLAIM_UPDATE)
         .bind(completionId,attempt.id,me.id,now(),now(),task.category,
@@ -2663,7 +2673,8 @@ async function handler(req, env) {
         CASE WHEN json_valid(rv.value) THEN json_extract(rv.value,'$.stopped') END AS auto_retry_stopped,
         CASE WHEN c.status='pending' AND json_valid(snap.value) THEN json_extract(snap.value,'$.verification') END AS link_verification_mode,
         CASE WHEN json_valid(snap.value) THEN json_extract(snap.value,'$.label') END AS link_reconcile_label,
-        CASE WHEN c.created_at>=datetime('now','-72 hours') THEN 1 ELSE 0 END AS auto_retry_window_open
+        CASE WHEN c.created_at>=datetime('now','-72 hours') THEN 1 ELSE 0 END AS auto_retry_window_open,
+        CASE WHEN json_valid(snap.value) THEN CASE WHEN (${LINK_RECOVERY_AUTO_WINDOW}) AND json_extract(snap.value,'$.baseline')=0 THEN 1 ELSE 0 END ELSE 0 END AS auto_recovery_window_ok
         FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id
         LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id
         LEFT JOIN settings rv ON rv.key='link_view_retry:'||c.id AND c.status='pending' AND t.category='link'
@@ -3112,8 +3123,9 @@ async function retryPendingLinkViews(env){
   JOIN settings alias ON alias.key='link_source_alias:'||json_extract(snap.value,'$.id')||':'||json_extract(snap.value,'$.alias') AND alias.value=a.id
   LEFT JOIN settings retry ON retry.key='link_view_retry:'||c.id
   WHERE c.status='pending' AND c.created_at>=datetime('now','-72 hours')
-    AND c.evidence LIKE '[LINK_RETURN_V1]%' AND instr(c.evidence,'[LINK_RETURN_FAST_V1]')=0 AND instr(c.evidence,'[LINK_RETURN_RECOVERED_V1]')=0 AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')=0
-    AND (instr(c.evidence,'; View API: 0 (chờ đối soát doanh thu)')>0 OR instr(c.evidence,'; View API: Chưa xác nhận (chờ đối soát doanh thu)')>0)
+    AND c.evidence LIKE '[LINK_RETURN_V1]%' AND instr(c.evidence,'[LINK_RETURN_FAST_V1]')=0 AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')=0
+    AND (instr(c.evidence,'[LINK_RETURN_RECOVERED_V1]')=0 OR (${LINK_RECOVERY_AUTO_WINDOW}))
+    AND (instr(c.evidence,'; View API: 0 (chờ đối soát doanh thu)')>0 OR instr(c.evidence,'; View API: 1 (chờ đối soát doanh thu)')>0 OR instr(c.evidence,'; View API: Chưa xác nhận (chờ đối soát doanh thu)')>0)
     AND json_extract(snap.value,'$.verification')='api_auto' AND json_extract(snap.value,'$.baseline')=0
     AND json_extract(ts.value,'$.verification')='api_auto' AND json_extract(ts.value,'$.id')=json_extract(snap.value,'$.id')
     AND COALESCE(json_extract(ts.value,'$.method'),'')=COALESCE(json_extract(snap.value,'$.method'),'')
@@ -3150,7 +3162,10 @@ async function retryPendingLinkViews(env){
       AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)
       AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)
       AND EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)
-      AND EXISTS(SELECT 1 FROM task_attempts WHERE id=? AND consumed_by=? AND user_id=? AND task_id=?)
+      AND EXISTS(SELECT 1 FROM task_attempts a JOIN settings snap ON snap.key='link_source_attempt:'||a.id
+        WHERE a.id=? AND a.consumed_by=? AND a.user_id=? AND a.task_id=?
+        AND (instr(task_completions.evidence,'[LINK_RETURN_RECOVERED_V1]')=0 OR EXISTS(
+          SELECT 1 FROM task_completions c WHERE c.id=a.consumed_by AND (${LINK_RECOVERY_AUTO_WINDOW}))))
       AND NOT EXISTS(SELECT 1 FROM risk_events WHERE user_id=? AND event_type='link_return_too_fast' AND detail=?)`)
       .bind(row.id,row.evidence,row.user_id,row.task_id,TASK_SOURCE_PREFIX+row.task_id,row.task_config,snap.source_key||SOURCE_PREFIX+snap.id,snap.config,ATTEMPT_SOURCE_PREFIX+row.attempt_id,row.snapshot,'link_source_alias:'+snap.id+':'+snap.alias,row.attempt_id,row.attempt_id,row.id,row.user_id,row.task_id,row.user_id,'attempt:'+row.attempt_id),
     env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)

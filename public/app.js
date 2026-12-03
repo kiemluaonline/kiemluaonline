@@ -2005,10 +2005,11 @@ function renderLinkReviewStatus(c){
  if(!evidence.startsWith('[LINK_RETURN_V1]'))return '';
  let label='';
  if(evidence.includes('[LINK_RISK_HOLD_V1]'))label='Cần Admin đối soát · có dấu hiệu rủi ro';
- else if(evidence.includes('[LINK_RETURN_FAST_V1]')||evidence.includes('[LINK_RETURN_RECOVERED_V1]'))label='Cần Admin đối soát · phiên đặc biệt';
+ else if(evidence.includes('[LINK_RETURN_FAST_V1]'))label='Cần Admin đối soát · phiên đặc biệt';
+ else if(evidence.includes('[LINK_RETURN_RECOVERED_V1]')&&(c.link_verification_mode!=='api_auto'||c.auto_recovery_window_ok!==1))label='Cần Admin đối soát · phiên ngoài điều kiện tự duyệt';
  else if(c.auto_retry_stopped===1||c.auto_retry_stopped===true)label='Cần Admin đối soát · máy đã dừng kiểm tra lại';
  else if(c.link_verification_mode==='api_auto'&&c.auto_retry_window_open===0)label='Cần Admin đối soát · đã quá 72 giờ';
- else if(c.link_verification_mode==='api_auto')label='Nguồn tự đối soát · chưa xác nhận duyệt';
+ else if(c.link_verification_mode==='api_auto')label=evidence.includes('[LINK_RETURN_RECOVERED_V1]')?'Phiên khôi phục · máy tự đối soát lại':'Nguồn tự đối soát · chưa xác nhận duyệt';
  else if(c.link_verification_mode==='api_view')label='Cần Admin duyệt · có Check View';
  else if(c.link_verification_mode==='manual'||c.link_verification_mode===null)label='Cần Admin đối soát thủ công';
  else label='Chưa tải được chế độ đối soát';
