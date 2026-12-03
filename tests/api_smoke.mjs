@@ -256,6 +256,28 @@ assert.equal(rsp.status,201,JSON.stringify(rsp));const taskId=rsp.data.id;
 const referralUser=await call('/api/auth/register','POST',{name:'Người giới thiệu',email:'ref@example.com',password:'test-password-2026',accept_terms:'yes'});
 assert.equal(referralUser.status,201,JSON.stringify(referralUser));const refCookie=referralUser.cookie;
 
+// Coming-soon links are visible, never startable, and can be opened or hidden by Admin.
+{
+ const cfg={title:'Link sắp mở kiểm thử',description:'Đang chờ nguồn xác nhận',category:'link',url:'https://example.com/soon',reward:10,review_mode:'manual',repeat_policy:'daily',is_active:false,coming_soon:true};
+ const made=await call('/api/admin/tasks','POST',cfg,admCookie);
+ assert.equal(made.status,201,JSON.stringify(made));
+ const tid=made.data.id;
+ const list=async()=> (await call('/api/tasks','GET',undefined,refCookie)).data.tasks.find(t=>t.id===tid);
+ const draft=await list();
+ assert.equal(draft.coming_soon,1);assert.equal(draft.is_active,0);assert.equal(draft.url,'');
+ assert.equal((await call('/api/tasks/'+tid+'/start','POST',{},refCookie)).status,404);
+ assert.equal((await call('/api/tasks/'+tid+'/submit','POST',{},refCookie)).status,404);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM task_attempts WHERE task_id=?').get(tid).n,0);
+ assert.equal((await call('/api/admin/tasks','GET',undefined,admCookie)).data.tasks.find(t=>t.id===tid).coming_soon,1);
+ assert.equal((await call('/api/admin/tasks/'+tid,'PATCH',{...cfg,is_active:true,coming_soon:false},admCookie)).status,200);
+ assert.equal((await list()).coming_soon,0);assert.equal((await list()).is_active,1);
+ assert.equal((await call('/api/admin/tasks/'+tid,'PATCH',{...cfg,coming_soon:false},admCookie)).status,200);
+ assert.equal(await list(),undefined);
+ assert.equal((await call('/api/admin/tasks/'+tid,'PATCH',cfg,admCookie)).status,200);
+ assert.equal((await list()).coming_soon,1);
+ assert.equal((await call('/api/admin/tasks/'+tid,'DELETE',{},admCookie)).status,200);
+ assert.equal(await list(),undefined);
+}
 const chosenUsername='luaxanh2026';
 const newSignup=await call('/api/auth/register','POST',{
  username:chosenUsername,email:'luaxanh2026@example.com',password:'A1234567',accept_terms:'yes'

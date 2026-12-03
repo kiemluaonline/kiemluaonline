@@ -1281,7 +1281,8 @@ function validateTaskBody(b) {
   let bbmkts;
   try { bbmkts = bbmktsTaskConfig(b,category); }
   catch (error) { fail(400,error.message); }
-  return {title,description,category,url,reward,minSeconds,review,repeat,active:b.is_active?1:0,linkLimit,gmailDailyLimit,appCode:category==='app'?appCode:'',appConfirmation:category==='app'?appConfirmation:'photo',bbmkts};
+  const comingSoon=category==='link'&&b.coming_soon===true&&!b.is_active;
+  return {title,description,category,url,reward,minSeconds,review,repeat,comingSoon,active:b.is_active?1:0,linkLimit,gmailDailyLimit,appCode:category==='app'?appCode:'',appConfirmation:category==='app'?appConfirmation:'photo',bbmkts};
 }
 const isPath = (p, prefix) => p.startsWith(prefix);
 async function handler(req, env) {
@@ -1595,10 +1596,10 @@ async function handler(req, env) {
   }
   if (m === 'GET' && p === '/api/tasks') {
     const me = await auth(req, env);
-    const results = await env.DB.prepare(`SELECT t.*, c.status AS my_status FROM tasks t
+    const results = await env.DB.prepare(`SELECT t.*, c.status AS my_status, CASE WHEN t.category='link' AND t.is_active=0 AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1') THEN 1 ELSE 0 END AS coming_soon FROM tasks t
       LEFT JOIN task_completions c ON c.task_id=t.id AND c.user_id=?
       AND c.period_key=CASE WHEN t.repeat_policy='daily' THEN ? ELSE '*' END
-      WHERE t.is_active=1 AND (t.category='link' OR (t.category='other' AND (EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>'') OR EXISTS(SELECT 1 FROM settings s WHERE s.key='gmail_task:'||t.id AND s.value='1')))) ORDER BY t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all();
+      WHERE (t.is_active=1 OR (t.category='link' AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1'))) AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) AND (t.category='link' OR (t.category='other' AND (EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>'') OR EXISTS(SELECT 1 FROM settings s WHERE s.key='gmail_task:'||t.id AND s.value='1')))) ORDER BY t.is_active DESC,t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all();
     const settings=await getSettings(env),ip=clientIP(req);
     const used=await linkIPUsage(env,ip,me.id),limit=0;
     const browserCode=browserDeviceId(req)?await deviceCode(req,env):'';
@@ -2484,7 +2485,7 @@ async function handler(req, env) {
     }
     if (m === 'GET' && p === '/api/admin/tasks') {
       const [rows,settings,activity]=await Promise.all([
-        env.DB.prepare("SELECT t.* FROM tasks t WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) ORDER BY t.created_at DESC LIMIT 200").all(),
+        env.DB.prepare("SELECT t.*, CASE WHEN t.category='link' AND t.is_active=0 AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1') THEN 1 ELSE 0 END AS coming_soon FROM tasks t WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) ORDER BY t.created_at DESC LIMIT 200").all(),
         env.DB.prepare("SELECT key,value FROM settings WHERE key LIKE 'link_task_limit:%' OR key LIKE 'app_referral_code:%' OR key LIKE 'app_logo:%' OR key LIKE 'gmail_task:%' OR key LIKE 'gmail_daily_limit:%' OR key LIKE 'bbmkts_task_creation:%' OR key LIKE 'bbmkts_task_verification:%' OR key LIKE 'link_source_task:%' OR key LIKE 'app_confirmation_mode:%'").all(),
         env.DB.prepare(`SELECT task_id,COUNT(*) AS submitted_today,
           SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_today
@@ -2510,6 +2511,7 @@ async function handler(req, env) {
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO tasks(id,title,description,category,url,reward,min_seconds,review_mode,repeat_policy,is_active)
           VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(taskId,t.title,t.description,storedTaskCategory(t.category),t.url,t.reward,t.minSeconds,t.review,t.repeat,t.active),
+        ...(t.comingSoon?[env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('task_coming_soon:'+taskId,'1')]:[]),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('link_task_limit:'+taskId,String(t.linkLimit)),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('app_referral_code:'+taskId,t.appCode),
         env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind(GMAIL_TASK_PREFIX+taskId,t.category==='gmail'?'1':'0'),
@@ -2542,12 +2544,13 @@ async function handler(req, env) {
       if (!result.meta?.changes) {
         await env.DB.batch([
           env.DB.prepare('UPDATE tasks SET is_active=0 WHERE id=?').bind(taskId),
+          env.DB.prepare('DELETE FROM settings WHERE key=?').bind('task_coming_soon:'+taskId),
           env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING").bind('task_deleted:'+taskId,new Date().toISOString())
         ]);
         return json({ok:true,history_preserved:true});
       }
-      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?,?)")
-        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId,GMAIL_TASK_PREFIX+taskId,GMAIL_DAILY_LIMIT_PREFIX+taskId).run();
+      await env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?,?,?)")
+        .bind('link_task_limit:'+taskId,'app_referral_code:'+taskId,APP_LOGO_PREFIX+taskId,'bbmkts_task_creation:'+taskId,'bbmkts_task_verification:'+taskId,TASK_SOURCE_PREFIX+taskId,APP_CONFIRM_PREFIX+taskId,GMAIL_TASK_PREFIX+taskId,GMAIL_DAILY_LIMIT_PREFIX+taskId,'task_coming_soon:'+taskId).run();
       return json({ok:true});
     }
     const taskEdit = p.match(/^\/api\/admin\/tasks\/([^/]+)$/);
@@ -2572,6 +2575,7 @@ async function handler(req, env) {
         env.DB.prepare(`UPDATE tasks SET title=?,description=?,category=?,url=?,reward=?,min_seconds=?,
           review_mode=?,repeat_policy=?,is_active=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM settings WHERE key='task_deleted:'||tasks.id)`)
           .bind(t.title,t.description,storedTaskCategory(t.category),t.url,t.reward,t.minSeconds,t.review,t.repeat,t.active,taskEdit[1]),
+        t.comingSoon?env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind('task_coming_soon:'+taskEdit[1],'1'):env.DB.prepare('DELETE FROM settings WHERE key=?').bind('task_coming_soon:'+taskEdit[1]),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
           .bind('link_task_limit:'+taskEdit[1],String(t.linkLimit)),
         env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")

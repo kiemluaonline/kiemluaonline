@@ -1404,6 +1404,7 @@ function startTaskResetTimer(){
 }
 function renderMemberTaskCard(t){
  const isLink=t.category==='link';
+ const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
  const maxUses=isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
  const count=isLink?Math.max(0,Math.floor(Number(t.link_24h_count)||0)):(t.my_status?1:0);
  const used=Math.min(maxUses,count);
@@ -1422,11 +1423,11 @@ function renderMemberTaskCard(t){
  const chips=`<div class="task-card-modern-chips">
      <span class="task-card-modern-timing">${isLink?'':'◷ '}${esc(timing)}</span>
      ${duration?`<span class="task-card-modern-clock">${clockIcon} ${esc(duration)}</span>`:''}
-     <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa</span>
+     <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa${comingSoon?' · Dự kiến':''}</span>
     </div>`;
  const usedLabel=isLink&&maxUses>1?`${used}/${maxUses}`:null;
  const badge=usedLabel||`${used}/${maxUses}`;
- const countText=t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
+ const countText=comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
    t.link_blocked?'Nhiệm vụ hiện không khả dụng':
    t.my_status==='pending'?'Đã gửi, đang chờ Admin đối soát':
    t.my_status==='approved'?'Nhiệm vụ đã được duyệt':
@@ -1434,12 +1435,14 @@ function renderMemberTaskCard(t){
    daily?`Còn ${left}/${maxUses} lượt hôm nay`:
    `Còn ${left}/${maxUses} lượt cho nhiệm vụ này`;
  const progress=Number((used/maxUses*100).toFixed(2));
- const progressLocked=Boolean(t.link_blocked&&!t.link_needs_confirmation);
+ const progressLocked=!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
  const progressWidth=progressLocked?100:progress;
  const gradientScale=progressWidth>0?Number((10000/progressWidth).toFixed(4)):100;
- const blockNote=t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
+ const blockNote=comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
   t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
- const button=t.link_needs_confirmation?
+ const button=comingSoon?
+  `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled>${clockIcon} <span>Sắp mở</span></button>`:
+  t.link_needs_confirmation?
   `<button class="btn task-card-modern-action" type="button" data-action="resume-link-confirmation" data-id="${esc(t.id)}">Tiếp tục xác minh</button>`:
   t.link_blocked?
   `<button class="btn task-card-modern-action is-disabled" type="button" disabled><span aria-hidden="true">🔒</span> Không khả dụng</button>`:
@@ -1688,7 +1691,7 @@ function prepareAdminPage(root,view){
   'admin-withdrawals':{selector:'.admin-withdrawals-panel .admin-record',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['held','Tạm giữ'],['paid','Đã thanh toán / phát thẻ'],['rejected','Từ chối'],['invalid_account','Sai số tài khoản'],['all','Tất cả']]},
   'admin-shop-orders':{selector:'.sorder-admin-card',labels:[['work','Cần xử lý'],['pending','Chờ xác minh'],['provisional','Chờ giải quyết'],['resolved','Đã giải quyết'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-cards':{selector:'.cards-admin-item',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Chờ phát thẻ'],['delivered','Đã phát'],['rejected','Từ chối'],['all','Tất cả']]},
-  'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
+  'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],...(state.adminTaskFilter==='link'?[['soon','Sắp mở']]:[]),['suspended','Tạm ẩn']]}
  };
  const config=configs[view];if(!config)return;
  const rows=Array.from(root.querySelectorAll(config.selector));
@@ -1848,7 +1851,7 @@ function taskForm(task={},sources=[]){
  <input type="hidden" name="repeat_policy" value="once"><input type="hidden" name="link_24h_limit" value="1">
  <p class="note">Mỗi thành viên làm một lần, Admin duyệt thưởng. Không cần CAPTCHA.</p>`}
  ${field('reward','Thưởng (Lúa)',task.reward||100,'type="number" min="1" max="10000000" required')}
- ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
+ ${select('is_active','Trạng thái',link?[['1','Bật công khai'],['soon','Sắp mở'],['0','Tắt / nháp']]:[['1','Bật công khai'],['0','Tắt / nháp']],link&&task.coming_soon?'soon':Number(task.is_active||0).toString())}
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
 }
 function sharedSecretChoices(sources,current,host,ownId=''){
@@ -1979,8 +1982,8 @@ async function adminTasks(){
   const quota=t.category==='gmail'?(Number(t.gmail_daily_limit)>0?fmt(t.gmail_daily_limit)+' lượt/thành viên/ngày':'Không giới hạn lượt gửi'):t.category==='link'?(max>1||t.repeat_policy==='daily'?max+' lượt/ngày':'1 lượt/tài khoản'):(t.repeat_policy==='daily'?'1 lượt/ngày':'1 lượt/tài khoản');
   const provider=t.category==='link'&&t.link_source_id?(sources.find(s=>s.id===t.link_source_id)?.name||t.link_source_id):'';
   const mode=t.category==='link'?(t.link_source_creation==='api'?(sourceMethods.find(([method])=>method===t.link_source_method)?.[1]||sourceCreationLabel(sources.find(s=>s.id===t.link_source_id))):'Link thủ công'):t.category==='gmail'?'Gmail':'App';
-  return `<article class="admin-task-item" data-admin-status="${t.is_active?'active':'suspended'}">
-   <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.is_active?'active':'suspended'}">${t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
+  return `<article class="admin-task-item" data-admin-status="${t.coming_soon?'soon':t.is_active?'active':'suspended'}">
+   <div class="admin-task-top"><strong class="admin-task-name">${esc(t.title)}</strong><span class="chip ${t.coming_soon?'pending':t.is_active?'active':'suspended'}">${t.coming_soon?'Sắp mở':t.is_active?'Hoạt động':'Tắt / nháp'}</span></div>
    <div class="admin-task-metrics"><strong>${fmt(t.reward)} Lúa</strong><span>${esc(quota)}</span></div>
    <div class="admin-task-today">Hôm nay: ${fmt(t.submitted_today)} gửi · ${fmt(t.pending_today)} chờ duyệt</div>
    <details class="admin-task-info"><summary>Chi tiết · ${esc(provider?provider+' · '+mode:mode)}</summary><div class="small muted">${t.category==='gmail'?quota:t.repeat_policy==='daily'?'Lặp hằng ngày':'Mỗi tài khoản một lần'} · ${t.review_mode==='manual'?'Admin xét duyệt':'Tự động'}
@@ -2476,6 +2479,7 @@ async function adminSettings(){
 function showTaskRules(taskId){
  const task=state.memberTasks.find(t=>t.id===taskId);
  if(!task)throw new Error('Nhiệm vụ không còn trong danh sách. Hãy tải lại trang Nhiệm vụ.');
+ if(task.coming_soon)throw new Error('Nhiệm vụ chưa mở.');
  const root=document.getElementById('modal-root');
  if(!root)throw new Error('Không tìm thấy cửa sổ thông báo.');
  state.pendingTaskRules=taskId;
@@ -3443,7 +3447,7 @@ app.addEventListener('submit',async e=>{
 
     if(b.category==='link'&&b.review_mode!=='manual')
       throw new Error('Link tự quay về phải chọn Admin kiểm tra bằng chứng; không tự cộng Lúa chỉ bằng phép tính.');
-    const data={...b,reward:Number(b.reward),min_seconds:Number(b.min_seconds),is_active:b.is_active==='1'};
+    const data={...b,reward:Number(b.reward),min_seconds:Number(b.min_seconds),is_active:b.is_active==='1',coming_soon:b.category==='link'&&b.is_active==='soon'};
     const logoFile=document.getElementById('app-logo-file')?.files?.[0];
     const removeLogo=document.getElementById('app-logo-remove')?.checked;
     if(data.id)await api('/api/admin/tasks/'+encodeURIComponent(data.id),'PATCH',data);
