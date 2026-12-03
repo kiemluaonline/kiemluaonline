@@ -1429,4 +1429,3 @@ html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-
 /* Link tasks awaiting source approval: keep existing card and button dimensions. */
 html[data-theme="light"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action.is-coming-soon{background:#fff1cd;border-color:#ecd69a;color:#866017;box-shadow:none;opacity:1}
 html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action.is-coming-soon{background:var(--night-gold-bg);border-color:var(--night-gold-line);color:var(--night-gold);box-shadow:none;opacity:1}
-.task-card-modern-action.is-coming-soon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}

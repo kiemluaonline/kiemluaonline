@@ -1441,7 +1441,7 @@ function renderMemberTaskCard(t){
  const blockNote=comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
   t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
  const button=comingSoon?
-  `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled>${clockIcon} <span>Sắp mở</span></button>`:
+  `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled><span aria-hidden="true">◷</span> <span>Sắp mở</span></button>`:
   t.link_needs_confirmation?
   `<button class="btn task-card-modern-action" type="button" data-action="resume-link-confirmation" data-id="${esc(t.id)}">Tiếp tục xác minh</button>`:
   t.link_blocked?
