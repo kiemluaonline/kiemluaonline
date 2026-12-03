@@ -311,6 +311,18 @@ function renderHome(){
  window.TramTheme?.sync();
  document.title=PUBLIC_TITLE;
 }
+// Cosmetic URL cleanup only. Preserve all task/auth/referral parameters and
+// the exact encoding of unrelated query entries. Never reload or touch storage.
+function cleanLandingTracking(){
+ if(location.pathname!=='/'||state.returnChallenge)return false;
+ const params=new URLSearchParams(location.search);
+ if(!params.has('tv_st')||['link_return','link_session','return_attempt'].some(key=>params.has(key)))return false;
+ const remaining=location.search.slice(1).split('&').filter(part=>!new URLSearchParams(part).has('tv_st')).join('&');
+ try{
+  window.history.replaceState(window.history.state,'',location.pathname+(remaining?'?'+remaining:'')+location.hash);
+  return true;
+ }catch{return false;}
+}
 // Link4M quay về thì mở CAPTCHA, chưa ghi nhiệm vụ hay cộng Lúa.
 function clearLinkReturnQuery(){
  const params=new URLSearchParams(location.search);
@@ -322,6 +334,7 @@ function clearLinkReturnQuery(){
  const remain=params.toString();
  const destination=location.pathname==='/verify-link'?'/':location.pathname;
  window.history.replaceState(null,'',destination+(remain?'?'+remain:'')+location.hash);
+ cleanLandingTracking();
 }
 function returnStorageKey(){
  return state.me?.user?.id?'tram-lua.return.'+state.me.user.id:'';
@@ -507,6 +520,7 @@ async function boot(){
    return;
   }
   if(state.me?.user?.role==='member'&&resumeStoredReturn())return;
+  cleanLandingTracking();
   if(state.me){state.view=restoreMenu();renderShell();await navigate(state.view,{checkedMe:true});
    if(state.me?.user?.role==='member'&&state.me.device_registered===false)toast('Chưa thể xác minh đầy đủ thiết bị. Một số nhiệm vụ có thể không khả dụng.',true);
   }

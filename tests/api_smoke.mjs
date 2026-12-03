@@ -1919,6 +1919,42 @@ assert.ok(finishReturnClient.indexOf('renderTaskResultModal')<finishReturnClient
 assert.match(cleanedReturnClient,/params\.delete\('link_return'\)/);
 assert.match(cleanedReturnClient,/attempt_id:c\.attemptId/);
 console.log('PASS: exact return session retained until server receipt is displayed.');
+{
+ const client=cleanedReturnClient;
+ const code=client.slice(client.indexOf('function cleanLandingTracking(){'),client.indexOf('// Link4M quay về'));
+ const fixtureState={returnChallenge:null};
+ const cases=[
+  ['/?tv_st=fixture','/',true],
+  ['/?ref=AB%20CD&tv_st=one&telegram=cards&tv_st=two&google_error=expired#section','/?ref=AB%20CD&telegram=cards&google_error=expired#section',true],
+  ['/?%74v_st=fixture&other=a%2fb+z','/?other=a%2fb+z',true],
+  ['/?tv_st=fixture&link_return=task','/?tv_st=fixture&link_return=task',false],
+  ['/?tv_st=fixture&link_session=session','/?tv_st=fixture&link_session=session',false],
+  ['/?tv_st=fixture&return_attempt=attempt','/?tv_st=fixture&return_attempt=attempt',false],
+  ['/verify-link?tv_st=fixture&link_return=task','/verify-link?tv_st=fixture&link_return=task',false],
+  ['/verify-link/task/session?tv_st=fixture','/verify-link/task/session?tv_st=fixture',false],
+  ['/?ref=abc#section','/?ref=abc#section',false],
+  ['/?tv_st_other=fixture','/?tv_st_other=fixture',false]
+ ];
+ for(const [input,expected,changed] of cases){
+  const location=new URL(input,'https://nhiemvu.click'),savedState={menu:'tasks'};
+  let writes=0;
+  const history={state:savedState,replaceState(s,title,url){assert.equal(s,savedState);writes++;location.href=new URL(url,location).href;}};
+  const run=new Function('state','location','window',code+'\nreturn cleanLandingTracking;')(fixtureState,location,{history});
+  assert.equal(run(),changed);
+  assert.equal(location.pathname+location.search+location.hash,expected);
+  assert.equal(writes,changed?1:0);
+  assert.equal(run(),false);
+ }
+ const location=new URL('/?tv_st=fixture','https://nhiemvu.click');
+ const blocked=new Function('state','location','window',code+'\nreturn cleanLandingTracking;')({returnChallenge:{}},location,{history:{replaceState(){throw Error('must not write')}}});
+ assert.equal(blocked(),false);assert.equal(location.search,'?tv_st=fixture');
+ const boot=client.slice(client.indexOf('async function boot(){'),client.indexOf('async function loadMe('));
+ assert.ok(boot.indexOf('resumeStoredReturn()')<boot.indexOf('cleanLandingTracking()'));
+ assert.ok(boot.indexOf('processLinkReturn()')<boot.indexOf('cleanLandingTracking()'));
+ const clear=client.slice(client.indexOf('function clearLinkReturnQuery(){'),client.indexOf('function returnStorageKey(){'));
+ assert.ok(clear.indexOf('replaceState')<clear.indexOf('cleanLandingTracking()'));
+ console.log('PASS: landing-only tv_st removal, preserves exact unrelated query, history state and active verification; no reload.');
+}
 
 const linkFraudWorkerSource=readFileSync(new URL('../src/worker.js',import.meta.url),'utf8');
 {
