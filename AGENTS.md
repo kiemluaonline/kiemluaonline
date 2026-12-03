@@ -32,3 +32,5 @@
 - API tạo link/kiểm tra lượt và mọi yêu cầu chứa Secret chỉ dùng HTTPS. Link rút gọn trả về HTTP có thể chuẩn hóa lên HTTPS bằng bộ xử lý dùng chung nếu đúng hostname cấu hình và đường dẫn an toàn; không tự truy cập link để thử, không hạ xuống HTTP, giữ điều kiện riêng của từng nguồn. Kiểm thử giả lập không xác nhận dịch vụ đối tác thực sự hỗ trợ HTTPS hoặc lượt có doanh thu.
 
 - Link API mới đặt mã nhiệm vụ và phiên trong đường dẫn /verify-link/<task>/<session>, chuyển hướng nội bộ về URL xác minh cũ. Link cũ vẫn dùng được. Nếu mất mã phiên, chỉ khôi phục với đúng tài khoản/trình duyệt, một phiên đã cấp duy nhất, Alias gắn đúng phiên và API View độc lập có lượt; luôn chờ Admin đối soát, không thưởng tự động hay bỏ Quota/CAPTCHA.
+
+- Cron đối soát Link tự động dùng */2 * * * *; giữ tối đa 5 hồ sơ đủ điều kiện mỗi lần và cửa sổ 72 giờ. Khoảng cách kiểm tra lại tối thiểu 90 giây để tránh chạy trùng; không thay điều kiện xét thưởng. Đồng bộ lịch và ngưỡng cảnh báo 7 phút ở Trung tâm vận hành. Cron dọn dữ liệu chỉ chạy đúng lịch 0 2 * * *.

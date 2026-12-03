@@ -1089,7 +1089,7 @@ assert.ok(newLogin.cookie);
  assert.equal(expiredFlow.headers.get('Location'),'/?google_error=expired');
  globalThis.fetch=priorFetch;
 
-await worker.scheduled({},env); // Xác nhận tác vụ dọn dẹp hoạt động trong mô phỏng.
+await worker.scheduled({cron:'0 2 * * *'},env); // Xác nhận tác vụ dọn dẹp hoạt động trong mô phỏng.
 console.log('PASS: link IP theo ngày Việt Nam, bỏ tổng 2 lượt/IP, giữ lượt riêng từng nhiệm vụ, quota chống nhiều tài khoản/IP/trình duyệt, Admin cấu hình, tài khoản không bị khóa, admin setup một lần, thành viên, giới thiệu, CAPTCHA đổi câu hỏi, chờ thời gian, cộng Lúa một lần, điểm danh, giữ/hoàn Lúa, duyệt bằng chứng, chống duyệt trùng, phân quyền, lịch sử.');
 
 // Video continues to enforce its configured wait on the server.
@@ -2617,11 +2617,18 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(delayed.id).status,'pending');
   assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(delayed.id).n,0);
   assert.equal((await call('/api/admin/reviews/check-view','POST',{id:'unknown'},admCookie)).status,404);
-  const cron={cron:'*/15 * * * *'};
+  const cron={cron:'*/2 * * * *'};
   await worker.scheduled(cron,env);assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(delayed.id).status,'pending');
   const checked=viewCalls;await worker.scheduled(cron,env);assert.equal(viewCalls,checked);
   const retryKey='link_view_retry:'+delayed.id;
-  sqlite.prepare("UPDATE settings SET value=json_set(value,'$.last',0) WHERE key=?").run(retryKey);
+  // Two-minute cadence with a 90-second minimum retry interval: immediate
+  // duplicate executions skip, the next scheduled run can check the same row.
+  const lastRetry=JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE key=?').get(retryKey).value).last;
+  sqlite.prepare("UPDATE settings SET value=json_set(value,'$.last',?) WHERE key=?").run(Date.now()-60000,retryKey);
+  await worker.scheduled(cron,env);assert.equal(viewCalls,checked);
+  await worker.scheduled({cron:'*/15 * * * *'},env);assert.equal(viewCalls,checked);
+  assert.ok(Number.isFinite(lastRetry));
+  sqlite.prepare("UPDATE settings SET value=json_set(value,'$.last',?) WHERE key=?").run(Date.now()-120000,retryKey);
   views=1;await worker.scheduled(cron,env);await worker.scheduled(cron,env);
   assert.equal(sqlite.prepare('SELECT status FROM task_completions WHERE id=?').get(delayed.id).status,'approved');
   assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(delayed.id).n,1);
@@ -2954,7 +2961,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal(before.status,200,JSON.stringify(before));
  assert.ok(Array.isArray(before.data.tasks));assert.ok(Number.isInteger(before.data.auto_today.count));
  assert.equal((await call('/api/admin/operations','GET')).status,401);
- await worker.scheduled({cron:'*/15 * * * *'},env);
+ await worker.scheduled({cron:'*/2 * * * *'},env);
  const after=await call('/api/admin/operations','GET',undefined,admCookie);
  assert.equal(after.status,200);assert.ok(after.data.last_run.finished_at);
  assert.ok(['completed','partial'].includes(after.data.last_run.status));
