@@ -36,3 +36,5 @@
 - Cron đối soát Link tự động dùng */2 * * * *; giữ tối đa 5 hồ sơ đủ điều kiện mỗi lần và cửa sổ 72 giờ. Khoảng cách kiểm tra lại tối thiểu 90 giây để tránh chạy trùng; không thay điều kiện xét thưởng. Đồng bộ lịch và ngưỡng cảnh báo 7 phút ở Trung tâm vận hành. Cron dọn dữ liệu chỉ chạy đúng lịch 0 2 * * *.
 
 - Cron 2 phút phải xét cả hồ sơ pending có View ban đầu 1 (không suy ra doanh thu chỉ từ số cũ); đọc View mới từ đúng Alias đã cấp, kiểm tra cấu hình và rủi ro trước khi duyệt nguyên tử, không cộng trùng.
+
+- Dọn URL chỉ riêng tham số tv_st ở trang chủ / sau khi kiểm tra phiên đăng nhập và ưu tiên khôi phục xác minh đã lưu, hoặc sau khi kết thúc luồng quay về. Không dọn ở /verify-link hay khi URL còn link_return/link_session/return_attempt hoặc đang có CAPTCHA. Dùng history.replaceState giữ trạng thái và tham số khác, không reload, không đổi cookie, API, dữ liệu hay luật thưởng.
