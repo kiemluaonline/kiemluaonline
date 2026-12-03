@@ -1691,7 +1691,7 @@ function prepareAdminPage(root,view){
   'admin-withdrawals':{selector:'.admin-withdrawals-panel .admin-record',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Đã duyệt'],['held','Tạm giữ'],['paid','Đã thanh toán / phát thẻ'],['rejected','Từ chối'],['invalid_account','Sai số tài khoản'],['all','Tất cả']]},
   'admin-shop-orders':{selector:'.sorder-admin-card',labels:[['work','Cần xử lý'],['pending','Chờ xác minh'],['provisional','Chờ giải quyết'],['resolved','Đã giải quyết'],['rejected','Từ chối'],['all','Tất cả']]},
   'admin-cards':{selector:'.cards-admin-item',labels:[['work','Cần xử lý'],['pending','Chờ duyệt'],['approved','Chờ phát thẻ'],['delivered','Đã phát'],['rejected','Từ chối'],['all','Tất cả']]},
-  'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:[['all','Tất cả'],['active','Đang mở'],...(state.adminTaskFilter==='link'?[['soon','Sắp mở']]:[]),['suspended','Tạm ẩn']]}
+  'admin-tasks':{selector:'.admin-tasks-panel .admin-task-item',labels:state.adminTaskFilter==='link'?[['all','Tất cả']]:[['all','Tất cả'],['active','Đang mở'],['suspended','Tạm ẩn']]}
  };
  const config=configs[view];if(!config)return;
  const rows=Array.from(root.querySelectorAll(config.selector));
@@ -1702,8 +1702,9 @@ function prepareAdminPage(root,view){
  const matches=(row,value)=>value==='all'||(value==='work'?work.includes(statusOf(row)):statusOf(row)===value);
  const filters=document.createElement('section');
  filters.className='admin-local-filter';
- const selected=state.adminLocalFilters?.[view]||config.labels[0][0];
- filters.innerHTML=`<div class="admin-filter-tabs" role="group" aria-label="Lọc trạng thái">${config.labels.map(([value,label])=>`<button type="button" class="btn alt" data-admin-local-status="${value}" aria-pressed="${value===selected}">${esc(label)} <span>${rows.filter(row=>matches(row,value)).length}</span></button>`).join('')}</div><label class="admin-search-label">Tìm trong danh sách đã tải<input type="search" class="admin-local-search" placeholder="${view==='admin-tasks'?'Tìm tên nhiệm vụ hoặc nguồn...':'Nhập tên, email, mã hoặc nội dung...'}" autocomplete="off"></label><p class="small muted admin-local-count" role="status"></p>`;
+ const savedStatus=state.adminLocalFilters?.[view];
+ const selected=config.labels.some(([value])=>value===savedStatus)?savedStatus:config.labels[0][0];
+ filters.innerHTML=`${config.labels.length>1?`<div class="admin-filter-tabs" role="group" aria-label="Lọc trạng thái">${config.labels.map(([value,label])=>`<button type="button" class="btn alt" data-admin-local-status="${value}" aria-pressed="${value===selected}">${esc(label)} <span>${rows.filter(row=>matches(row,value)).length}</span></button>`).join('')}</div>`:''}<label class="admin-search-label">Tìm trong danh sách đã tải<input type="search" class="admin-local-search" placeholder="${view==='admin-tasks'?'Tìm tên nhiệm vụ hoặc nguồn...':'Nhập tên, email, mã hoặc nội dung...'}" autocomplete="off"></label><p class="small muted admin-local-count" role="status"></p>`;
  if(view==='admin-withdrawals')filters.insertAdjacentHTML('afterbegin','<label class="admin-search-label">Loại giao dịch<select class="payout-type-filter"><option value="all">Tất cả</option><option value="bank">Ngân hàng</option><option value="card">Thẻ cào</option></select></label>');
  container.before(filters);
  let active=selected;
