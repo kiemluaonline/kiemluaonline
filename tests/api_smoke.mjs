@@ -2368,7 +2368,7 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
  globalThis.fetch=async (raw,options)=>{
   const u=new URL(raw);assert.equal(u.hostname,'example.com');assert.equal(options.redirect,'manual');
   if(u.pathname==='/create'){
-   creates++;assert.equal(u.searchParams.get('token'),'mock-only-secret');const dest=new URL(u.searchParams.get('url'));assert.equal(dest.origin,'https://nhiemvu.click');assert.equal(dest.searchParams.get('link_return'),taskId);assert.match(dest.searchParams.get('link_session'),/^[0-9a-f-]{36}$/i);
+   creates++;assert.equal(u.searchParams.get('token'),'mock-only-secret');const dest=new URL(u.searchParams.get('url'));assert.equal(dest.origin,'https://nhiemvu.click');assert.match(dest.pathname,new RegExp('^/verify-link/'+taskId+'/[0-9a-f-]{36}$','i'));assert.equal(dest.search,'');const routed=await worker.fetch(new Request(dest),env);assert.equal(routed.status,302);assert.equal(routed.headers.get('Cache-Control'),'no-store');const canonical=new URL(routed.headers.get('Location'));assert.equal(canonical.searchParams.get('link_return'),taskId);assert.equal(canonical.searchParams.get('link_session'),dest.pathname.split('/').pop());
    return new Response(JSON.stringify({shortenedUrl:'https://example.com/go/mock'+creates}),{headers:{'Content-Type':'application/json'}});
   }
   if(u.pathname==='/view/mock2'){checks++;return new Response('{"views":1}',{headers:{'Content-Type':'application/json'}});}
@@ -2587,6 +2587,21 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.equal(refreshed.data.status,'approved');
   assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,before+19);
   assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE reference_type='task' AND reference_id=?").get(completion.id).n,1);
+  // A missing session with one issued alias and positive view must go to manual review.
+  const recoveryTask=await call('/api/admin/tasks','POST',{...cfg,title:'Missing session fixture'},admCookie);assert.equal(recoveryTask.status,201);
+  views=0;
+  globalThis.fetch=async raw=>new Response(JSON.stringify(new URL(raw).pathname==='/create'?{shortenedUrl:'https://example.com/go/recoverFixture'}:{views}),{headers:{'Content-Type':'application/json'}});
+  const recoveryPath='/api/tasks/'+recoveryTask.data.id;
+  const rs=await call(recoveryPath+'/start','POST',{},member.cookie,ip,device);assert.equal(rs.status,200,JSON.stringify(rs));
+  const noView=await call(recoveryPath+'/return','POST',{},member.cookie,ip,device);assert.equal(noView.status,409);assert.equal(noView.data.link_session_missing,true);
+  assert.equal(sqlite.prepare('SELECT consumed_by FROM task_attempts WHERE id=?').get(rs.data.attempt_id).consumed_by,null);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM task_completions WHERE task_id=?').get(recoveryTask.data.id).n,0);
+  views=1;
+  const recovered=await call(recoveryPath+'/return','POST',{},member.cookie,ip,device);assert.equal(recovered.status,200,JSON.stringify(recovered));assert.equal(recovered.data.recovered_session,rs.data.attempt_id);
+  const rc=await call(recoveryPath+'/return','POST',{link_session:rs.data.attempt_id},member.cookie,ip,device);assert.equal(rc.status,200,JSON.stringify(rc));
+  const rr=await call(recoveryPath+'/return','POST',{link_session:rs.data.attempt_id,answer:rc.data.a+rc.data.b},member.cookie,ip,device);assert.equal(rr.status,200,JSON.stringify(rr));assert.equal(rr.data.status,'pending');
+  assert.match(sqlite.prepare('SELECT evidence FROM task_completions WHERE task_id=?').get(recoveryTask.data.id).evidence,/LINK_RETURN_RECOVERED_V1/);
+  assert.equal((await call('/api/me','GET',undefined,member.cookie,ip,device)).data.balance,before+19);
   const second=await call('/api/admin/tasks','POST',{...cfg,title:'Delayed view fixture'},admCookie);assert.equal(second.status,201);
   views=0;let viewCalls=0;
   globalThis.fetch=async raw=>{const p=new URL(raw).pathname;if(p!=='/create')viewCalls++;return new Response(JSON.stringify(p==='/create'?{shortenedUrl:'https://example.com/go/delayedFixture'}:{views}),{headers:{'Content-Type':'application/json'}});};
