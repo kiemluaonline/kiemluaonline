@@ -1,3 +1,4 @@
+import {linkRaceAPI} from './link-race.js';
 import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
@@ -1307,6 +1308,7 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
+  if(p==='/api/link-race'||p==='/api/admin/link-race'||p==='/api/admin/link-race/settle')return linkRaceAPI(req,env,{auth,readBody,fail,json,id,now});
   if(m==='GET'&&p==='/api/member-rules'){
     await auth(req,env);
     return json({rules:await readMemberRules(env)});
@@ -1557,7 +1559,7 @@ async function handler(req, env) {
   if (m === 'GET' && p === '/api/me') {
     const me = await auth(req, env);
     const result = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by=?').bind(me.id).first();
-    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'referral\',\'checkin\',\'shop_order\')').bind(me.id).first();
+    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'referral\',\'checkin\',\'shop_order\',\'link_race\')').bind(me.id).first();
     const code=await deviceCode(req,env),ip=clientIP(req);
     // Bổ sung nhật ký IP hiện tại một lần/ngày theo tài khoản, IP và mã.
     const seen=await env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND device_code=? AND ip=? AND event_type='device_seen' AND created_at>=datetime('now','-1 day') LIMIT 1").bind(me.id,code,ip).first();
@@ -1679,7 +1681,7 @@ async function handler(req, env) {
     const [counts,ongoing,earnings,recent,settings]=await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending FROM task_completions WHERE user_id=?").bind(me.id).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND "+active).bind(me.id,at).first(),
-      env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','referral','checkin','shop_order') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
+      env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','referral','checkin','shop_order','link_race') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
       env.DB.prepare(`SELECT title,status,created_at,category FROM (
         SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
         UNION ALL
@@ -2358,7 +2360,7 @@ async function handler(req, env) {
           COUNT(CASE WHEN category='gmail' THEN 1 END) gmail,
           COUNT(CASE WHEN category NOT IN ('link','app','gmail') THEN 1 END) archive FROM pending`,
         "SELECT COUNT(*) n FROM withdrawals WHERE status='pending' AND admin_note NOT LIKE '[TL_WITHDRAWAL_APPROVED] %'",
-        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0 AND reference_type IN ('task','referral','checkin','shop_order')",
+        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0 AND reference_type IN ('task','referral','checkin','shop_order','link_race')",
         "SELECT COUNT(*) n FROM risk_events WHERE date(created_at,'+7 hours')=date('now','+7 hours')"
       ];
       const r = await Promise.all(queries.map((q,i) => workOnly&&[0,1,3,4,5].includes(i)?{n:null}:env.DB.prepare(q).first()));
