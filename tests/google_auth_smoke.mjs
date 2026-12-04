@@ -21,6 +21,26 @@ const env={
     catch(e){sqlite.exec('ROLLBACK');throw e;}
   }}
 };
+// Production HTTP entry must upgrade without reading D1 or serving insecure HTML.
+for(const path of ['/','/?ref=ABC123&tv_st=fixture','/index.html','/verify-link/11111111-2222-4333-8444-555555555555/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee','/api/meta']){
+ for(const method of ['GET','HEAD']){
+  const r=await worker.fetch(new Request('http://nhiemvu.click'+path,{method}),{});
+  assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'https://nhiemvu.click'+path);
+ }
+}
+const insecure=await worker.fetch(new Request('http://nhiemvu.click/api/auth/google/start',{method:'POST',body:'{}'}),{});
+assert.equal(insecure.status,400);assert.equal(insecure.headers.get('Location'),null);
+const securePage=await worker.fetch(new Request('https://nhiemvu.click/?ref=ABC123'),{ASSETS:{fetch:async req=>new Response(req.url)}});
+assert.equal(await securePage.text(),'https://nhiemvu.click/?ref=ABC123');
+const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+assert.ok(config.assets.run_worker_first.includes('/'));assert.ok(config.assets.run_worker_first.includes('/index.html'));
+const entry=readFileSync(new URL('../public/return-entry.js',import.meta.url),'utf8');
+let upgraded='';
+const runEntry=new Function('location','document',entry);
+runEntry({hostname:'nhiemvu.click',protocol:'http:',href:'http://nhiemvu.click/?ref=ABC123#register',search:'?ref=ABC123',replace:v=>{upgraded=v;}},{});
+assert.equal(upgraded,'https://nhiemvu.click/?ref=ABC123#register');
+runEntry({hostname:'localhost',protocol:'http:',href:'http://localhost:8787/',search:'',replace:()=>{throw Error('Local must not redirect');}},{});
+console.log('PASS: secure public entry, preserve return/referral URLs, reject insecure writes, local testing unchanged.');
 const origin='http://localhost:8787';
 async function call(path,method='GET',body, cookie='',ip='192.0.2.15',device='11111111-2222-4333-8444-555555555555'){
  const headers={'CF-Connecting-IP':ip,'User-Agent':'Test-Browser/1.0','X-TL-Device':device};
