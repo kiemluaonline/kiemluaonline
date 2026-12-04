@@ -1084,7 +1084,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;startRaceClock(root);
+  root.innerHTML=html;root.dataset.renderedView=view;if(view==='tasks'&&state.taskFilter==='link')startRaceClock(root);
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1837,7 +1837,7 @@ function gmailTaskForm(task={}){
  ${select('gmail_limit_mode','Lượt gửi của mỗi thành viên',[['unlimited','Không giới hạn'],['daily','Đặt số lượt mỗi ngày']],Number(task.gmail_daily_limit)>0?'daily':'unlimited')}
  ${field('gmail_daily_limit','Số lượt mỗi thành viên/ngày',Number(task.gmail_daily_limit)>0?task.gmail_daily_limit:1,'type="number" min="1" step="1" '+(Number(task.gmail_daily_limit)>0?'required':'disabled')+' placeholder="Ví dụ: 1 hoặc 1000"')}
  <p class="note">Chọn Không giới hạn để gửi liên tục, hoặc đặt số lượt mỗi ngày như 1 hay 1000. Lượt được đặt lại lúc 00:00 theo giờ Việt Nam. Mỗi hồ sơ gửi thành công tính một lượt, kể cả đang chờ duyệt hoặc bị từ chối.</p>
- ${select('is_active','Trạng thái',[['1','Bật công khai'],['0','Tắt / nháp']],Number(task.is_active||0).toString())}
+ ${adminToggle('is_active','Trạng thái',Number(task.is_active||0).toString(),esc,'Bật công khai','Tắt / nháp')}
  <p class="note">Thành viên gửi tài khoản và mật khẩu Gmail. Admin duyệt thì Lúa được cộng vào ví.</p>
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?'<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button>':''}</div></form>`;
 }
@@ -1902,7 +1902,7 @@ function taskForm(task={},sources=[]){
  <input type="hidden" name="repeat_policy" value="once"><input type="hidden" name="link_24h_limit" value="1">
  <p class="note">Mỗi thành viên làm một lần, Admin duyệt thưởng. Không cần CAPTCHA.</p>`}
  ${field('reward','Thưởng (Lúa)',task.reward||100,'type="number" min="1" max="10000000" required')}
- ${select('is_active','Trạng thái',link?[['1','Bật công khai'],['soon','Sắp mở'],['0','Tắt / nháp']]:[['1','Bật công khai'],['0','Tắt / nháp']],link&&task.coming_soon?'soon':Number(task.is_active||0).toString())}
+ ${link?select('is_active','Trạng thái',[['1','Bật công khai'],['soon','Sắp mở'],['0','Tắt / nháp']],task.coming_soon?'soon':Number(task.is_active||0).toString()):adminToggle('is_active','Trạng thái',Number(task.is_active||0).toString(),esc,'Bật công khai','Tắt / nháp')}
  <div class="btn-row"><button class="btn" type="submit">${task.id?'Lưu chỉnh sửa':'Tạo nhiệm vụ'}</button>${task.id?`<button class="btn alt" type="button" data-action="reset-task">Tạo mới</button><button class="btn danger" type="button" data-action="delete-task" data-id="${esc(task.id)}" data-title="${esc(task.title)}">🗑 Xóa nhiệm vụ</button>`:''}</div></form>`;
 }
 function sharedSecretChoices(sources,current,host,ownId=''){
