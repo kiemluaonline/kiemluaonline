@@ -862,7 +862,7 @@ async function refreshHeaderNotifications(openPanel=false){
  const userId=state.me.user.id;
  if(state.me.user.role==='admin'){
   const sequence=++adminBellSequence;
-  const [summary,priority]=await Promise.all([api('/api/admin/overview').catch(()=>null),api('/api/admin/fraud-priority').catch(()=>null)]);
+  const [summary,priority]=await Promise.all([api('/api/admin/overview?work_only=1').catch(()=>null),api('/api/admin/fraud-priority').catch(()=>null)]);
   if(sequence!==adminBellSequence||!panel.isConnected||state.me?.user?.id!==userId||state.me.user.role!=='admin')return;
   const model=adminBellModel(summary,priority);
   if(container)container.innerHTML=renderAdminBell(model);
@@ -902,7 +902,7 @@ async function initGlobalPaidCard(userId){
  const holder=document.getElementById('global-payment-wrap');
  if(!holder)return;
  try{
-  const stats=await api('/api/task-dashboard');
+  const stats=await api('/api/public-paid-announcements');
   if(!holder.isConnected||state.me?.user?.id!==userId||state.me?.user?.role!=='member')return;
   holder.innerHTML=taskPaymentCard(stats);
   holder.hidden=false;
@@ -1517,14 +1517,15 @@ function renderMemberTaskCard(t){
 }
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
- const [data,stats]=await Promise.all([api('/api/tasks'),api('/api/task-dashboard')]);
+ const isLinkView=state.taskFilter==='link';
+ const [data,stats]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null)]);
  state.memberTasks=data.tasks;
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
- setTimeout(startTaskResetTimer,0);
- if(String(stats.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
+ if(isLinkView)setTimeout(startTaskResetTimer,0);
+ if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
- ${state.taskFilter==='link'?taskDashboardCard(stats,data):''}
+ ${isLinkView?taskDashboardCard(stats,data):''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
 }
