@@ -208,7 +208,15 @@ function browserDeviceId(){
  try {
   let value=localStorage.getItem(DEVICE_STORAGE_KEY)||'';
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)){
-   value=crypto.randomUUID();localStorage.setItem(DEVICE_STORAGE_KEY,value);
+   // Older Android Chrome/WebView supports secure random bytes but not randomUUID.
+   if(typeof crypto.randomUUID==='function')value=crypto.randomUUID();
+   else{
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    const hex=Array.from(bytes,b=>('0'+b.toString(16)).slice(-2)).join('');
+    value=hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+   }
+   localStorage.setItem(DEVICE_STORAGE_KEY,value);
   }
   // A generated ID is not considered persistent until storage really returns it.
   return localStorage.getItem(DEVICE_STORAGE_KEY)===value?value:'';
@@ -298,7 +306,7 @@ async function api(path, method='GET', body=null, linkSignals=''){
   if(!r.ok){ const error=new Error(data.error||'Thao tác thất bại.');Object.assign(error,data);error.status=r.status;
     // Member-facing task errors keep recovery information but avoid exposing quota diagnostics.
     if(r.status===429&&/^\/api\/tasks\/[^/]+\/(?:start|return|submit)$/.test(path)&&data.quota_scope){
-      error.message=data.quota_scope==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
+      error.message=data.quota_scope==='link_browser_missing'?'Chưa thể xác minh trình duyệt. Hãy mở bằng Chrome hoặc Safari thông thường, cho phép lưu dữ liệu website rồi tải lại.':data.quota_scope==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
     }
     throw error; }
   return data;
@@ -1247,7 +1255,7 @@ function taskDashboardCard(d,quotas={}){
    <h3 class="task-security-title">🛡️ Bảo vệ chống gian lận</h3>
    <div class="task-security-ip"><span>IP hiện tại:</span> <strong id="taskDisplayIP">${esc(compactIP(d.ip))}</strong></div>
    <p class="task-security-policy" role="note" data-rules-content>🛡️ ${taskSecurityNotice(d,window.TramI18n?.getLanguage())}</p>
-   <div class="task-security-id"><span>📱 Đã định danh thiết bị:</span> <code>${esc(maskDeviceCode(d.device_code))}</code></div>
+   <div class="task-security-id"><span>${d.device_registered===false?'📱 Chưa xác minh thiết bị:':'📱 Đã định danh thiết bị:'}</span> <code>${esc(d.device_registered===false?'Chưa có mã ổn định':maskDeviceCode(d.device_code))}</code></div>
    <div class="task-security-quotas"><span>Hạn mức nhiệm vụ được đặt lại lúc 00:00 (giờ Việt Nam).</span></div>
    <details class="task-security-details"><summary>Thông tin IP</summary>
     <span class="task-ip-type" id="taskIPLabel">${isIPv4(d.ip)?'IPv4 công khai':String(d.ip||'').includes(':')?'IPv6 công khai':'Chưa xác định IP'}</span>
