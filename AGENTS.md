@@ -2,6 +2,12 @@
 
 Áp dụng cho mọi thay đổi, kể cả chức năng mới, ở trang thành viên và Admin.
 
+## Bốn nguyên tắc bắt buộc của chủ website
+1. Tiền nào ra tiền đó: phân biệt tiền nhiệm vụ, thưởng giới thiệu, điểm danh, mua sắm, tiền rút, phí, hoàn tiền. Không tính tiền hoàn/hoàn phí là thu nhập mới. Giữ nguyên sổ ví, dấu và đơn vị của từng giao dịch; hoàn chỉ trả lại số dư. Không gộp số liệu có bản chất khác nhau.
+2. Số nào ra số đó: "Lúa hôm nay" chỉ tính khoản Lúa nhiệm vụ thực sự được cộng trong ngày Việt Nam (00:00 đến trước 00:00 hôm sau), reference_type='task', amount>0; không tính thưởng khác, tiền hoàn, khoản giữ hoặc chưa duyệt. "Tổng Lúa" ở thành viên chỉ là số dư khả dụng hiện tại (tổng đại số toàn bộ sổ ví của tài khoản), không phải tổng thu nhập hoặc tổng Link đã duyệt. Các thống kê chuyên biệt khác phải có nhãn đúng phạm vi; không tự đổi ý nghĩa.
+3. Chỗ nào sửa chỉ sửa chỗ đó: xác định nguyên nhân, giới hạn diff vào chức năng được yêu cầu và phụ thuộc trực tiếp cần thiết, không tự ý thiết kế lại, đổi dữ liệu, quy tắc thưởng, phí, quota, bảo mật hoặc chức năng khác. Nếu cần mở rộng phạm vi thì xin ý kiến chủ website.
+4. Làm xong tự kiểm tra: kiểm thử hồi quy bằng dữ liệu giả lập, số dư/lịch sử trước và sau, từng loại giao dịch, lỗi/hủy/trùng lặp khi liên quan, chạy toàn bộ CI, xem diff trước hợp nhất. Không báo đã triển khai hoặc kiểm thử thật nếu chưa xác minh. Báo rõ phạm vi và phần chưa kiểm tra.
+ 
 ## Giao diện và phản hồi
 - Giữ thương hiệu Trạm Có Lúa, biểu tượng 🌾, màu xanh vàng; giao diện gọn, dễ dùng trên iPhone và Android.
 - Thông báo kết quả, lỗi, cảnh báo xuất hiện ngay tại chức năng đang thao tác, cạnh nút hoặc trường liên quan. Dùng hệ thống inlineToast/toast dùng chung với ngữ cảnh thao tác; không dùng toast nổi đầu/cuối màn hình, không có thanh đếm thời gian.
