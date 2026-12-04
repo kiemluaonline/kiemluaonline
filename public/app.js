@@ -1,5 +1,5 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-cron60';
-import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-text-guides';
+import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261204-payout-dialog';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
@@ -208,19 +208,19 @@ function browserDeviceId(){
  try {
   let value=localStorage.getItem(DEVICE_STORAGE_KEY)||'';
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)){
-   // Older Android Chrome/WebView supports secure random bytes but not randomUUID.
-   if(typeof crypto.randomUUID==='function')value=crypto.randomUUID();
-   else{
-    const bytes=crypto.getRandomValues(new Uint8Array(16));
-    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
-    const hex=Array.from(bytes,b=>('0'+b.toString(16)).slice(-2)).join('');
-    value=hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
-   }
+   value=secureBrowserUUID();
    localStorage.setItem(DEVICE_STORAGE_KEY,value);
   }
   // A generated ID is not considered persistent until storage really returns it.
   return localStorage.getItem(DEVICE_STORAGE_KEY)===value?value:'';
  }catch{return '';}
+}
+function secureBrowserUUID(){
+ if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+ const bytes=crypto.getRandomValues(new Uint8Array(16));
+ bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+ const hex=Array.from(bytes,b=>('0'+b.toString(16)).slice(-2)).join('');
+ return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
 }
 function inlineToast(anchor,msg,bad=false){
  const form=anchor?.closest('form');
@@ -1183,7 +1183,7 @@ const compactIP = ip => {
  if(!value)return 'Chưa xác định';
  if(!value.includes(':')||value.length<26)return value;
  const parts=value.split(':').filter(Boolean);
- return parts.slice(0,3).join(':')+'…'+(parts.at(-1)||'');
+ return parts.slice(0,3).join(':')+'…'+(parts[parts.length-1]||'');
 };
 // Chỉ lấy IPv4 khi người dùng tự dán; tuyệt đối không thay đổi IP tin cậy trên máy chủ.
 function parsePastedIPv4(raw){
@@ -1294,7 +1294,7 @@ async function ipv4FromFetch(provider){
 // JSONP chạy trong iframe sandbox với opaque origin, không truy cập phiên đăng nhập.
 function ipv4FromJSONP(provider){
  return new Promise((resolve,reject)=>{
-  const token=crypto.randomUUID(),frame=document.createElement('iframe');
+  const token=secureBrowserUUID(),frame=document.createElement('iframe');
   frame.setAttribute('sandbox','allow-scripts');
   frame.setAttribute('title','Kiểm tra IPv4');
   frame.style.cssText='position:absolute;width:0;height:0;border:0;opacity:0;pointer-events:none';
@@ -1322,11 +1322,20 @@ function ipv4FromJSONP(provider){
   document.body.appendChild(frame);
  });
 }
+// First successful provider, including browsers without Promise.any.
+function firstSuccessfulIPv4(promises){
+ return new Promise((resolve,reject)=>{
+  const errors=[];let remaining=promises.length;
+  const fail=()=>{const error=new Error('Không có phản hồi IPv4 hợp lệ.');error.errors=errors;reject(error);};
+  if(!remaining){fail();return;}
+  promises.forEach(p=>Promise.resolve(p).then(resolve,error=>{errors.push(error);if(--remaining===0)fail();}));
+ });
+}
 async function resolvePublicIPv4(){
  const reasons=[];
- try{return await Promise.any(PUBLIC_IPV4_PROVIDERS.map(p=>ipv4FromFetch(p)));}
+ try{return await firstSuccessfulIPv4(PUBLIC_IPV4_PROVIDERS.map(p=>ipv4FromFetch(p)));}
  catch(error){reasons.push(...(error?.errors||[error]).map(e=>String(e?.message||e).slice(0,200)));}
- try{return await Promise.any(PUBLIC_IPV4_PROVIDERS.map(p=>ipv4FromJSONP(p)));}
+ try{return await firstSuccessfulIPv4(PUBLIC_IPV4_PROVIDERS.map(p=>ipv4FromJSONP(p)));}
  catch(error){reasons.push(...(error?.errors||[error]).map(e=>String(e?.message||e).slice(0,200)));}
  const failure=new Error('Không tìm được IPv4 trong trình duyệt.');
  failure.details=reasons;
@@ -2430,7 +2439,7 @@ function rulesMarkup(content){
  const sections=[{title:'',lines:[]}];let title='';
  for(const raw of lines){const line=raw.trim();if(line.startsWith('# ')){title=line.slice(2);continue;}
   if(line.startsWith('## ')){sections.push({title:line.slice(3),lines:[]});continue;}
-  sections.at(-1).lines.push(line);}
+  sections[sections.length-1].lines.push(line);}
  const inline=line=>esc(line).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
  const body=lines=>{let html='',list=false;for(const line of lines){
   if(line.startsWith('- ')){if(!list){html+='<ul>';list=true;}html+='<li>'+inline(line.slice(2))+'</li>';}
@@ -2629,8 +2638,13 @@ async function startTask(taskId,restartUnreturned=false){
   if(!data?.attempt_id)throw new Error('Máy chủ chưa xác nhận tạo phiên nhiệm vụ. Hãy thử lại.');
   const autoOpenLink=data.category==='link'&&data.review_mode==='manual';
   const url=autoOpenLink?String(data.task_url||''):'';
-  if(autoOpenLink&&(!/^https:\/\//i.test(url)||!URL.canParse(url)))
-   throw new Error('Admin chưa cài liên kết HTTPS hợp lệ cho nhiệm vụ này.');
+  if(autoOpenLink){
+   // URL constructor works on older Android browsers without URL.canParse.
+   let parsed=null;
+   try{if(/^https:\/\//i.test(url))parsed=new URL(url);}catch{}
+   if(!parsed||parsed.protocol!=='https:'||!parsed.hostname||parsed.username||parsed.password)
+    throw new Error('Admin chưa cài liên kết HTTPS hợp lệ cho nhiệm vụ này.');
+  }
   if(autoOpenLink){
    // Link rút gọn mở trong CÙNG tab, không tạo trang mới hoặc nộp bằng chứng sớm.
    state.attempt=null;
