@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,adminRaceCard,startRaceClock} from './link-race-ui.js?v=20261204-race';
+import {adminToggle,memberRaceCard,memberRaceList,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261205-race-menu';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
@@ -161,7 +161,7 @@ const BANK_LIST = [
   ['other','Ngân hàng khác (nhập tên)']
 ];
 const NAV = [
-  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
+  ['overview','◈','Tổng quan'],['tasks','▤','Nhiệm vụ'],['race','🏆','Đua Top'],['shop','🛍️','Mua sắm nhận Lúa'],['shop-orders','📦','Đơn hàng & Lúa'],['referrals','♧','Tuyển Ref'],
   ['benefits','✦','Phúc lợi'],['withdrawals','⇢','Rút tiền'],['history','◷','Lịch sử'],['member-rules','▧','Nội quy & Chính sách'],['profile','☻','Hồ sơ']
 ];
 const ADMIN_NAV = [
@@ -938,7 +938,7 @@ function setTaskNavOpen(open){
 function syncSidebarSelection(view){
  document.querySelectorAll('[data-go]').forEach(btn=>{
   const sub=btn.closest('.task-nav-children');
-  const active=btn.dataset.go===view&&(!sub||btn.dataset.filter===state.taskFilter);
+  const active=(btn.dataset.go===view||(btn.closest('.nav')&&btn.dataset.go==='race'&&view==='race-link'))&&(!sub||btn.dataset.filter===state.taskFilter);
   btn.classList.toggle('active',active);
   if(sub){if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');}
  });
@@ -995,6 +995,7 @@ function noteMenuDeparture(){
 }
 function validMenu(user,view){
  if(user.role==='member'&&view==='cards')view='withdrawals';
+ if(user.role==='member'&&view==='race-link')return view;
  if(user.role==='admin'&&view==='admin-cards')view='admin-withdrawals';
  if(user.role==='admin'&&view==='admin-operations')return 'admin-operations';
  const nav=user.role==='admin'?ADMIN_NAV:NAV;
@@ -1064,7 +1065,7 @@ async function navigate(view,{checkedMe=false}={}){
  const nav=state.me?.user.role==='admin'?ADMIN_NAV:NAV;
  const found=nav.find(n=>n[0]===view);
  syncSidebarSelection(view);
- const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||(view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
+ const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||(view==='race-link'?'Đua Top Link':view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
  const root=document.getElementById('viewContent');if(!root)return;
  const status=document.getElementById('viewLoadStatus');
  const previousView=root.dataset.renderedView,hasPrevious=Boolean(previousView);
@@ -1084,7 +1085,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;if(view==='tasks'&&state.taskFilter==='link')startRaceClock(root);
+  root.innerHTML=html;root.dataset.renderedView=view;if(view==='race-link')startRaceClock(root);
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1132,7 +1133,7 @@ async function navigate(view,{checkedMe=false}={}){
 }
 async function page(view){
  switch(view){
- case 'overview':return overview();case 'tasks':return tasks();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
+ case 'overview':return overview();case 'tasks':return tasks();case 'race':return racePage();case 'race-link':return raceLinkPage();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
  case 'admin-reviews':return adminReviews();case 'admin-withdrawals':case 'admin-cards':return adminPayoutPage();
@@ -1520,7 +1521,7 @@ function renderMemberTaskCard(t){
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
- const [data,stats,race]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null),isLinkView?api('/api/link-race').catch(()=>null):Promise.resolve(null)]);
+ const [data,stats]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null)]);
  state.memberTasks=data.tasks;
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
@@ -1528,9 +1529,16 @@ async function tasks(){
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
  ${isLinkView?taskDashboardCard(stats,data):''}
- ${isLinkView?(race===null?'<p class="note">Chưa tải được Đua Top. Có thể tiếp tục làm nhiệm vụ.</p>':memberRaceCard(race,{esc,fmt})):''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
+}
+async function racePage(){
+ const catalog=await api('/api/link-race?catalog=1');
+ return memberRaceList(catalog,{esc});
+}
+async function raceLinkPage(){
+ const race=await api('/api/link-race');
+ return '<button type="button" class="btn alt sm" data-go="race">‹ Đua Top</button>'+(race.enabled?memberRaceCard(race,{esc,fmt}):'<p class="note">Đua Top Link chưa mở.</p>');
 }
 async function referrals(){
  const r=await api('/api/referrals'),link=location.origin+'/?ref='+encodeURIComponent(r.referral_code);
@@ -2481,7 +2489,7 @@ async function adminSettings(){
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
- ${race?adminRaceCard(race,{esc,fmt}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
+ ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký, thông báo',`
  ${field('site_name','Tên website',s.site_name,'required')}
  <div class="field"><label for="announcement">Thông báo thành viên</label><textarea name="announcement" id="announcement">${esc(s.announcement)}</textarea></div>
@@ -3480,6 +3488,7 @@ app.addEventListener('submit',async e=>{
   }
   if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
+  if(kind==='race-catalog-save'){await api('/api/admin/link-race?catalog=1','PUT',b);toast('Đã lưu danh sách Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-save'){await api('/api/admin/link-race','PUT',b);toast('Đã lưu cấu hình Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao '+fmt(result.total)+' Lúa cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
