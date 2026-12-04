@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {adminToggle} from '../public/link-race-ui.js';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const privateInput={value:'secret',defaultValue:'secret',removeAttribute(k){this.removed=k;}};
 const root={innerHTML:'',querySelectorAll:()=>[privateInput],querySelector:()=>null};
 const state={view:'tasks',taskFilter:'gmail',me:{user:{id:'member'}},memberTasks:[],attempt:null};
 let resolveApi,rejectApi,posted,feedback;
-const ctx=vm.createContext({state,navigationSequence:1,document:{getElementById:()=>null,querySelectorAll:()=>[privateInput]},esc,fmt:String,dt:String,chip:s=>'<span>'+s+'</span',
+const ctx=vm.createContext({state,navigationSequence:1,document:{getElementById:()=>null,querySelectorAll:()=>[privateInput]},esc,adminToggle,fmt:String,dt:String,chip:s=>'<span>'+s+'</span',
  field:(name,label,value,attrs)=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`,select:()=>'<select></select>',
  inlineToast:(_form,msg)=>{feedback=msg;},
  api:(path,method,body)=>{posted=JSON.parse(JSON.stringify({path,method,body}));return new Promise((res,rej)=>{resolveApi=res;rejectApi=rej;});}});
@@ -16,7 +17,7 @@ vm.runInContext(source.slice(source.indexOf('function clearGmailTaskInputs('),so
 const credentials={gmail_credentials:{email:'fixture@gmail.com',temporary_password:'TEST <img onerror="bad"> & password'}};
 const html=ctx.gmailReviewCredentials(credentials);assert.match(html,/type="text" readonly/);assert.ok(html.includes(esc(credentials.gmail_credentials.temporary_password)));assert.ok(!html.includes('<img'));assert.doesNotMatch(html,/reveal|gmail-hide|type="password"/);
 ctx.clearGmailTaskInputs();assert.equal(privateInput.value,'');assert.equal(privateInput.defaultValue,'');assert.equal(privateInput.removed,'value');
-const admin=ctx.gmailTaskForm();assert.match(admin,/name="gmail_daily_limit"/);assert.match(admin,/Chọn Không giới hạn/);assert.doesNotMatch(admin,/Mỗi ngày một lần|Mỗi người một lần/);assert.match(admin,/name="review_mode" value="manual"/);
+const admin=ctx.gmailTaskForm();assert.match(admin,/name="gmail_daily_limit"/);assert.match(admin,/Chọn Không giới hạn/);assert.doesNotMatch(admin,/Mỗi ngày một lần|Mỗi người một lần/);assert.match(admin,/name="review_mode" value="manual"/);assert.match(admin,/role="switch" name="is_active"/);
 const task={id:'gmail-task',title:'Gmail <test>',description:'Admin instructions <literal>',reward:731,my_status:'pending'};
 const formHtml=ctx.renderGmailSubmissionForm(task);assert.match(formHtml,/data-form="gmail-task-submit"/);assert.match(formHtml,/731 Lúa/);assert.match(formHtml,/Admin instructions &lt;literal&gt;/);assert.match(formHtml,/type="password"/);assert.match(formHtml,/Gửi đúng mật khẩu và đăng xuất ngay sau khi gửi/);assert.match(formHtml,/Không thay đổi mật khẩu cho đến khi nhiệm vụ được duyệt/);assert.doesNotMatch(formHtml,/type="checkbox"|Tôi tạo tài khoản này/);assert.doesNotMatch(formHtml,/modal|start-task|1\/1|progressbar|task-card-modern-track/);
 const hist=ctx.renderGmailTaskHistory({submissions:[{id:'one',title:'Test',gmail_email:'fixture@gmail.com',status:'pending',reward:731,created_at:'now'}],page:1,has_more:false});assert.match(hist,/fixture@gmail.com/);assert.match(hist,/pending/);assert.doesNotMatch(hist,/password|GMAIL_PROOF/);
