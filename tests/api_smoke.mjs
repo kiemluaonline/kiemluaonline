@@ -71,6 +71,11 @@ assert.doesNotMatch(frontendForWelcome,/paid-rotation-count/,'Do not show the 2\
 assert.doesNotMatch(frontendForWelcome,/paid-slide-progress/,'Approved payment ticker has no progress bar');
 assert.match(frontendForWelcome,/id="global-payment-wrap"/,'Payment banner must be global to member pages');
 assert.match(frontendForWelcome,/initGlobalPaidCard\(user\.id\)/);
+const initPaidCode=frontendForWelcome.slice(frontendForWelcome.indexOf('async function initGlobalPaidCard('),frontendForWelcome.indexOf('function renderSidebarNav('));
+assert.ok(initPaidCode.includes("api('/api/public-paid-announcements')"));
+assert.ok(!initPaidCode.includes("api('/api/task-dashboard')"));
+assert.ok(frontendForWelcome.includes("api('/api/admin/overview?work_only=1')"));
+assert.ok(frontendForWelcome.includes("isLinkView?api('/api/task-dashboard'):Promise.resolve(null)"));
 assert.match(frontendForWelcome,/function taskPaymentCard\(d\)/);
 const taskCardFunction=frontendForWelcome.slice(frontendForWelcome.indexOf('function taskDashboardCard('),
  frontendForWelcome.indexOf('function taskDashboardCard(')+240);
@@ -551,7 +556,10 @@ assert.equal(overviewBeforeRefund.status,200);
 assert.ok(overviewBeforeRefund.data.days.at(-1).lua>=dashboard.data.today_lua);
 assert.ok(dashboard.data.today_lua>0,'Real task earnings remain counted');
 const statsUser=userMe.data.user.id;
-const statsBalance=(await call('/api/me','GET',undefined,cookie)).data.balance;
+const statsMeBefore=(await call('/api/me','GET',undefined,cookie)).data;
+const statsBalance=statsMeBefore.balance;
+const adminStatsBefore=await call('/api/admin/overview','GET',undefined,admCookie);
+assert.equal(adminStatsBefore.status,200);
 const statsInsert=sqlite.prepare('INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)');
 for(const [type,amount] of [['withdraw_refund',11500],['card_redemption_refund',6000],['task',400],['referral',100],['checkin',50],['shop_order',250]]){
  const key='daily-earned-test-'+type;
@@ -561,7 +569,17 @@ const afterRefundDashboard=await call('/api/task-dashboard','GET',undefined,cook
 assert.equal(afterRefundDashboard.status,200);
 assert.equal(afterRefundDashboard.data.today_lua,dashboard.data.today_lua+400,'Only newly earned task rewards count, not other rewards or refunds');
 assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,overviewBeforeRefund.data.days.at(-1).lua+800,'Overview keeps its separate all-earned rewards statistic');
-assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance+18300,'Refunds still restore spendable balance');
+const statsMeAfter=(await call('/api/me','GET',undefined,cookie)).data;
+assert.equal(statsMeAfter.balance,statsBalance+18300,'Refunds still restore spendable balance');
+assert.equal(statsMeAfter.earned,statsMeBefore.earned+800,'Lifetime earned excludes refunds');
+const adminStatsAfter=await call('/api/admin/overview','GET',undefined,admCookie);
+assert.equal(adminStatsAfter.status,200);
+assert.equal(adminStatsAfter.data.total_issued_lua,adminStatsBefore.data.total_issued_lua+800,'Issued Lua excludes refunds');
+const bellStats=await call('/api/admin/overview?work_only=1','GET',undefined,admCookie);
+assert.equal(bellStats.status,200);assert.equal(bellStats.data.total_issued_lua,null);
+for(const key of ['pending_evidence','pending_evidence_by_category','withdrawals_to_process','shop_orders_to_process','shop_requests_to_process','cards_to_process','work_notice_revisions'])
+ assert.deepEqual(bellStats.data[key],adminStatsAfter.data[key],key);
+assert.equal((await call('/api/admin/overview?work_only=1','GET',undefined,cookie)).status,403);
 const refundHistory=await call('/api/history','GET',undefined,cookie);
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-withdraw_refund'&&w.amount===11500));
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-card_redemption_refund'&&w.amount===6000));

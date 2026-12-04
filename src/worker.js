@@ -1557,7 +1557,7 @@ async function handler(req, env) {
   if (m === 'GET' && p === '/api/me') {
     const me = await auth(req, env);
     const result = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by=?').bind(me.id).first();
-    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0').bind(me.id).first();
+    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'referral\',\'checkin\',\'shop_order\')').bind(me.id).first();
     const code=await deviceCode(req,env),ip=clientIP(req);
     // Bổ sung nhật ký IP hiện tại một lần/ngày theo tài khoản, IP và mã.
     const seen=await env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND device_code=? AND ip=? AND event_type='device_seen' AND created_at>=datetime('now','-1 day') LIMIT 1").bind(me.id,code,ip).first();
@@ -2343,6 +2343,8 @@ async function handler(req, env) {
         ip,checked_at:new Date(now()).toISOString(),duration_ms:now()-testedAt});
     }
     if (m === 'GET' && p === '/api/admin/overview') {
+      // Bell only needs work counts; do not rescan the full ledger every minute.
+      const workOnly=u.searchParams.get('work_only')==='1';
       const queries = [
         "SELECT COUNT(*) n FROM users WHERE role='member'",
         'SELECT COUNT(*) n FROM tasks WHERE is_active=1',
@@ -2356,10 +2358,10 @@ async function handler(req, env) {
           COUNT(CASE WHEN category='gmail' THEN 1 END) gmail,
           COUNT(CASE WHEN category NOT IN ('link','app','gmail') THEN 1 END) archive FROM pending`,
         "SELECT COUNT(*) n FROM withdrawals WHERE status='pending' AND admin_note NOT LIKE '[TL_WITHDRAWAL_APPROVED] %'",
-        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0",
+        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0 AND reference_type IN ('task','referral','checkin','shop_order')",
         "SELECT COUNT(*) n FROM risk_events WHERE date(created_at,'+7 hours')=date('now','+7 hours')"
       ];
-      const r = await Promise.all(queries.map(q => env.DB.prepare(q).first()));
+      const r = await Promise.all(queries.map((q,i) => workOnly&&[0,1,3,4,5].includes(i)?{n:null}:env.DB.prepare(q).first()));
       const [withdrawWork,shopWork,cardWork,shopRequestWork]=await Promise.all([
         env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM withdrawals WHERE status='pending'").first(),
         env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM shop_orders WHERE status IN ('pending','provisional')").first().catch(()=>null),
