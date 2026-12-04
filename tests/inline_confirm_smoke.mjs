@@ -9,7 +9,7 @@ class Node {
  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
  contains(n){return this===n||this.children.some(c=>c.contains(n));}
- closest(selector){return selector==='form,.card,.modal,.auth-card'?this.parent:null;}
+ closest(selector){return selector==='form,.admin-record,.cards-admin-item,.card,.modal,.auth-card'?this.parent:null;}
  matches(){return false;}
  querySelector(){return null;}
  insertAdjacentElement(_,node){this.parent.append(node);}
