@@ -94,6 +94,7 @@ assert.match(source,/if\(button\?\.disabled\|\|tlActiveDialog\?\.panel.isConnect
 console.log('PASS: shared action/form locks, conflicting record operations, retry after release, independent records.');
 
 
+ {
  // Real navigation function: previous content stays visible while a request is in flight.
  const navRoot={dataset:{renderedView:'admin-withdrawals'},innerHTML:'old records',children:[{}],isConnected:true,inert:false,querySelector:()=>null,querySelectorAll:()=>[],setAttribute(){},removeAttribute(){}};
  const status={hidden:true,textContent:'',append(node){this.retry=node;}};
@@ -128,3 +129,5 @@ console.log('PASS: shared action/form locks, conflicting record operations, retr
  reason='Test reason';await cardCtx.handleCardAction('card-admin-reject',cardEl,cardDeps);assert.equal(cardCalls,0);
  confirmed=true;await cardCtx.handleCardAction('card-admin-reject',cardEl,cardDeps);assert.equal(cardCalls,1);
  console.log('PASS: keep page on refresh, safe retry, navigation race and card rejection validation.');
+
+}
