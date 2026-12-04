@@ -544,11 +544,11 @@ assert.equal(dashboard.data.recent_payments[0].masked_account,'12******90');
 assert.equal(dashboard.data.recent_payments[0].bank_account,undefined,'No full bank account exposed publicly');
 assert.equal(dashboard.data.recent_payments[0].user_id,undefined,'No member ID exposed publicly');
 assert.ok(dashboard.data.link_lua>=100);
-// Daily earnings must match the overview's earned-only ledger categories,
-// not positive refunds or temporary payout funding.
+// Daily task earnings exclude non-task rewards and positive refunds.
+// Overview remains a separate all-earned-rewards chart.
 const overviewBeforeRefund=await call('/api/member-overview','GET',undefined,cookie);
 assert.equal(overviewBeforeRefund.status,200);
-assert.equal(dashboard.data.today_lua,overviewBeforeRefund.data.days.at(-1).lua);
+assert.ok(overviewBeforeRefund.data.days.at(-1).lua>=dashboard.data.today_lua);
 assert.ok(dashboard.data.today_lua>0,'Real task earnings remain counted');
 const statsUser=userMe.data.user.id;
 const statsBalance=(await call('/api/me','GET',undefined,cookie)).data.balance;
@@ -559,15 +559,19 @@ for(const [type,amount] of [['withdraw_refund',11500],['card_redemption_refund',
 }
 const afterRefundDashboard=await call('/api/task-dashboard','GET',undefined,cookie);
 assert.equal(afterRefundDashboard.status,200);
-assert.equal(afterRefundDashboard.data.today_lua,dashboard.data.today_lua+800,'Only newly earned rewards count, not the 17500 refunded Lua');
-assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,afterRefundDashboard.data.today_lua);
+assert.equal(afterRefundDashboard.data.today_lua,dashboard.data.today_lua+400,'Only newly earned task rewards count, not other rewards or refunds');
+assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,overviewBeforeRefund.data.days.at(-1).lua+800,'Overview keeps its separate all-earned rewards statistic');
 assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance+18300,'Refunds still restore spendable balance');
 const refundHistory=await call('/api/history','GET',undefined,cookie);
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-withdraw_refund'&&w.amount===11500));
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-card_redemption_refund'&&w.amount===6000));
 sqlite.prepare("DELETE FROM wallet_entries WHERE user_id=? AND id LIKE 'daily-earned-test-%'").run(statsUser);
 assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance);
-console.log('PASS: daily earned Lua excludes both payout refund types, agrees with overview, preserves balance and history.');
+const taskStatsUI=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const totalCard=taskStatsUI.slice(taskStatsUI.indexOf('function taskDashboardCard('),taskStatsUI.indexOf('class="task-security-card"',taskStatsUI.indexOf('function taskDashboardCard('))>0?taskStatsUI.indexOf('class="task-security-card"',taskStatsUI.indexOf('function taskDashboardCard(')):taskStatsUI.indexOf('function taskDashboardCard(')+1000);
+assert.ok(totalCard.includes('☑ TỔNG LÚA</span><strong>${fmt(state.me.balance)} Lúa'));
+assert.ok(!totalCard.includes('fmt(d.link_lua)'));
+console.log('PASS: daily task rewards only, total Lua reads wallet balance, other earnings chart and history preserved.');
 // Chỉ rút qua ngân hàng (BVBank cũng hỗ trợ số tài khoản có chữ).
 // Form cũ và API giả mạo phương thức ZaloPay phải bị từ chối, không trừ ví.
 const invalidZaloPhone=await call('/api/withdrawals','POST',{
