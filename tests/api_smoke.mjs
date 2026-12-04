@@ -3075,9 +3075,22 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const nav=new Function('state','esc',navCode+sidebar+'\nreturn {nav:ADMIN_NAV,render:renderSidebarNav};')({view:'admin-overview'},String);
  const html=nav.render(nav.nav,{role:'admin'});
  for(const [key] of nav.nav)assert.ok(html.includes('data-go="'+key+'"'));
- const overview=await adminOverviewPage({api:async()=>({total_issued_lua:123,members:2,tasks:4,pending_evidence:1,pending_withdrawals:2,withdrawals_to_process:3,shop_orders_to_process:null,cards_to_process:5,risk_events_today:7}),fmt:String});
+ const overview=await adminOverviewPage({api:async()=>({total_issued_lua:123,members:2,tasks:4,pending_evidence:1,pending_withdrawals:2,withdrawals_to_process:3,shop_orders_to_process:null,cards_to_process:5,shop_requests_to_process:4,risk_events_today:7}),fmt:String});
  for(const key of ['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards','admin-security','admin-settings','admin-open-sources','Chưa tải được số lượng'])assert.ok(overview.includes(key));
- console.log('PASS: Admin premium overview routes, complete grouped navigation, unknown count not zero.');
+ assert.ok(overview.includes('Đã ghi nhận 13 yêu cầu'));
+ assert.match(overview,/data-view="admin-shop"[^>]*>[\s\S]*?Yêu cầu mua sắm/);
+ const queueCode=client.slice(client.indexOf("if(['admin-bell-queue','admin-queue'].includes(act)"),client.indexOf("if(act==='admin-open-sources'"));
+ const queueState={me:{user:{role:'admin'}}};const opened=[];
+ const go=new Function('state','navigate','return async function(act,el){'+queueCode+'}') (queueState,async view=>opened.push(view));
+ await go('admin-queue',{dataset:{view:'admin-cards'}});
+ assert.equal(queueState.adminBellPayoutFilter,'card');assert.equal(queueState.adminLocalFilters['admin-withdrawals'],'work');
+ await go('admin-queue',{dataset:{view:'admin-withdrawals'}});
+ assert.equal(queueState.adminBellPayoutFilter,'bank');
+ await go('admin-queue',{dataset:{view:'admin-shop'}});
+ assert.deepEqual(opened,['admin-withdrawals','admin-withdrawals','admin-shop']);
+ await go('admin-bell-queue',{dataset:{view:'admin-reviews',filter:'gmail'}});
+ assert.equal(queueState.adminReviewFilter,'gmail');assert.equal(queueState.adminReviewStatus,'pending');
+ console.log('PASS: Admin overview includes all work groups, unified queue routing, payout method filters and unknown count not zero.');
 }
 
 {

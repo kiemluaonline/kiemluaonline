@@ -41,7 +41,7 @@ export async function adminOperationsPage({api,fmt,esc,heading}){
 }
 export async function adminOverviewPage({api,fmt}){
  const d=await api('/api/admin/overview');
- const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple']];
+ const queues=[['admin-reviews','✓','Duyệt nhiệm vụ',d.pending_evidence,'amber'],['admin-withdrawals','⇢','Rút tiền',d.withdrawals_to_process??d.pending_withdrawals,'green'],['admin-shop-orders','▣','Đơn TikTok',d.shop_orders_to_process,'blue'],['admin-cards','◇','Đổi thẻ cào',d.cards_to_process,'purple'],['admin-shop','▤','Yêu cầu mua sắm',d.shop_requests_to_process,'blue']];
  const showCount=n=>formatOptionalCount(n,fmt);
  const knownQueues=queues.filter(([, , ,n])=>n!==null&&n!==undefined);
  const activeQueues=knownQueues.filter(([, , ,n])=>Number(n)>0);

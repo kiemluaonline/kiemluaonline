@@ -1,4 +1,4 @@
-import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-cron60';
+import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
 import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261204-payout-dialog';
@@ -3250,18 +3250,17 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const panel=document.getElementById('new-link-source');if(panel){panel.hidden=false;for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
   }
   if(act==='admin-task-filter'){state.adminTaskFilter=['app','link','gmail'].includes(el.dataset.filter)?el.dataset.filter:'link';state.taskEdit=null;await navigate('admin-tasks');return;}
-  if(act==='admin-bell-queue'&&state.me?.user?.role==='admin'){
-   const view=el.dataset.view,filter=el.dataset.filter;
+  if(['admin-bell-queue','admin-queue'].includes(act)&&state.me?.user?.role==='admin'){
+   const oldCard=el.dataset.view==='admin-cards';
+   const view=oldCard?'admin-withdrawals':el.dataset.view;
+   const filter=oldCard?'card':el.dataset.filter;
    if(!['admin-reviews','admin-withdrawals','admin-shop-orders','admin-shop'].includes(view))return;
    state.adminLocalFilters??={};state.adminLocalFilters[view]='work';
-   if(view==='admin-reviews'){state.adminReviewFilter=['link','app','gmail','archive'].includes(filter)?filter:'link';state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;}
-   if(view==='admin-withdrawals')state.adminBellPayoutFilter=['bank','card'].includes(filter)?filter:null;
-   await navigate(view);return;
-  }
-  if(act==='admin-queue'&&state.me?.user?.role==='admin'){
-   const view=el.dataset.view;if(!['admin-reviews','admin-withdrawals','admin-shop-orders','admin-cards'].includes(view))return;
-   state.adminLocalFilters??={};state.adminLocalFilters[view]='work';
-   if(view==='admin-reviews'){state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;}
+   if(view==='admin-reviews'){
+    if(act==='admin-bell-queue')state.adminReviewFilter=['link','app','gmail','archive'].includes(filter)?filter:'link';
+    state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;
+   }
+   if(view==='admin-withdrawals')state.adminBellPayoutFilter=['bank','card'].includes(filter)?filter:(act==='admin-queue'?'bank':null);
    await navigate(view);return;
   }
   if(act==='admin-open-sources'&&state.me?.user?.role==='admin'){
