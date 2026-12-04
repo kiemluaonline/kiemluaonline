@@ -3209,7 +3209,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const run=new Function('act','el','localizedConfirm','localizedPrompt','api','toast','afterAction','return (async()=>{'+code+'})()');
  for(const confirmed of [false,true]){
   const calls=[];let confirms=0;
-  await run('withdraw-admin',{dataset:{status:'rejected',id:'fixture'}},async message=>{confirms++;assert.match(message,/hoàn lại/);return confirmed;},async()=>{throw Error('Reject must not open keyboard');},async(...args)=>calls.push(args),()=>{},async()=>{});
+  await run('withdraw-admin',{isConnected:true,dataset:{status:'rejected',id:'fixture'}},async message=>{confirms++;assert.match(message,/hoàn lại/);return confirmed;},async()=>{throw Error('Reject must not open keyboard');},async(...args)=>calls.push(args),()=>{},async()=>{});
   assert.equal(confirms,1);assert.equal(calls.length,confirmed?1:0);
   if(confirmed)assert.deepEqual(calls[0],['/api/admin/withdrawals/fixture','POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.',risk_override_note:''}]);
  }
