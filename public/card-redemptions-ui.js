@@ -149,11 +149,14 @@ export async function handleCardAction(action,el,ctx){
  }else if(action==='card-admin-resume'){
    if(!await ask('Bỏ tạm giữ và tiếp tục xử lý yêu cầu?'))return true;body={action:'resume'};
  }else{
-   const note=await window.tlPrompt(window.TramI18n?.translateLabel?.('Nhập lý do từ chối đổi thẻ:')??'Nhập lý do từ chối đổi thẻ:','')||'';
-   if(note.trim().length<6)return true;
+   const message='Nhập lý do từ chối đổi thẻ (ít nhất 6 ký tự):';
+   const note=await window.tlPrompt(window.TramI18n?.translateLabel?.(message)??message,'');
+   if(note===null)return true;
+   if(note.trim().length<6){toast('Cần nhập lý do từ chối (ít nhất 6 ký tự).',true);return true;}
    if(!await ask('Từ chối yêu cầu và hoàn đủ Lúa về ví khách?'))return true;
    body={action:'rejected',note:note.trim()};
  }
+ if(!el.isConnected)return true;
  const response=await api('/api/admin/card-redemptions/'+encodeURIComponent(rid),'POST',body);
  toast(response.message);await navigate('admin-cards');return true;
 }

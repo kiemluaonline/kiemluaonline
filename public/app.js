@@ -1,7 +1,7 @@
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-cron60';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261202-text-guides';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
-import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261202-payout-ref';
+import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261204-payout-dialog';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -44,7 +44,7 @@ function tlAsk(message,initial,entry){
  return new Promise(resolve=>{
   const anchor=tlDialogAnchor;
   if(anchor&&!anchor.isConnected){resolve(entry?null:false);return;}
-  const scope=anchor?.isConnected?anchor.closest('form,.card,.modal,.auth-card')||anchor.parentElement:app.querySelector('.modal,.auth-card,.content')||app;
+  const scope=anchor?.isConnected?anchor.closest('form,.admin-record,.cards-admin-item,.card,.modal,.auth-card')||anchor.parentElement:app.querySelector('.modal,.auth-card,.content')||app;
   const panel=document.createElement('div');panel.className='tl-inline-dialog';panel.setAttribute('role','group');panel.setAttribute('aria-label','Xác nhận thao tác');
   const title=document.createElement('strong');title.textContent=entry?'Nhập thông tin':'Xác nhận thao tác';
   const copy=document.createElement('p');copy.textContent=message;panel.append(title,copy);
@@ -55,7 +55,7 @@ function tlAsk(message,initial,entry){
   const observer=new MutationObserver(()=>{if(!panel.isConnected)finish(entry?null:false);});
   cancel.onclick=()=>finish(entry?null:false);ok.onclick=()=>finish(entry?input.value:true);actions.append(cancel,ok);panel.append(actions);
   const target=anchor?.matches('form')?anchor.querySelector('button[type="submit"]'):anchor;
-  if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.shop-direct-fields,.shop-order-paste-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
+  if(target?.isConnected&&scope.contains(target)&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.cards-admin-actions,.admin-record-actions,.shop-direct-fields,.shop-order-paste-row');(row&&scope.contains(row)?row:target).insertAdjacentElement('afterend',panel);}else scope.append(panel);
   tlActiveDialog={panel,cancel:()=>finish(entry?null:false)};
   observer.observe(document.body,{childList:true,subtree:true});panel.scrollIntoView({block:'nearest',behavior:'smooth'});(input||cancel).focus({preventScroll:true});
  });
@@ -224,7 +224,7 @@ function inlineToast(anchor,msg,bad=false){
   target=candidates.length===1?candidates[0]:null;
   if(target?.matches('form'))target=target.querySelector('button[type="submit"]')||target;
  }
- const scope=target?.closest('form,.card,.modal,.auth-card')||target?.parentElement||app.querySelector('.modal,.auth-card,.content')||app;
+ const scope=target?.closest('form,.admin-record,.cards-admin-item,.card,.modal,.auth-card')||target?.parentElement||app.querySelector('.modal,.auth-card,.content')||app;
  const slot=scope.matches('form[data-form="shop-direct-request"]')?scope.querySelector('[data-shop-submit-notice]'):null;
  const previous=scope.querySelector('.tl-inline-notice');if(previous)previous.remove();
  const notice=document.createElement('div');notice.className='tl-inline-notice'+(bad?' bad':'');notice.setAttribute('role',bad?'alert':'status');
@@ -232,7 +232,7 @@ function inlineToast(anchor,msg,bad=false){
  const copy=document.createElement('span');copy.textContent=String(msg);notice.append(icon,copy);
  const close=document.createElement('button');close.type='button';close.className='tl-inline-close';close.setAttribute('aria-label','Đóng thông báo');close.textContent='×';close.addEventListener('click',()=>notice.remove());notice.append(close);
  if(slot){slot.append(notice);return;}
- if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.shop-direct-fields,.shop-order-paste-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
+ if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.cards-admin-actions,.admin-record-actions,.shop-direct-fields,.shop-order-paste-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
 }
 function toast(msg,bad=false){inlineToast(null,msg,bad);}
 
@@ -960,7 +960,7 @@ function renderShell(){
    <div class="header-notification-title"><strong>🔔 Thông báo</strong><button type="button" data-action="close-notifications" aria-label="Đóng thông báo">×</button></div>
    <div class="header-notification-content" id="header-notification-content">Nhấn chuông để tải thông báo.</div>
  </section></header>
- <main class="content"><div id="global-payment-wrap" class="global-payment-wrap" hidden></div><div id="viewContent"></div></main></section></div><div id="modal-root"></div>`;
+ <main class="content"><div id="global-payment-wrap" class="global-payment-wrap" hidden></div><div id="viewLoadStatus" class="note" role="status" hidden></div><div id="viewContent"></div></main></section></div><div id="modal-root"></div>`;
  setMenuOpen(false);
  if(user.role==='member')initGlobalPaidCard(user.id).catch(()=>{});
  refreshHeaderNotifications(false).catch(()=>{});
@@ -1044,6 +1044,7 @@ async function navigate(view,{checkedMe=false}={}){
  if(user.role==='member'&&view==='cards')state.payoutMethod='card';
  view=validMenu(user,view);
  const sequence=++navigationSequence;
+ tlActiveDialog?.cancel();
  closeHeaderNotifications();
  const modal=document.getElementById('modal-root');
  if(modal?.querySelector('.overview-notice-cover'))modal.innerHTML='';
@@ -1055,7 +1056,16 @@ async function navigate(view,{checkedMe=false}={}){
  syncSidebarSelection(view);
  const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||(view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
  const root=document.getElementById('viewContent');if(!root)return;
- root.innerHTML='<div class="app-loading" style="min-height:180px"><span class="spinner"></span></div>';
+ const status=document.getElementById('viewLoadStatus');
+ const previousView=root.dataset.renderedView,hasPrevious=Boolean(previousView);
+ const sameView=previousView===view;
+ const filterSearch=sameView?root.querySelector('.admin-local-search')?.value:null;
+ const filterType=sameView?root.querySelector('.payout-type-filter')?.value:null;
+ const bellFilter=state.adminBellPayoutFilter;
+ // Keep the previous content visible while loading; inert prevents actions on stale data.
+ root.inert=true;root.setAttribute('aria-busy','true');
+ if(status){status.hidden=false;status.className='note';status.textContent='Đang cập nhật…';}
+ if(!hasPrevious&&!root.children.length)root.innerHTML='<div class="app-loading" style="min-height:180px"><span class="spinner"></span></div>';
  const current=()=>sequence===navigationSequence&&root.isConnected&&state.me?.user?.id===user.id;
  try{
   const fresh=checkedMe?state.me:await api('/api/me');
@@ -1063,17 +1073,35 @@ async function navigate(view,{checkedMe=false}={}){
   state.me=fresh;
   const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
   const html=await page(view);if(!current())return;
-  root.innerHTML=html;
-  if(user.role==='admin'){prepareAdminPage(root,view);refreshHeaderNotifications(false).catch(()=>{});}
+  const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
+  root.innerHTML=html;root.dataset.renderedView=view;
+  if(user.role==='admin'){
+   prepareAdminPage(root,view);
+   if(sameView){
+    const search=root.querySelector('.admin-local-search'),type=root.querySelector('.payout-type-filter');
+    if(search&&filterSearch!==null){search.value=filterSearch;search.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(type&&filterType!==null&&!bellFilter){type.value=filterType;type.dispatchEvent(new Event('change',{bubbles:true}));}
+   }
+   refreshHeaderNotifications(false).catch(()=>{});
+  }
+  for(const notice of notices){notice.dataset.navCarried='1';(root.querySelector('.admin-local-filter')||root).prepend(notice);}
+  root.inert=false;root.removeAttribute('aria-busy');
+  if(status){status.hidden=true;status.textContent='';}
   if(view==='overview'&&user.role==='member'){overviewNoticePending=true;showOverviewNotice();}
  }catch(e){
   if(!current())return;
+  if(e.status===401){state.me=null;state.accountHold=null;rememberStartupRole(null);renderHome();return;}
   if(e.status===403){
    const hold=await api('/api/account-status').catch(()=>null);
    if(!current())return;
    if(hold?.account_status==='suspended'){state.me=null;state.accountHold=hold;renderLocked();return;}
   }
-  root.innerHTML=`<div class="callout">Không tải được dữ liệu: ${esc(e.message)}</div>`;
+  // Never expose old financial controls after a failed refresh; the retry stays outside inert content.
+  root.inert=true;root.removeAttribute('aria-busy');
+  if(!hasPrevious){root.innerHTML='';}
+  if(status){status.hidden=false;status.className='callout';status.textContent='Không tải được dữ liệu: '+e.message+' ';
+   const retry=document.createElement('button');retry.type='button';retry.className='btn alt sm';retry.dataset.go=view;retry.textContent='↻ Thử lại';status.append(retry);}
+  return;
  }
  if(view==='withdrawals'){const withdrawForm=root.querySelector('form[data-form="withdraw"]');updateWithdrawalFields(withdrawForm);updateWithdrawalPreview(withdrawForm);}
  if(view==='withdrawals')updatePayoutAccountFields(root.querySelector('form[data-form="payout-account"]'));
@@ -2811,7 +2839,7 @@ async function shrinkAppProof(file) {
  throw new Error('Ảnh quá phức tạp để nén dưới 180 KB. Hãy cắt ảnh rồi thử lại.');
 }
 
-async function afterAction(view=state.view){await refreshMe();if(state.me)await navigate(view);}
+async function afterAction(view=state.view){if(state.me)await navigate(view);}
 
 function updateWithdrawalFields(form){
  if(!form)return;
@@ -3341,6 +3369,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
      if(!await localizedConfirm('Từ chối yêu cầu rút tiền này? Toàn bộ Lúa và phí sẽ được hoàn lại cho thành viên.'))return;
      note='Admin đã từ chối yêu cầu rút tiền.';
    }else{return;}
+   if(!el.isConnected)return;
    await api('/api/admin/withdrawals/'+encodeURIComponent(el.dataset.id),'POST',{status:el.dataset.status,admin_note:note,risk_override_note:riskOverride});toast('Đã xử lý yêu cầu rút tiền.');await afterAction('admin-withdrawals');return;
   }
  }catch(err){toast(err.message,true);}

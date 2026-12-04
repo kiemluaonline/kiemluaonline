@@ -9,7 +9,7 @@ class Node {
  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
  contains(n){return this===n||this.children.some(c=>c.contains(n));}
- closest(selector){return selector==='form,.card,.modal,.auth-card'?this.parent:null;}
+ closest(selector){return selector==='form,.admin-record,.cards-admin-item,.card,.modal,.auth-card'?this.parent:null;}
  matches(){return false;}
  querySelector(){return null;}
  insertAdjacentElement(_,node){this.parent.append(node);}
@@ -92,3 +92,42 @@ assert.match(source,/finally\{releaseInteraction\(\);\}/);
 assert.match(source,/finally\{releaseInteraction\(\);if\(button&&button.isConnected\)/);
 assert.match(source,/if\(button\?\.disabled\|\|tlActiveDialog\?\.panel.isConnected\)return/);
 console.log('PASS: shared action/form locks, conflicting record operations, retry after release, independent records.');
+
+
+ {
+ // Real navigation function: previous content stays visible while a request is in flight.
+ const navRoot={dataset:{renderedView:'admin-withdrawals'},innerHTML:'old records',children:[{}],isConnected:true,inert:false,querySelector:()=>null,querySelectorAll:()=>[],setAttribute(){},removeAttribute(){}};
+ const status={hidden:true,textContent:'',append(node){this.retry=node;}};
+ const user={id:'fixture',role:'admin'},me={user,balance:123};
+ let requests=[],renders=0;
+ const navCtx=vm.createContext({
+  state:{me,view:'admin-withdrawals'},tlActiveDialog:null,clearGmailTaskContext(){},validMenu:(_,v)=>v,closeHeaderNotifications(){},overviewNoticePending:false,rememberMenu(){},
+  ADMIN_NAV:[],NAV:[],syncSidebarSelection(){},fmt:String,
+  document:{getElementById:id=>id==='viewContent'?navRoot:id==='viewLoadStatus'?status:null,createElement:()=>({dataset:{}})},
+  api:async()=>me,page:v=>new Promise((resolve,reject)=>requests.push({v,resolve,reject})),
+  prepareAdminPage(){renders++;},refreshHeaderNotifications:async()=>{},rememberStartupRole(){},renderHome(){},renderLocked(){},
+ });
+ vm.runInContext(source.slice(source.indexOf('let navigationSequence=0;'),source.indexOf('async function page(view)')),navCtx);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const nav1=navCtx.navigate('admin-withdrawals');
+ await tick();assert.equal(navRoot.innerHTML,'old records');assert.equal(navRoot.inert,true);
+ requests[0].resolve('updated records');await nav1;assert.equal(navRoot.innerHTML,'updated records');assert.equal(navRoot.inert,false);
+ const nav2=navCtx.navigate('admin-withdrawals');await tick();requests[1].reject(new Error('network down'));await nav2;
+ assert.equal(navRoot.innerHTML,'updated records');assert.equal(navRoot.inert,true);assert.equal(status.retry.dataset.go,'admin-withdrawals');
+ const nav3=navCtx.navigate('admin-tasks');await tick();
+ const nav4=navCtx.navigate('admin-withdrawals');await tick();
+ requests[3].resolve('latest records');await nav4;requests[2].resolve('outdated tasks');await nav3;
+ assert.equal(navRoot.innerHTML,'latest records');assert.equal(navRoot.inert,false);assert.equal(renders,2);
+ // Card rejection: short reason is explained, cancellation never calls API, valid reason needs confirmation.
+ const cardSource=readFileSync(new URL('../public/card-redemptions-ui.js',import.meta.url),'utf8');
+ let reason='',confirmed=false,cardCalls=0,cardNotice='';
+ const cardCtx=vm.createContext({window:{tlPrompt:async()=>reason,tlConfirm:async()=>confirmed},encodeURIComponent});
+ vm.runInContext(cardSource.slice(cardSource.indexOf('const ask='),cardSource.indexOf('const ask=')+cardSource.slice(cardSource.indexOf('const ask=')).indexOf('\n'))+'\n'+cardSource.slice(cardSource.indexOf('export async function handleCardAction'),cardSource.indexOf('export async function handleCardSubmit')).replace('export async function','async function'),cardCtx);
+ const cardEl={dataset:{id:'fixture-card'},isConnected:true};
+ const cardDeps={api:async(path,method,body)=>{cardCalls++;assert.equal(body.action,'rejected');return {message:'OK'};},toast:msg=>{cardNotice=msg;},navigate:async()=>{}};
+ await cardCtx.handleCardAction('card-admin-reject',cardEl,cardDeps);assert.match(cardNotice,/6 ký tự/);assert.equal(cardCalls,0);
+ reason='Test reason';await cardCtx.handleCardAction('card-admin-reject',cardEl,cardDeps);assert.equal(cardCalls,0);
+ confirmed=true;await cardCtx.handleCardAction('card-admin-reject',cardEl,cardDeps);assert.equal(cardCalls,1);
+ console.log('PASS: keep page on refresh, safe retry, navigation race and card rejection validation.');
+
+}
