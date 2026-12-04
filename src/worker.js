@@ -3216,7 +3216,16 @@ export default {
     ]);
   },
   async fetch(req, env) {
-    const path=new URL(req.url).pathname;
+    const incoming=new URL(req.url);
+    // Upgrade the public site before serving a page or accessing D1.
+    // Never forward an insecure write body; keep localhost test/dev unchanged.
+    if(incoming.hostname==='nhiemvu.click'&&incoming.protocol==='http:'){
+      incoming.protocol='https:';incoming.port='';
+      if(['GET','HEAD'].includes(req.method))
+        return new Response(null,{status:302,headers:{Location:incoming.href,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+      return json({error:'Kết nối chưa an toàn. Vui lòng mở https://nhiemvu.click và thử lại.'},400);
+    }
+    const path=incoming.pathname;
     const pathReturn=/^\/verify-link\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/?$/i.exec(path);
     if(pathReturn&&['GET','HEAD'].includes(req.method)){
       const destination=new URL('/verify-link',req.url);
