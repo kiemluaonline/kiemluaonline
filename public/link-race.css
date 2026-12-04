@@ -31,3 +31,12 @@
 .tl-race-prize{flex-shrink:0;background:#e5f2e7;color:#176349;border-radius:8px;padding:5px 7px;font-size:12px;white-space:nowrap}
 .tl-race-admin-results h3{font-size:15px}
 @media(prefers-reduced-motion:reduce){.tl-switch-track,.tl-switch-track::after{transition:none}}
+
+/* Compact catalog, shared card colors for light/dark. */
+.tl-race-list{display:grid;gap:8px;margin:8px 0}
+.card.tl-race-list-row{display:flex;align-items:center;gap:8px;min-width:0;width:100%;min-height:44px;padding:10px 12px;margin:0;text-align:left;color:inherit;font:inherit;border-radius:10px}
+.tl-race-list-row[data-go]{cursor:pointer}
+.tl-race-list-row strong{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.tl-race-list-row small{font-size:11px;text-align:right;max-width:42%;overflow-wrap:anywhere;opacity:.85}
+.tl-race-list-icon{flex:0 0 22px;text-align:center}
+.tl-race-list-closed small{opacity:.7}

@@ -1,5 +1,11 @@
 // Isolated Link race. No migration, no changes to task approval or quota.
 const KEY='link_race_current';
+const CATALOG_KEY='race_catalog_visibility';
+async function readCatalog(env){
+ const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(CATALOG_KEY).first();
+ const saved=row?JSON.parse(row.value):{};
+ return {app:saved.app!==false,shopping:saved.shopping!==false};
+}
 const read=(env)=>env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(KEY).first();
 const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
 const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
@@ -72,11 +78,22 @@ function memberView(c,rows,viewer,now){
   mine:rows.find(r=>r.user_id===viewer)?.rank||null};
 }
 export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
- const p=new URL(req.url).pathname,m=req.method;
+ const url=new URL(req.url),p=url.pathname,m=req.method;
  const isAdmin=p==='/api/admin/link-race'||p==='/api/admin/link-race/settle';
  if(!isAdmin&&p!=='/api/link-race')return null;
  const user=await auth(req,env,isAdmin?'admin':null),at=now();
  const row=await read(env),old=row?JSON.parse(row.value):null;
+ if(url.searchParams.get('catalog')==='1'){
+  if(!isAdmin&&m==='GET')return json({...(await readCatalog(env)),link:{enabled:!!(old?.enabled&&old.published),phase:old?.enabled?phase(old,at):'off'}});
+  if(isAdmin&&p==='/api/admin/link-race'&&m==='PUT'){
+   const b=await readBody(req,90000);
+   if(!['0','1'].includes(String(b.app))||!['0','1'].includes(String(b.shopping)))fail(400,'Chọn trạng thái hiển thị từng loại Đua Top.');
+   const value=JSON.stringify({app:String(b.app)==='1',shopping:String(b.shopping)==='1'});
+   await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(CATALOG_KEY,value).run();
+   return json({ok:true});
+  }
+  fail(405,'Phương thức không hỗ trợ.');
+ }
  if(!isAdmin){
   if(m!=='GET')fail(405,'Phương thức không hỗ trợ.');
   return json(memberView(old,old?.enabled?await rankings(env,old,user.id):[],user.id,at));
@@ -84,7 +101,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
  const rate=Number((await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first())?.value||0);
  if(m==='GET'&&p==='/api/admin/link-race'){
   const rows=old?await rankings(env,old):[];
-  return json({config:old,phase:phase(old,at),rows,pending:await pending(env,old),preview:preview(rows),version:row?.value||'',now:at,rate});
+  return json({config:old,catalog:await readCatalog(env),phase:phase(old,at),rows,pending:await pending(env,old),preview:preview(rows),version:row?.value||'',now:at,rate});
  }
  if(m==='PUT'&&p==='/api/admin/link-race'){
   const b=await readBody(req,90000);

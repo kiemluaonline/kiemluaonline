@@ -7,6 +7,23 @@ const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
 const date=ms=>new Date(ms).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false});
 const phases={scheduled:'Sắp bắt đầu',running:'Đang diễn ra',ended:'Đã kết thúc · Chờ trao thưởng',settled:'Đã trao thưởng',draft:'Bản nháp',off:'Chưa thiết lập'};
 const medal=i=>['🥇','🥈','🥉'][i-1]||String(i).padStart(2,'0');
+// Catalog rows are presentation only; future categories never imply an active contest.
+export function memberRaceList(d,{esc}){
+ const items=[];
+ if(d.link?.enabled)items.push(['🔗','Đua Top Link',phases[d.link.phase]||'Chưa mở',true]);
+ if(d.app)items.push(['📱','Đua Top App','Chưa mở',false]);
+ if(d.shopping)items.push(['🛍️','Đua Top Mua Sắm','Chưa mở',false]);
+ return '<section class="tl-race-list" aria-label="Đua Top">'+(items.length?items.map(([icon,name,status,active])=>{
+  const body='<span class="tl-race-list-icon" aria-hidden="true">'+icon+'</span><strong>'+esc(name)+'</strong><small>'+esc(status)+'</small>'+(active?'<span aria-hidden="true">›</span>':'');
+  return active?'<button type="button" class="card tl-race-list-row" data-go="race-link">'+body+'</button>':'<div class="card tl-race-list-row tl-race-list-closed">'+body+'</div>';
+ }).join(''):'<p class="note">Chưa có sự kiện Đua Top.</p>')+'</section>';
+}
+export function adminRaceCatalog(d,{esc}){
+ return '<details class="card admin-setting-group"><summary><span><strong>🏆 Danh sách Đua Top</strong><small>Hiển thị các loại chưa mở</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="race-catalog-save" class="admin-setting-fields">'+
+ adminToggle('app','Hiển thị Đua Top App',d?.app===false?'0':'1',esc)+
+ adminToggle('shopping','Hiển thị Đua Top Mua Sắm',d?.shopping===false?'0':'1',esc)+
+ '<p class="note">Hai mục này chỉ hiển thị Chưa mở, không tính lượt hoặc trao thưởng. Đua Top Link quản lý ở mục riêng.</p><button class="btn" type="submit">Lưu danh sách Đua Top</button></form></details>';
+}
 export function memberRaceCard(d,{esc,fmt}){
  if(!d?.enabled)return '';
  const rows=Array.from({length:Math.max(d.rows.length,d.prizes.length)},(_,i)=>d.rows[i]||{rank:i+1,name:'Chưa có thành viên',n:0,prize:d.prizes[i]||0});
@@ -15,7 +32,7 @@ export function memberRaceCard(d,{esc,fmt}){
  <div class="tl-race-body"><p class="note">${esc(date(d.start))} – ${esc(date(d.end))} (giờ Việt Nam)</p>
  ${rows.map(r=>`<div class="tl-race-row ${r.self?'is-self':''}"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.self?'Bạn':r.name)}</strong><small>${fmt(r.n)} lượt hoàn thành</small></div>${r.prize?`<b class="tl-race-prize">+${fmt(r.prize)}đ</b>`:''}</div>`).join('')}
  ${d.mine?`<p class="note">Hạng của bạn: #${fmt(d.mine)}</p>`:''}<p class="note">Chỉ tính Link gửi trong kỳ và đã duyệt trước khi chốt. Đồng lượt: ai đạt số lượt sớm hơn xếp trên; trùng thời điểm dùng mã tài khoản. Tài khoản thử nghiệm đã loại trừ và tài khoản bị khóa không tính.</p>
- <button type="button" class="btn alt sm" data-go="tasks">Cập nhật bảng xếp hạng</button></div></section>`;
+ <button type="button" class="btn alt sm" data-go="race-link">Cập nhật bảng xếp hạng</button></div></section>`;
 }
 export function startRaceClock(root){
  const el=root.querySelector('[data-race-target]');if(!el)return;
