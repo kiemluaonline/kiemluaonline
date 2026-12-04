@@ -3359,8 +3359,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
      if(!await localizedConfirm('Duyệt yêu cầu rút tiền này? Yêu cầu sẽ chuyển sang Đã duyệt, chưa phải đã thanh toán.'))return;
    }else if(el.dataset.status==='paid'){
      if(!await localizedConfirm('Bạn đã CHUYỂN TIỀN THẬT đúng theo thông tin nhận và kiểm tra giao dịch thành công?'))return;
-     note=await localizedPrompt('Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán (bắt buộc):','')||'';
-     if(!note.trim())return;
+     note='Admin xác nhận đã chuyển tiền.';
    }else if(el.dataset.status==='invalid_account'){
      if(!await localizedConfirm('Xác nhận số tài khoản không đúng? Khách sẽ được thông báo và hoàn Lúa để gửi yêu cầu mới.'))return;
    }else if(el.dataset.status==='held'){note=await localizedPrompt('Nhập lý do tạm giữ (bắt buộc):','')||'';if(!note.trim())return;}
