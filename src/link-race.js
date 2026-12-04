@@ -36,22 +36,31 @@ function parseConfig(b,old,now,fail,id,rate){
  if(excluded.length>100||excluded.some(s=>s.length>254||!s.includes('@')))fail(400,'Nhập tối đa 100 email tài khoản thử nghiệm.');
  return {id:id(),enabled,published:enabled,start,end,prizes:amounts,rate,excluded};
 }
-async function rankings(env,c,viewer=''){
- if(!c.published)return [];
- if(c.settled)return c.rows||[];
- const result=await env.DB.prepare(`WITH scores AS (
+// A submission belongs to its Vietnamese-time event even if reconciliation is delayed.
+const eligibleFrom=`FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
+ JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'`;
+const eligibleWhere=`c.created_at>=? AND c.created_at<?
+ AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))`;
+const args=c=>[utc(c.start),utc(c.end),JSON.stringify(c.excluded)];
+const rankSQL=`WITH scores AS (
  SELECT u.id AS user_id,u.name,u.email,COUNT(*) AS n,MAX(w.created_at) AS last_at
- FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
- JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'
+ ${eligibleFrom}
  JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type='task' AND w.reference_id=c.id AND w.amount>0
- WHERE c.status='approved' AND c.created_at>=? AND c.created_at<?
- AND w.created_at>=? AND w.created_at<?
- AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))
+ WHERE ${eligibleWhere} AND c.status='approved'
  GROUP BY u.id,u.name,u.email
  ), ranks AS (
  SELECT *,ROW_NUMBER() OVER(ORDER BY n DESC,last_at ASC,user_id ASC) AS rank FROM scores
- ) SELECT * FROM ranks WHERE rank<=10 OR user_id=? ORDER BY rank`)
- .bind(utc(c.start),utc(c.end),utc(c.start),utc(c.end),JSON.stringify(c.excluded),viewer).all();
+ )`;
+const pendingSQL=`SELECT COUNT(*) AS n ${eligibleFrom} WHERE ${eligibleWhere} AND c.status='pending'`;
+async function pending(env,c){
+ if(!c?.published||c.settled)return 0;
+ return Number((await env.DB.prepare(pendingSQL).bind(...args(c)).first()).n);
+}
+async function rankings(env,c,viewer=''){
+ if(!c.published)return [];
+ if(c.settled)return c.rows||[];
+ const result=await env.DB.prepare(rankSQL+' SELECT * FROM ranks WHERE rank<=10 OR user_id=? ORDER BY rank')
+ .bind(...args(c),viewer).all();
  return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0,prize_lua:(c.prizes[r.rank-1]||0)*c.rate}));
 }
 const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize,r.prize_lua]));
@@ -75,7 +84,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
  const rate=Number((await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first())?.value||0);
  if(m==='GET'&&p==='/api/admin/link-race'){
   const rows=old?await rankings(env,old):[];
-  return json({config:old,phase:phase(old,at),rows,preview:preview(rows),version:row?.value||'',now:at,rate});
+  return json({config:old,phase:phase(old,at),rows,pending:await pending(env,old),preview:preview(rows),version:row?.value||'',now:at,rate});
  }
  if(m==='PUT'&&p==='/api/admin/link-race'){
   const b=await readBody(req,90000);
@@ -93,6 +102,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
   const b=await readBody(req,90000);
   if(!old||phase(old,at)!=='ended')fail(409,'Chỉ trao thưởng một lần sau khi kỳ Đua Top kết thúc.');
   if(b.version!==row.value)fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
+  if(await pending(env,old)>0)fail(409,'Còn hồ sơ Link trong kỳ chờ duyệt. Xử lý trước khi chốt.');
   const rows=await rankings(env,old);
   if(b.preview!==preview(rows))fail(409,'Kết quả đã thay đổi. Kiểm tra lại trước khi trao thưởng.');
   const winners=rows.filter(r=>r.prize>0);
@@ -101,9 +111,13 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
   // One D1 transaction. Only the winning compare-and-swap may insert awards.
   // Unique wallet reference protects the same event from duplicate credits.
   const result=await env.DB.batch([
-   env.DB.prepare(`UPDATE settings SET value=? WHERE key=? AND value=?
+   env.DB.prepare(rankSQL+` UPDATE settings SET value=? WHERE key=? AND value=?
+    AND (${pendingSQL})=0
+    AND (SELECT json_group_array(json_array(user_id,n)) FROM
+         (SELECT user_id,n FROM ranks WHERE rank<=10 ORDER BY rank))=?
     AND NOT EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN users u ON u.id=json_extract(j.value,'$.user_id')
-     WHERE u.id IS NULL OR u.status<>'active' OR u.role<>'member')`).bind(value,KEY,row.value,payload),
+     WHERE u.id IS NULL OR u.status<>'active' OR u.role<>'member')`)
+     .bind(...args(old),value,KEY,row.value,...args(old),JSON.stringify(rows.map(r=>[r.user_id,r.n])),payload),
    env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
     SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.user_id'),json_extract(j.value,'$.amount'),
      'Thưởng Đua Top Link','link_race',? FROM json_each(?) j
