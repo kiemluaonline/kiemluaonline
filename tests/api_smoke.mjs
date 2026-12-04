@@ -517,10 +517,11 @@ assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'he
 assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'paid',admin_note:'Giao dich da doi chieu'},admCookie)).status,409);
 assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'resume'},admCookie)).status,200);
 assert.equal((await call('/api/history','GET',undefined,cookie)).data.withdrawals.find(w=>w.id===w2.data.id).status,'approved');
-assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'paid',admin_note:'Giao dich da doi chieu'},admCookie)).status,200);
+assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'paid',admin_note:'Admin xác nhận đã chuyển tiền.'},admCookie)).status,200);
 assert.equal((await call('/api/admin/withdrawals/'+w2.data.id,'POST',{status:'paid',admin_note:'Trung lap'},admCookie)).status,409);
 const paidWithdrawal=(await call('/api/history','GET',undefined,cookie)).data.withdrawals.find(w=>w.id===w2.data.id);
 assert.equal(paidWithdrawal.status,'paid');
+assert.equal(paidWithdrawal.admin_note,'Admin xác nhận đã chuyển tiền.');
 assert.equal(bankBotMessages.length,11,'Only successful transitions notify; no duplicate notices');
 assert.match(bankBotMessages.at(-1).text,/Đã thanh toán/);
 assert.ok(bankBotMessages.some(b=>b.text.includes('Đã duyệt – Chờ chuyển khoản')));
@@ -3213,7 +3214,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.equal(confirms,1);assert.equal(calls.length,confirmed?1:0);
   if(confirmed)assert.deepEqual(calls[0],['/api/admin/withdrawals/fixture','POST',{status:'rejected',admin_note:'Admin đã từ chối yêu cầu rút tiền.',risk_override_note:''}]);
  }
- assert.match(code,/Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán/);
+ for(const confirmed of [false,true]){
+  const calls=[];let confirms=0;
+  await run('withdraw-admin',{isConnected:true,dataset:{status:'paid',id:'fixture',riskLevel:'low'}},async message=>{confirms++;assert.match(message,/CHUYỂN TIỀN THẬT/);return confirmed;},async()=>{throw Error('Ordinary payment must not open keyboard');},async(...args)=>calls.push(args),()=>{},async()=>{});
+  assert.equal(confirms,1);assert.equal(calls.length,confirmed?1:0);
+  if(confirmed)assert.deepEqual(calls[0],['/api/admin/withdrawals/fixture','POST',{status:'paid',admin_note:'Admin xác nhận đã chuyển tiền.',risk_override_note:''}]);
+ }
+ const riskCalls=[];
+ await run('withdraw-admin',{isConnected:true,dataset:{status:'paid',id:'fixture',riskLevel:'serious'}},async()=>true,async()=>'',async(...args)=>riskCalls.push(args),()=>{},async()=>{});
+ assert.equal(riskCalls.length,0,'High-risk override still requires an explanation');
+ assert.doesNotMatch(code,/Nhập mã giao dịch hoặc ghi chú đối chiếu thanh toán/);
  assert.match(code,/Nhập lý do tạm giữ/);
  console.log('PASS: bank rejection confirmation only; cancellation sends no request; payment and hold safeguards retained.');
 }
