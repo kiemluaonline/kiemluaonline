@@ -14,7 +14,7 @@ export function memberRaceCard(d,{esc,fmt}){
  return `<section class="card tl-race"><header class="tl-race-head"><span>🌾 TRẠM CÓ LÚA</span><h3>🏆 ĐUA TOP LINK</h3><p>Hoàn thành nhiều lượt – Nhận thêm thưởng</p><strong>${phases[d.phase]||''}</strong>${target?`<div class="tl-race-clock" data-race-target="${target}"><small>${d.phase==='scheduled'?'Bắt đầu sau':'Thời gian còn lại'}</small><b data-race-clock>—</b></div>`:''}</header>
  <div class="tl-race-body"><p class="note">${esc(date(d.start))} – ${esc(date(d.end))} (giờ Việt Nam)</p>
  ${rows.map(r=>`<div class="tl-race-row ${r.self?'is-self':''}"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.self?'Bạn':r.name)}</strong><small>${fmt(r.n)} lượt hoàn thành</small></div>${r.prize?`<b class="tl-race-prize">+${fmt(r.prize)}đ</b>`:''}</div>`).join('')}
- ${d.mine?`<p class="note">Hạng của bạn: #${fmt(d.mine)}</p>`:''}<p class="note">Chỉ tính Link gửi và được duyệt trong kỳ. Đồng lượt: ai đạt số lượt sớm hơn xếp trên. Tài khoản thử nghiệm đã loại trừ và tài khoản bị khóa không tính.</p>
+ ${d.mine?`<p class="note">Hạng của bạn: #${fmt(d.mine)}</p>`:''}<p class="note">Chỉ tính Link gửi trong kỳ và đã duyệt trước khi chốt. Đồng lượt: ai đạt số lượt sớm hơn xếp trên; trùng thời điểm dùng mã tài khoản. Tài khoản thử nghiệm đã loại trừ và tài khoản bị khóa không tính.</p>
  <button type="button" class="btn alt sm" data-go="tasks">Cập nhật bảng xếp hạng</button></div></section>`;
 }
 export function startRaceClock(root){
@@ -39,10 +39,10 @@ export function adminRaceCard(d,{esc,fmt}){
  ${field('prizes','Thưởng từng hạng (VNĐ, cách nhau bằng dấu phẩy)',(c?.prizes||[1500,1000,500]).join(','))}
  <p class="note">Ngân sách tối đa theo cấu hình đã lưu: ${fmt((c?.prizes||[1500,1000,500]).reduce((n,v)=>n+v,0))}đ. Chỉ Admin thấy tổng này.</p>
  <div class="field"><label for="race-excluded">Email tài khoản thử nghiệm (mỗi dòng một email)</label><textarea id="race-excluded" name="excluded" rows="3" ${locked?'readonly':''}>${esc((c?.excluded||[]).join('\n'))}</textarea></div>
- <p class="note">${locked?'Kỳ đã công bố: giữ nguyên thời gian, giải thưởng và danh sách loại trừ. Nút tắt chỉ ẩn bảng, không hủy kết quả hay cam kết trao thưởng.':'Đặt thời gian tương lai trước khi bật. Không tính lượt trước kỳ hoặc duyệt sau khi kết thúc.'}</p>
+ <p class="note">${locked?'Kỳ đã công bố: giữ nguyên thời gian, giải thưởng và danh sách loại trừ. Nút tắt chỉ ẩn bảng, không hủy kết quả hay cam kết trao thưởng.':'Đặt thời gian tương lai trước khi bật. Link gửi trong kỳ vẫn được tính nếu được duyệt sau khi hết giờ nhưng trước khi chốt.'}</p>
  <p class="note">Tỷ giá ${c?.published?'đã chốt':'hiện tại'}: ${fmt(c?.published?c.rate:d.rate)} Lúa / VNĐ. Thưởng cộng vào ví theo tỷ giá chốt khi công bố.</p>
  <p class="note">App, Gmail, mua sắm không tham gia bảng Link. Không thay đổi nhiệm vụ hoặc số dư hiện có.</p>
  <button type="submit" class="btn">Lưu cấu hình Đua Top</button></form>
  ${c?.published?`<div class="tl-race-admin-results"><h3>Kết quả ${d.phase==='settled'?'đã chốt':'hiện tại'}</h3>${d.rows.length?d.rows.map(r=>`<div class="tl-race-row"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.name)}</strong><small>${esc(r.email)} · ${fmt(r.n)} lượt</small></div>${r.prize?`<b class="tl-race-prize">${fmt(r.prize)}đ · ${fmt(r.prize_lua)} Lúa</b>`:''}</div>`).join(''):'<p class="note">Chưa có lượt đủ điều kiện.</p>'}
- ${d.phase==='ended'?`<form data-form="link-race-settle"><input type="hidden" name="version" value="${esc(d.version)}"><input type="hidden" name="preview" value="${esc(d.preview)}"><p class="note">Kiểm tra người nhận và mức thưởng trước khi chốt. Trao đúng một lần, không tự động chạy.</p><button class="btn" type="submit">Chốt và trao thưởng</button></form>`:''}</div>`:''}</details>`;
+ ${d.phase==='ended'?`<form data-form="link-race-settle"><input type="hidden" name="version" value="${esc(d.version)}"><input type="hidden" name="preview" value="${esc(d.preview)}"><p class="note">Còn ${fmt(d.pending)} hồ sơ Link trong kỳ chờ duyệt. Xử lý hết trước khi chốt. Trao đúng một lần, không tự động chạy.</p><button class="btn" type="submit" ${d.pending?'disabled':''}>Chốt và trao thưởng</button></form>`:''}</div>`:''}</details>`;
 }
