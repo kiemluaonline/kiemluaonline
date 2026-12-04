@@ -3192,7 +3192,7 @@ async function retryPendingLinkViews(env){
 }
 export default {
   async scheduled(event, env) {
-    if(event.cron==='*/2 * * * *'){
+    if(event.cron==='0 * * * *'){
       const started_at=new Date().toISOString();
       try{const stats=await retryPendingLinkViews(env);await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:stats.errors?'partial':'completed',...stats}).catch(()=>{});}
       catch(error){await recordLinkRun(env,{started_at,finished_at:new Date().toISOString(),status:'failed'}).catch(()=>{});throw error;}
