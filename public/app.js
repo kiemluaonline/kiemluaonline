@@ -1,7 +1,8 @@
+import {adminToggle,memberRaceCard,adminRaceCard,startRaceClock} from './link-race-ui.js?v=20261204-race';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
-import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261204-payout-dialog';
+import { cardRedemptionsPage, cardHistoryRows, adminCardRedemptionsPage, handleCardAction, handleCardSubmit, telegramPayoutCard } from './card-redemptions-ui.js?v=20261204-race-switch';
 import { payoutAccountsPage, handlePayoutAccountAction, handlePayoutAccountSubmit } from './payout-accounts-ui.js?v=20261114-withdraw-max-v1';
 // Dịch thông báo trình duyệt mà không thay đổi dữ liệu Admin nhập.
 let tlDialogAnchor=null;
@@ -9,6 +10,7 @@ let tlDialogAnchor=null;
 const pendingInteractions=new Set();
 function interactionKey(type,name,id=''){
  const record=String(id||'');
+ if(name==='link-race-save'||name==='link-race-settle')return 'link-race-config';
  if(name==='withdraw'||name==='card-redeem')return 'member-payout';
  if(name==='leave-link-return'||name==='retry-link-return'||name==='link-return-captcha')return 'link-return';
  if(name==='review'||name==='allow-app-retry'||name==='erase-review-record')return 'review:'+record;
@@ -1082,7 +1084,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;
+  root.innerHTML=html;root.dataset.renderedView=view;startRaceClock(root);
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1518,7 +1520,7 @@ function renderMemberTaskCard(t){
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
- const [data,stats]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null)]);
+ const [data,stats,race]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null),isLinkView?api('/api/link-race').catch(()=>null):Promise.resolve(null)]);
  state.memberTasks=data.tasks;
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
@@ -1526,6 +1528,7 @@ async function tasks(){
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
  ${isLinkView?taskDashboardCard(stats,data):''}
+ ${isLinkView?memberRaceCard(race,{esc,fmt}):''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
 }
@@ -1618,6 +1621,7 @@ function memberHistoryDate(value){
 function memberHistoryIcon(entry){
  const type=String(entry.reference_type||''),reason=String(entry.reason||'');
  if(type==='checkin')return '📅';
+ if(type==='link_race')return '🏆';
  if(/refund/.test(type)||/^Hoàn/.test(reason))return '↩';
  if(/withdraw/.test(type))return '💳';
  if(/card/.test(type))return '🎫';
@@ -2473,16 +2477,17 @@ async function adminRulesPage(){
  <details class="rule-preview"><summary>Xem nội dung đã lưu</summary><div class="member-rules-card" lang="${lang}" data-rules-content>${rulesMarkup(d.rules[lang].content)}</div></details></details>`).join('')}`;
 }
 async function adminSettings(){
- const d=await api('/api/admin/settings'),s=d.settings;
+ const [d,race]=await Promise.all([api('/api/admin/settings'),api('/api/admin/link-race').catch(()=>null)]),s=d.settings;
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
+ ${race?adminRaceCard(race,{esc,fmt}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký, thông báo',`
  ${field('site_name','Tên website',s.site_name,'required')}
  <div class="field"><label for="announcement">Thông báo thành viên</label><textarea name="announcement" id="announcement">${esc(s.announcement)}</textarea></div>
- ${select('signup_enabled','Cho phép đăng ký',[['1','Bật'],['0','Tắt']],s.signup_enabled)}`)}
+ ${adminToggle('signup_enabled','Cho phép đăng ký',s.signup_enabled,esc)}`)}
  ${group('💬 Cộng đồng Telegram','Bật/tắt và quản lý liên kết mời nhóm',`
- ${select('telegram_group_enabled','Hiển thị nút tham gia Telegram',[['0','Tắt'],['1','Bật']],s.telegram_group_enabled)}
+ ${adminToggle('telegram_group_enabled','Hiển thị nút tham gia Telegram',s.telegram_group_enabled,esc)}
  ${field('telegram_group_url','Liên kết mời nhóm Telegram',s.telegram_group_url||'','type="url" maxlength="300" placeholder="https://t.me/+..."')}
  <p class="note">Sao chép liên kết mời trong Telegram rồi dán vào đây. Khi bật và lưu, nút tham gia xuất hiện trên Tổng quan thành viên đã đăng nhập. Tắt sẽ ẩn nút nhưng vẫn giữ link.</p>`)}
  ${group('🎁 Phần thưởng và tỷ giá','Điểm danh, giới thiệu, quy đổi Lúa',`
@@ -2490,7 +2495,7 @@ async function adminSettings(){
  ${field('referral_reward','Lúa thưởng giới thiệu',s.referral_reward,'type="number" min="0" max="10000000" required')}
  ${field('lua_per_vnd','Bao nhiêu Lúa = 1 VNĐ',s.lua_per_vnd,'type="number" min="0" max="10000000" required')}`)}
  ${group('💸 Rút tiền và đổi thẻ cào','Phí xử lý, ngưỡng miễn phí',`
- ${select('withdrawals_enabled','Cho phép yêu cầu rút',[['0','Tắt'],['1','Bật']],s.withdrawals_enabled)}
+ ${adminToggle('withdrawals_enabled','Cho phép yêu cầu rút',s.withdrawals_enabled,esc)}
  <p class="note">Rút tối thiểu 5.000đ. Cả hai phương thức dùng chung ngưỡng miễn phí; đổi thẻ tính theo từng thẻ. Nhập phí 0 để miễn phí phương thức đó.</p>
  ${field('payout_free_from_vnd','Miễn phí từ (VNĐ) – áp dụng cả hai',s.payout_free_from_vnd,'type="number" min="5000" max="10000000" step="1" required')}
  ${field('withdrawal_fee_vnd','Phí rút tiền dưới ngưỡng (VNĐ)',s.withdrawal_fee_vnd,'type="number" min="0" max="10000000" step="1" required')}
@@ -2506,17 +2511,17 @@ async function adminSettings(){
  <p class="note">Biểu tượng khiên được giữ nguyên. Lưu từng nội dung theo ngôn ngữ. Không thay đổi cách kiểm tra IP, thiết bị hoặc hạn mức.</p>`)}
  ${group('🛡️ Chống gian lận nhiệm vụ App','Kiểm soát tài khoản theo IP và trình duyệt',`
  <p class="note">Mỗi App chỉ làm một lần/tài khoản. Không giới hạn tổng số App được làm. Hai mục dưới chỉ kiểm soát số tài khoản, không phải số lượt nhiệm vụ.</p>
- ${select('quota_device_accounts_daily','Một tài khoản trên mỗi mã trình duyệt/ngày',[['1','Bật – chỉ 1 tài khoản'],['0','Tắt']],s.quota_device_accounts_daily)}
+ ${adminToggle('quota_device_accounts_daily','Một tài khoản trên mỗi mã trình duyệt/ngày',s.quota_device_accounts_daily,esc)}
  ${field('quota_ip_accounts_daily','Số tài khoản được làm App trên cùng IP/ngày',s.quota_ip_accounts_daily,'type="number" min="0" max="100" required')}
  <p class="note">Nhập 0 để tắt giới hạn số tài khoản theo IP. Đặt lại lúc 00:00 giờ Việt Nam. Quy tắc này cũng áp dụng cho nhiệm vụ Video và Khác cũ.</p>`)}
  ${group('🔗 Chống gian lận nhiệm vụ Link','Chặn trùng IP và đổi tài khoản',`
  <p class="note"><strong>Không chỉnh số lượt Link tại đây.</strong> Số lượt của từng Link được chỉnh riêng trong Quản lý nhiệm vụ → Link rút gọn → Sửa.</p>
- ${select('quota_link_ip_exclusive','Chặn tài khoản khác làm cùng một Link trên cùng IP',[['1','Bật'],['0','Tắt']],s.quota_link_ip_exclusive)}
+ ${adminToggle('quota_link_ip_exclusive','Chặn tài khoản khác làm cùng một Link trên cùng IP',s.quota_link_ip_exclusive,esc)}
  <p class="note">Ví dụ: A đã gửi Link X trên IP này, B không làm được Link X trên cùng IP, nhưng có thể làm Link Y nếu đủ điều kiện.</p>
  <h4>Chặn Fake IP trước khi cấp Link</h4>
  <p class="note">${d.proxy_key_configured?'Đã có Secret IPAPI_API_KEY.':'Chưa có Secret IPAPI_API_KEY trên Cloudflare; chưa thể bật.'} Khi bật, phát hiện VPN, Proxy hoặc Tor sẽ chặn cấp Link mới. Lỗi API cũng tạm dừng cấp Link mới; không khóa tài khoản.</p>
- ${select('link_proxy_enabled','Kiểm tra VPN / Proxy / Tor',[['0','Tắt'],['1','Bật bảo vệ']],s.link_proxy_enabled)}
- ${select('quota_link_device_exclusive','Một tài khoản làm Link trên mỗi mã trình duyệt/ngày',[['1','Bật'],['0','Tắt']],s.quota_link_device_exclusive)}
+ ${adminToggle('link_proxy_enabled','Kiểm tra VPN / Proxy / Tor',s.link_proxy_enabled,esc,'Bật','Tắt',d.proxy_key_configured)}
+ ${adminToggle('quota_link_device_exclusive','Một tài khoản làm Link trên mỗi mã trình duyệt/ngày',s.quota_link_device_exclusive,esc)}
  <p class="note">Khi bật, tài khoản khác không thể tiếp tục làm Link trên mã trình duyệt đã được sử dụng. Tài khoản ban đầu vẫn làm các Link theo hạn mức riêng. Đặt lại lúc 00:00 giờ Việt Nam.</p>
  <p class="note">Mã trình duyệt không phải IMEI. Dùng chung IP không tự khóa tài khoản hay xóa Lúa. Xem cảnh báo tại Chống gian lận.</p>`)}
  </div>`;
@@ -3475,6 +3480,8 @@ app.addEventListener('submit',async e=>{
   }
   if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
+  if(kind==='link-race-save'){await api('/api/admin/link-race','PUT',b);toast('Đã lưu cấu hình Đua Top.');await navigate('admin-settings');return;}
+  if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao '+fmt(result.total)+' Lúa cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-identity'){
     await api('/api/admin/link-sources/identity','POST',b);toast('Đã lưu mã và tên nguồn.');await navigate('admin-sources');reopenSource(b.id);return;
