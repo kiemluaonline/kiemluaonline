@@ -1,0 +1,33 @@
+/* Isolated race and shared binary controls; no overrides of other pages. */
+.tl-admin-switch{position:relative;display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 0;cursor:pointer;flex-wrap:nowrap}
+.tl-admin-switch-label{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.tl-admin-switch input[type=checkbox]{position:absolute;opacity:0;width:1px;height:1px}
+.tl-switch-track{position:relative;flex:0 0 42px;height:24px;border-radius:99px;background:#89958e;transition:background .15s}
+.tl-switch-track::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003;transition:transform .15s}
+.tl-admin-switch input:checked+.tl-switch-track{background:#16865c}
+.tl-admin-switch input:checked+.tl-switch-track::after{transform:translateX(18px)}
+.tl-admin-switch input:focus-visible+.tl-switch-track{outline:2px solid #d7a92e;outline-offset:3px}
+.tl-admin-switch input:disabled+.tl-switch-track{opacity:.55}
+.tl-switch-state{font-size:12px;min-width:28px;max-width:100px;text-align:right}
+.tl-switch-on,.tl-admin-switch input:checked~.tl-switch-state .tl-switch-off{display:none}
+.tl-admin-switch input:checked~.tl-switch-state .tl-switch-on{display:inline}
+.card.tl-race{padding:0;overflow:hidden;margin:12px 0 16px;border-radius:16px}
+.tl-race-head{padding:16px 12px;text-align:center;background:linear-gradient(145deg,#174f3b,#176a4a);color:#fff}
+.tl-race-head>span{font-size:11px;font-weight:700;letter-spacing:1px;color:#f6d77c}
+.tl-race-head h3{color:#fff;font-size:20px;margin:5px 0}
+.tl-race-head p{color:#e1eee7;font-size:12px;margin:4px 0 8px}
+.tl-race-head>strong{font-size:12px;color:#f6d77c}
+.tl-race-clock{margin:10px auto 0;padding:8px 12px;max-width:210px;border-radius:10px;background:#ffffff19}
+.tl-race-clock small{display:block;color:#e1eee7;font-size:11px}
+.tl-race-clock b{font-variant-numeric:tabular-nums;font-size:20px;color:#fff}
+.tl-race-body,.tl-race-admin-results{padding:12px;display:grid;gap:8px}
+.tl-race-body>.note{margin:0;text-align:center;font-size:11px}
+.tl-race-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #829a8429;min-width:0}
+.tl-race-row.is-self{border-left:3px solid #239064;padding-left:5px}
+.tl-race-rank{flex:0 0 30px;text-align:center;font-size:20px}
+.tl-race-person{flex:1;min-width:0;overflow-wrap:anywhere}
+.tl-race-person strong,.tl-race-person small{display:block}
+.tl-race-person small{font-size:11px;opacity:.78;margin-top:2px}
+.tl-race-prize{flex-shrink:0;background:#e5f2e7;color:#176349;border-radius:8px;padding:5px 7px;font-size:12px;white-space:nowrap}
+.tl-race-admin-results h3{font-size:15px}
+@media(prefers-reduced-motion:reduce){.tl-switch-track,.tl-switch-track::after{transition:none}}

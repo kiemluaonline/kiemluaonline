@@ -1,3 +1,4 @@
+import {adminToggle} from './link-race-ui.js?v=20261204-race';
 // Trang đổi thẻ cào: mã thẻ chỉ hiển thị cho thành viên đã được phát thẻ.
 const cardStatus={pending:'Chờ duyệt',approved:'Đã duyệt',delivered:'Đã phát thẻ',rejected:'Từ chối',held:'Tạm giữ'};
 const cardCode=id=>'#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
@@ -82,11 +83,7 @@ export async function adminCardRedemptionsPage(ctx){
     <button type="button" class="btn alt sm" data-go="admin-settings">⚙️ Cài đặt phí đổi thẻ</button>
     ${!ready?`<div class="cards-warning">⚠️ Cần đặt CARD_VOUCHER_SECRET an toàn trong Cloudflare và tỷ giá Lúa/VNĐ trong Cài đặt trước khi bật. Không phát thẻ nếu chưa có mã thật.</div>`:''}
     <form data-form="card-settings" class="cards-settings-row">
-      <label for="card-enabled">Trạng thái nhận yêu cầu đổi thẻ</label>
-      <select id="card-enabled" name="enabled">
-       <option value="0" ${data.enabled?'':'selected'}>Tạm tắt (an toàn)</option>
-       <option value="1" ${data.enabled?'selected':''} ${ready?'':'disabled'}>Bật nhận yêu cầu</option>
-      </select>
+      ${adminToggle('enabled','Trạng thái nhận yêu cầu đổi thẻ',data.enabled?'1':'0',esc,'Bật','Tắt',ready)}
       <button type="submit" class="btn">Lưu cấu hình đổi thẻ</button>
     </form>
     ${data.catalog_expanded===false?`<div class="cards-warning">Cần nâng cấp D1 bằng migration 0008_card_catalog.sql để mở Vietnamobile, Garena và mệnh giá 500.000đ. Các yêu cầu cũ vẫn hoạt động.</div>`:''}
