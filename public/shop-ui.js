@@ -67,7 +67,8 @@ export function shopCategories(){
 }
 
 export function shopCard(product,esc){
-  const category=shopCategories().find(x=>x[0]===product.category)||shopCategories().at(-1);
+  const categories=shopCategories();
+  const category=categories.find(x=>x[0]===product.category)||categories[categories.length-1];
   const cardClass=['beauty','fashion','home','technology','other'].includes(product.category)?product.category:'other';
   return `<article class="shop-product-card">
    <div class="shop-product-art shop-art-${cardClass}${product.image_url?' shop-has-photo':''}">
