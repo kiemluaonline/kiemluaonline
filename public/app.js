@@ -1528,7 +1528,7 @@ async function tasks(){
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
  ${isLinkView?taskDashboardCard(stats,data):''}
- ${isLinkView?memberRaceCard(race,{esc,fmt}):''}
+ ${isLinkView?(race===null?'<p class="note">Chưa tải được Đua Top. Có thể tiếp tục làm nhiệm vụ.</p>':memberRaceCard(race,{esc,fmt})):''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
 }
