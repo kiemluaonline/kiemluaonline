@@ -561,28 +561,32 @@ const statsBalance=statsMeBefore.balance;
 const adminStatsBefore=await call('/api/admin/overview','GET',undefined,admCookie);
 assert.equal(adminStatsBefore.status,200);
 const statsInsert=sqlite.prepare('INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)');
-for(const [type,amount] of [['withdraw_refund',11500],['card_redemption_refund',6000],['task',400],['referral',100],['checkin',50],['shop_order',250]]){
+for(const [type,amount] of [['withdraw_refund',11500],['card_redemption_refund',6000],['task',400],['referral',100],['checkin',50],['shop_order',250],['link_race',300]]){
  const key='daily-earned-test-'+type;
  statsInsert.run(key,statsUser,amount,'Daily earnings fixture',type,key);
 }
 const afterRefundDashboard=await call('/api/task-dashboard','GET',undefined,cookie);
 assert.equal(afterRefundDashboard.status,200);
 assert.equal(afterRefundDashboard.data.today_lua,dashboard.data.today_lua+400,'Only newly earned task rewards count, not other rewards or refunds');
-assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,overviewBeforeRefund.data.days.at(-1).lua+800,'Overview keeps its separate all-earned rewards statistic');
+assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,overviewBeforeRefund.data.days.at(-1).lua+1100,'Overview keeps its separate all-earned rewards statistic');
 const statsMeAfter=(await call('/api/me','GET',undefined,cookie)).data;
-assert.equal(statsMeAfter.balance,statsBalance+18300,'Refunds still restore spendable balance');
-assert.equal(statsMeAfter.earned,statsMeBefore.earned+800,'Lifetime earned excludes refunds');
+assert.equal(statsMeAfter.balance,statsBalance+18600,'Refunds still restore spendable balance');
+assert.equal(statsMeAfter.earned,statsMeBefore.earned+1100,'Lifetime earned excludes refunds');
 const adminStatsAfter=await call('/api/admin/overview','GET',undefined,admCookie);
 assert.equal(adminStatsAfter.status,200);
-assert.equal(adminStatsAfter.data.total_issued_lua,adminStatsBefore.data.total_issued_lua+800,'Issued Lua excludes refunds');
+assert.equal(adminStatsAfter.data.total_issued_lua,adminStatsBefore.data.total_issued_lua+1100,'Issued Lua excludes refunds');
 const bellStats=await call('/api/admin/overview?work_only=1','GET',undefined,admCookie);
 assert.equal(bellStats.status,200);assert.equal(bellStats.data.total_issued_lua,null);
 for(const key of ['pending_evidence','pending_evidence_by_category','withdrawals_to_process','shop_orders_to_process','shop_requests_to_process','cards_to_process','work_notice_revisions'])
  assert.deepEqual(bellStats.data[key],adminStatsAfter.data[key],key);
 assert.equal((await call('/api/admin/overview?work_only=1','GET',undefined,cookie)).status,403);
+assert.deepEqual((await call('/api/link-race','GET',undefined,cookie)).data,{enabled:false});
+assert.equal((await call('/api/admin/link-race','GET',undefined,cookie)).status,403);
+assert.equal((await call('/api/admin/link-race','GET',undefined,admCookie)).data.phase,'off');
 const refundHistory=await call('/api/history','GET',undefined,cookie);
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-withdraw_refund'&&w.amount===11500));
 assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_id==='daily-earned-test-card_redemption_refund'&&w.amount===6000));
+assert.ok(refundHistory.data.wallet_entries.some(w=>w.reference_type==='link_race'&&w.amount===300));
 sqlite.prepare("DELETE FROM wallet_entries WHERE user_id=? AND id LIKE 'daily-earned-test-%'").run(statsUser);
 assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance);
 const taskStatsUI=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
