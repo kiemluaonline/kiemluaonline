@@ -15,7 +15,7 @@ function phase(c,now){
  if(!c.published)return 'draft';
  return now<c.start?'scheduled':now<c.end?'running':'ended';
 }
-function parseConfig(b,old,now,fail,id){
+function parseConfig(b,old,now,fail,id,rate){
  if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
  const enabled=String(b.enabled)==='1';
  // A published contest keeps its announced dates, prizes and exclusions.
@@ -28,12 +28,13 @@ function parseConfig(b,old,now,fail,id){
  if(enabled&&start<now)fail(400,'Thời gian bắt đầu phải ở tương lai khi công bố.');
  const prizes=String(b.prizes??'').split(',').map(s=>s.trim());
  if(!prizes.length||prizes.length>10||prizes.some(s=>!/^\d+$/.test(s)||Number(s)<1||Number(s)>1000000))
-  fail(400,'Nhập 1–10 mức thưởng Lúa nguyên dương, cách nhau bằng dấu phẩy.');
+  fail(400,'Nhập 1–10 mức thưởng VNĐ nguyên dương, cách nhau bằng dấu phẩy.');
  const amounts=prizes.map(Number);
+ if(enabled&&(!Number.isSafeInteger(rate)||rate<1||amounts.some(n=>n*rate>10000000)))fail(400,'Cần tỷ giá hợp lệ; mỗi giải không vượt 10 triệu Lúa.');
  if(amounts.some((n,i)=>i>0&&n>amounts[i-1]))fail(400,'Mức thưởng phải giảm dần theo thứ hạng.');
  const excluded=[...new Set(String(b.excluded??'').split(/[\s,;]+/).filter(Boolean).map(s=>s.toLowerCase()))];
  if(excluded.length>100||excluded.some(s=>s.length>254||!s.includes('@')))fail(400,'Nhập tối đa 100 email tài khoản thử nghiệm.');
- return {id:id(),enabled,published:enabled,start,end,prizes:amounts,excluded};
+ return {id:id(),enabled,published:enabled,start,end,prizes:amounts,rate,excluded};
 }
 async function rankings(env,c,viewer=''){
  if(!c.published)return [];
@@ -51,9 +52,9 @@ async function rankings(env,c,viewer=''){
  SELECT *,ROW_NUMBER() OVER(ORDER BY n DESC,last_at ASC,user_id ASC) AS rank FROM scores
  ) SELECT * FROM ranks WHERE rank<=10 OR user_id=? ORDER BY rank`)
  .bind(utc(c.start),utc(c.end),utc(c.start),utc(c.end),JSON.stringify(c.excluded),viewer).all();
- return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0}));
+ return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0,prize_lua:(c.prizes[r.rank-1]||0)*c.rate}));
 }
-const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize]));
+const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize,r.prize_lua]));
 function memberView(c,rows,viewer,now){
  const show=c?.enabled&&c.published;
  if(!show)return {enabled:false};
@@ -71,15 +72,17 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
   if(m!=='GET')fail(405,'Phương thức không hỗ trợ.');
   return json(memberView(old,old?.enabled?await rankings(env,old,user.id):[],user.id,at));
  }
+ const rate=Number((await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first())?.value||0);
  if(m==='GET'&&p==='/api/admin/link-race'){
   const rows=old?await rankings(env,old):[];
-  return json({config:old,phase:phase(old,at),rows,preview:preview(rows),version:row?.value||'',now:at});
+  return json({config:old,phase:phase(old,at),rows,preview:preview(rows),version:row?.value||'',now:at,rate});
  }
  if(m==='PUT'&&p==='/api/admin/link-race'){
-  const b=await readBody(req);
+  const b=await readBody(req,90000);
+  if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
   if(String(b.version??'')!==(row?.value||''))fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
   // An already settled contest can be hidden without creating a new event.
-  const c=old?.settled&&b.new_event!=='1'?{...old,enabled:String(b.enabled)==='1'}:parseConfig(b,old,at,fail,id);
+  const c=old?.settled&&b.new_event!=='1'?{...old,enabled:String(b.enabled)==='1'}:parseConfig(b,old,at,fail,id,rate);
   const value=JSON.stringify(c);
   const result=row?await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(value,KEY,row.value).run()
    :await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').bind(KEY,value).run();
@@ -87,14 +90,14 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
   return json({ok:true});
  }
  if(m==='POST'&&p==='/api/admin/link-race/settle'){
-  const b=await readBody(req);
+  const b=await readBody(req,90000);
   if(!old||phase(old,at)!=='ended')fail(409,'Chỉ trao thưởng một lần sau khi kỳ Đua Top kết thúc.');
   if(b.version!==row.value)fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
   const rows=await rankings(env,old);
   if(b.preview!==preview(rows))fail(409,'Kết quả đã thay đổi. Kiểm tra lại trước khi trao thưởng.');
   const winners=rows.filter(r=>r.prize>0);
   const settled={...old,settled:true,settled_at:at,settlement:id(),rows};
-  const value=JSON.stringify(settled),payload=JSON.stringify(winners.map(r=>({user_id:r.user_id,amount:r.prize,id:id()})));
+  const value=JSON.stringify(settled),payload=JSON.stringify(winners.map(r=>({user_id:r.user_id,amount:r.prize_lua,id:id()})));
   // One D1 transaction. Only the winning compare-and-swap may insert awards.
   // Unique wallet reference protects the same event from duplicate credits.
   const result=await env.DB.batch([
@@ -109,7 +112,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
     .bind('link_race_paid:'+old.id,value,KEY,value)
   ]);
   if(!result[0].meta?.changes)fail(409,'Kết quả đã thay đổi hoặc đã trao thưởng. Tải lại trang.');
-  return json({ok:true,awarded:winners.length,total:winners.reduce((n,r)=>n+r.prize,0)});
+  return json({ok:true,awarded:winners.length,total:winners.reduce((n,r)=>n+r.prize_lua,0),total_vnd:winners.reduce((n,r)=>n+r.prize,0)});
  }
  fail(405,'Phương thức không hỗ trợ.');
 }
