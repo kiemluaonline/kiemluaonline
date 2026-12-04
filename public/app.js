@@ -1044,6 +1044,7 @@ async function navigate(view,{checkedMe=false}={}){
  if(user.role==='member'&&view==='cards')state.payoutMethod='card';
  view=validMenu(user,view);
  const sequence=++navigationSequence;
+ tlActiveDialog?.cancel();
  closeHeaderNotifications();
  const modal=document.getElementById('modal-root');
  if(modal?.querySelector('.overview-notice-cover'))modal.innerHTML='';
@@ -1074,8 +1075,6 @@ async function navigate(view,{checkedMe=false}={}){
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
   root.innerHTML=html;root.dataset.renderedView=view;
-  root.inert=false;root.removeAttribute('aria-busy');
-  if(status){status.hidden=true;status.textContent='';}
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1086,6 +1085,8 @@ async function navigate(view,{checkedMe=false}={}){
    refreshHeaderNotifications(false).catch(()=>{});
   }
   for(const notice of notices){notice.dataset.navCarried='1';(root.querySelector('.admin-local-filter')||root).prepend(notice);}
+  root.inert=false;root.removeAttribute('aria-busy');
+  if(status){status.hidden=true;status.textContent='';}
   if(view==='overview'&&user.role==='member'){overviewNoticePending=true;showOverviewNotice();}
  }catch(e){
   if(!current())return;
@@ -1096,7 +1097,7 @@ async function navigate(view,{checkedMe=false}={}){
    if(hold?.account_status==='suspended'){state.me=null;state.accountHold=hold;renderLocked();return;}
   }
   // Never expose old financial controls after a failed refresh; the retry stays outside inert content.
-  root.removeAttribute('aria-busy');
+  root.inert=true;root.removeAttribute('aria-busy');
   if(!hasPrevious){root.innerHTML='';}
   if(status){status.hidden=false;status.className='callout';status.textContent='Không tải được dữ liệu: '+e.message+' ';
    const retry=document.createElement('button');retry.type='button';retry.className='btn alt sm';retry.dataset.go=view;retry.textContent='↻ Thử lại';status.append(retry);}
