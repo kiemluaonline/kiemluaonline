@@ -2998,7 +2998,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const first=legacy();assert.match(first,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
  assert.equal(legacy(),first);assert.equal(randomCalls,1);
  assert.equal(makeDevice('device',storage,{} )(),first,'Existing browser identity unchanged after update');
- assert.equal(makeDevice('device',badStorage,legacyCrypto)(),'Unpersisted identity must remain rejected');
+ assert.equal(makeDevice('device',badStorage,legacyCrypto)(),'','Unpersisted identity must remain rejected');
  assert.equal(makeDevice('device',{getItem:()=>null,setItem:()=>{}},{})(),'No insecure randomness fallback');
  console.log('PASS: real boot session/device check, fail-safe retry, suspended and expired session distinction, storage readback and no fake timer.');
 }
