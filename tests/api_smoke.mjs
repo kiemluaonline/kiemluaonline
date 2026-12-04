@@ -2192,6 +2192,25 @@ assert.deepEqual(startProgressNavigated,['https://example.com/short-link'],
  'After server-created stage, manual link must open in same tab');
 assert.equal(startProgressAttemptShown,0,'Do not show CAPTCHA/evidence before link redirect');
 assert.equal(startProgressRulesRestored,0,'Successful task start must not restore rules modal');
+// Simulate older Chrome: URL constructor exists, static canParse does not.
+function LegacyURL(...args){return new URL(...args);}
+const legacyNavigated=[];
+let legacyRestored=0,legacyURL='https://example.com/legacy';
+const legacyStart=new Function('state','document','esc','safeUrl','api','location','showTaskRules','renderAttemptModal','setTimeout','URL',startProgressCode+'\nreturn startTask;')(
+ startProgressState,startProgressDoc,String,String,
+ async()=>({attempt_id:'legacy-test',category:'link',review_mode:'manual',task_url:legacyURL}),
+ {assign:url=>legacyNavigated.push(url)},()=>{legacyRestored++;},()=>{throw Error('Unexpected modal');},()=>{},LegacyURL);
+assert.equal(LegacyURL.canParse,undefined);
+await legacyStart('link4m-id');assert.deepEqual(legacyNavigated,['https://example.com/legacy']);
+for(const invalid of ['http://example.com','javascript:alert(1)','https://','https://user:pass@example.com']){
+ legacyURL=invalid;await assert.rejects(()=>legacyStart('link4m-id'),/HTTPS hợp lệ/);
+}
+assert.equal(legacyNavigated.length,1);assert.equal(legacyRestored,4);
+const ipv4RaceCode=linkOpenClient.slice(linkOpenClient.indexOf('function firstSuccessfulIPv4('),linkOpenClient.indexOf('async function resolvePublicIPv4('));
+const ipv4Race=new Function(ipv4RaceCode+'\nreturn firstSuccessfulIPv4;')();
+assert.equal(await ipv4Race([Promise.reject(Error('offline')),Promise.resolve('203.0.113.1')]),'203.0.113.1');
+await assert.rejects(()=>ipv4Race([Promise.reject(Error('a')),Promise.reject(Error('b'))]),e=>e.errors.length===2);
+console.log('PASS: legacy URL constructor redirects safe HTTPS only; invalid URLs blocked; IPv4 provider fallback.');
 assert.match(startProgressEvents[0],/Link4M &amp; thật/,'Task name must be HTML escaped');
 assert.ok(startProgressEvents.some(v=>v.includes('is-checking')),
  'Checking stage must be visible before redirect');
