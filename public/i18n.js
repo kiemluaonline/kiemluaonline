@@ -282,6 +282,7 @@
   "↗ THÔNG BÁO THANH TOÁN": "↗ CEEB TOOM THEM NYIAJ",
   "Chưa có khoản rút nào được Admin xác nhận đã chuyển.": "Tseem tsis muaj kev rho nyiaj uas Admin lees tias them lawm.",
   "Không sử dụng giao dịch minh họa.": "Tsis siv kev lag luam piv txwv.",
+  "☑ TỔNG LÚA": "☑ TAG NRHO LÚA TSHUAV",
   "☑ TỔNG LÚA LINK ĐÃ DUYỆT": "☑ TAG NRHO LÚA LINK TAU POM ZOO",
   "✓ NHIỆM VỤ ĐÃ GỬI HÔM NAY": "✓ COV HAUJLWM XA HNUB NO",
   "↻ ĐỔI NGÀY SAU": "↻ HLOOV HNUB TOM NTEJ",

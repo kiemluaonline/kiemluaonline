@@ -1247,7 +1247,7 @@ function taskDashboardCard(d,quotas={}){
  return `<div class="task-dashboard">
   <div class="task-stats">
     <div class="card task-stat"><span>🌾 LÚA HÔM NAY</span><strong>+${fmt(d.today_lua)} Lúa</strong></div>
-    <div class="card task-stat"><span>☑ TỔNG LÚA LINK ĐÃ DUYỆT</span><strong>${fmt(d.link_lua)} Lúa</strong></div>
+    <div class="card task-stat"><span>☑ TỔNG LÚA</span><strong>${fmt(state.me.balance)} Lúa</strong></div>
     <div class="card task-stat"><span>✓ NHIỆM VỤ ĐÃ GỬI HÔM NAY</span><strong>${fmt(d.submitted_today)}</strong></div>
     <div class="card task-stat"><span>↻ ĐỔI NGÀY SAU</span><strong id="taskResetCountdown" data-reset-at="${Number(d.next_reset_at)}">--:--:--</strong></div>
   </div>
