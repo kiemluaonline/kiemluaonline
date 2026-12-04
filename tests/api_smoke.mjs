@@ -2990,6 +2990,16 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  const badStorage={getItem:()=>'',setItem:()=>{}};
  const getDevice=new Function('DEVICE_STORAGE_KEY','localStorage','crypto',device+'\nreturn browserDeviceId;')('device',badStorage,{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'});
  assert.equal(getDevice(),'');
+ const values=new Map();const storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
+ const makeDevice=new Function('DEVICE_STORAGE_KEY','localStorage','crypto',device+'\nreturn browserDeviceId;');
+ let randomCalls=0;
+ const legacyCrypto={getRandomValues:bytes=>{randomCalls++;bytes.fill(17);return bytes;}};
+ const legacy=makeDevice('device',storage,legacyCrypto);
+ const first=legacy();assert.match(first,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ assert.equal(legacy(),first);assert.equal(randomCalls,1);
+ assert.equal(makeDevice('device',storage,{} )(),first,'Existing browser identity unchanged after update');
+ assert.equal(makeDevice('device',badStorage,legacyCrypto)(),'Unpersisted identity must remain rejected');
+ assert.equal(makeDevice('device',{getItem:()=>null,setItem:()=>{}},{})(),'No insecure randomness fallback');
  console.log('PASS: real boot session/device check, fail-safe retry, suspended and expired session distinction, storage readback and no fake timer.');
 }
 
