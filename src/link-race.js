@@ -1,0 +1,115 @@
+// Isolated Link race. No migration, no changes to task approval or quota.
+const KEY='link_race_current';
+const read=(env)=>env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(KEY).first();
+const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
+const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
+const mask=name=>{const a=Array.from(String(name||'Thành viên').trim());return a.slice(0,2).join('')+'***'+(a.length>2?a[a.length-1]:'');};
+function dateVN(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return NaN;
+ const ms=Date.parse(value+':00+07:00');
+ return Number.isFinite(ms)&&local(ms)===value?ms:NaN;
+}
+function phase(c,now){
+ if(!c)return 'off';
+ if(c.settled)return 'settled';
+ if(!c.published)return 'draft';
+ return now<c.start?'scheduled':now<c.end?'running':'ended';
+}
+function parseConfig(b,old,now,fail,id){
+ if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
+ const enabled=String(b.enabled)==='1';
+ // A published contest keeps its announced dates, prizes and exclusions.
+ if(old?.published&&!old.settled){
+  return {...old,enabled};
+ }
+ const start=dateVN(b.start),end=dateVN(b.end);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>31*86400000)
+  fail(400,'Chọn kỳ Đua Top hợp lệ, tối đa 31 ngày (giờ Việt Nam).');
+ if(enabled&&start<now)fail(400,'Thời gian bắt đầu phải ở tương lai khi công bố.');
+ const prizes=String(b.prizes??'').split(',').map(s=>s.trim());
+ if(!prizes.length||prizes.length>10||prizes.some(s=>!/^\d+$/.test(s)||Number(s)<1||Number(s)>1000000))
+  fail(400,'Nhập 1–10 mức thưởng Lúa nguyên dương, cách nhau bằng dấu phẩy.');
+ const amounts=prizes.map(Number);
+ if(amounts.some((n,i)=>i>0&&n>amounts[i-1]))fail(400,'Mức thưởng phải giảm dần theo thứ hạng.');
+ const excluded=[...new Set(String(b.excluded??'').split(/[\s,;]+/).filter(Boolean).map(s=>s.toLowerCase()))];
+ if(excluded.length>100||excluded.some(s=>s.length>254||!s.includes('@')))fail(400,'Nhập tối đa 100 email tài khoản thử nghiệm.');
+ return {id:id(),enabled,published:enabled,start,end,prizes:amounts,excluded};
+}
+async function rankings(env,c,viewer=''){
+ if(!c.published)return [];
+ if(c.settled)return c.rows||[];
+ const result=await env.DB.prepare(`WITH scores AS (
+ SELECT u.id AS user_id,u.name,u.email,COUNT(*) AS n,MAX(w.created_at) AS last_at
+ FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
+ JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'
+ JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type='task' AND w.reference_id=c.id AND w.amount>0
+ WHERE c.status='approved' AND c.created_at>=? AND c.created_at<?
+ AND w.created_at>=? AND w.created_at<?
+ AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))
+ GROUP BY u.id,u.name,u.email
+ ), ranks AS (
+ SELECT *,ROW_NUMBER() OVER(ORDER BY n DESC,last_at ASC,user_id ASC) AS rank FROM scores
+ ) SELECT * FROM ranks WHERE rank<=10 OR user_id=? ORDER BY rank`)
+ .bind(utc(c.start),utc(c.end),utc(c.start),utc(c.end),JSON.stringify(c.excluded),viewer).all();
+ return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0}));
+}
+const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize]));
+function memberView(c,rows,viewer,now){
+ const show=c?.enabled&&c.published;
+ if(!show)return {enabled:false};
+ return {enabled:true,phase:phase(c,now),start:c.start,end:c.end,prizes:c.prizes,
+  rows:rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:mask(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer})),
+  mine:rows.find(r=>r.user_id===viewer)?.rank||null};
+}
+export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
+ const p=new URL(req.url).pathname,m=req.method;
+ const isAdmin=p==='/api/admin/link-race'||p==='/api/admin/link-race/settle';
+ if(!isAdmin&&p!=='/api/link-race')return null;
+ const user=await auth(req,env,isAdmin?'admin':null),at=now();
+ const row=await read(env),old=row?JSON.parse(row.value):null;
+ if(!isAdmin){
+  if(m!=='GET')fail(405,'Phương thức không hỗ trợ.');
+  return json(memberView(old,old?.enabled?await rankings(env,old,user.id):[],user.id,at));
+ }
+ if(m==='GET'&&p==='/api/admin/link-race'){
+  const rows=old?await rankings(env,old):[];
+  return json({config:old,phase:phase(old,at),rows,preview:preview(rows),version:row?.value||'',now:at});
+ }
+ if(m==='PUT'&&p==='/api/admin/link-race'){
+  const b=await readBody(req);
+  if(String(b.version??'')!==(row?.value||''))fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
+  // An already settled contest can be hidden without creating a new event.
+  const c=old?.settled&&b.new_event!=='1'?{...old,enabled:String(b.enabled)==='1'}:parseConfig(b,old,at,fail,id);
+  const value=JSON.stringify(c);
+  const result=row?await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(value,KEY,row.value).run()
+   :await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').bind(KEY,value).run();
+  if(!result.meta?.changes)fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
+  return json({ok:true});
+ }
+ if(m==='POST'&&p==='/api/admin/link-race/settle'){
+  const b=await readBody(req);
+  if(!old||phase(old,at)!=='ended')fail(409,'Chỉ trao thưởng một lần sau khi kỳ Đua Top kết thúc.');
+  if(b.version!==row.value)fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
+  const rows=await rankings(env,old);
+  if(b.preview!==preview(rows))fail(409,'Kết quả đã thay đổi. Kiểm tra lại trước khi trao thưởng.');
+  const winners=rows.filter(r=>r.prize>0);
+  const settled={...old,settled:true,settled_at:at,settlement:id(),rows};
+  const value=JSON.stringify(settled),payload=JSON.stringify(winners.map(r=>({user_id:r.user_id,amount:r.prize,id:id()})));
+  // One D1 transaction. Only the winning compare-and-swap may insert awards.
+  // Unique wallet reference protects the same event from duplicate credits.
+  const result=await env.DB.batch([
+   env.DB.prepare(`UPDATE settings SET value=? WHERE key=? AND value=?
+    AND NOT EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN users u ON u.id=json_extract(j.value,'$.user_id')
+     WHERE u.id IS NULL OR u.status<>'active' OR u.role<>'member')`).bind(value,KEY,row.value,payload),
+   env.DB.prepare(`INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id)
+    SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.user_id'),json_extract(j.value,'$.amount'),
+     'Thưởng Đua Top Link','link_race',? FROM json_each(?) j
+    WHERE EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)`).bind(old.id,payload,KEY,value),
+   env.DB.prepare(`INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)`)
+    .bind('link_race_paid:'+old.id,value,KEY,value)
+  ]);
+  if(!result[0].meta?.changes)fail(409,'Kết quả đã thay đổi hoặc đã trao thưởng. Tải lại trang.');
+  return json({ok:true,awarded:winners.length,total:winners.reduce((n,r)=>n+r.prize,0)});
+ }
+ fail(405,'Phương thức không hỗ trợ.');
+}
