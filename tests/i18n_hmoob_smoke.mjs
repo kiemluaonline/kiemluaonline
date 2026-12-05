@@ -166,8 +166,8 @@ i18n.setLanguage('hmn');
 for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
- assert.match(html,/\/i18n-extra\.js\?v=20261205-link-week/);
- assert.match(html,/\/i18n\.js\?v=20261205-link-week/);
+ assert.match(html,/\/i18n-extra\.js\?v=20261205-perf/);
+ assert.match(html,/\/i18n\.js\?v=20261205-perf/);
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');

@@ -303,7 +303,11 @@ async function api(path, method='GET', body=null, linkSignals=''){
   if(body===null&&['POST','PUT','PATCH','DELETE'].includes(method.toUpperCase()))body={};
   const headers={...(body===null?{}:{'Content-Type':'application/json','X-Tram-Lua':'1'}),...(device?{'X-TL-Device':device}:{})};
   if(method==='POST'&&(/^\/api\/tasks\/[^/]+\/start$/.test(path)||path==='/api/admin/preflight-test')&&/^[01?]{3}$/.test(linkSignals))headers['X-TL-Link-Signals']=linkSignals;
-  const r=await fetch(path,{method,headers,body:body===null?undefined:JSON.stringify(body),credentials:'same-origin',...(method.toUpperCase()==='GET'?{cache:'no-store'}:{})});
+  const read=method.toUpperCase()==='GET';
+  if(!read)sharedNoticeRead.pending?.clear();
+  let r;
+  try{r=await fetch(path,{method,headers,body:body===null?undefined:JSON.stringify(body),credentials:'same-origin',...(read?{cache:'no-store'}:{})});}
+  finally{if(!read)sharedNoticeRead.pending?.clear();}
   const data=await r.json().catch(()=>({error:'Không nhận được phản hồi máy chủ.'}));
   if(!r.ok){ const error=new Error(data.error||'Thao tác thất bại.');Object.assign(error,data);error.status=r.status;
     // Member-facing task errors keep recovery information but avoid exposing quota diagnostics.
@@ -312,6 +316,17 @@ async function api(path, method='GET', body=null, linkSignals=''){
     }
     throw error; }
   return data;
+}
+// Share only identical background notification reads while they are in flight.
+ // No persistent cache; never coalesce task starts, account checks or payment actions.
+function sharedNoticeRead(path){
+ const user=state.me?.user;
+ if(!user||!['/api/history','/api/shop/alerts','/api/shop/orders/alerts','/api/admin/overview?work_only=1','/api/admin/fraud-priority'].includes(path))return api(path);
+ const pending=sharedNoticeRead.pending??=new Map();
+ const key=JSON.stringify([user.id,user.role,browserDeviceId(),path]);
+ if(pending.has(key))return pending.get(key);
+ const request=api(path).finally(()=>{if(pending.get(key)===request)pending.delete(key);});
+ pending.set(key,request);return request;
 }
 const PUBLIC_TITLE = 'Trạm Có Lúa – Làm nhiệm vụ, tích Lúa mỗi ngày';
 function renderHome(){
@@ -789,8 +804,8 @@ async function collectHeaderNotices(){
  const items=[];
  {
   const [history,shop,orders]=await Promise.all([
-   api('/api/history'),api('/api/shop/alerts').catch(()=>({unread:0})),
-   api('/api/shop/orders/alerts').catch(()=>({unread:0}))
+   sharedNoticeRead('/api/history'),sharedNoticeRead('/api/shop/alerts').catch(()=>({unread:0})),
+   sharedNoticeRead('/api/shop/orders/alerts').catch(()=>({unread:0}))
   ]);
   for(const w of (history.withdrawals||[]).filter(w=>['paid','approved','rejected','invalid_account'].includes(w.status)).slice(0,30)){
    const title=({paid:'Yêu cầu rút đã thanh toán',approved:'Yêu cầu rút đã được duyệt',
@@ -834,7 +849,7 @@ async function checkApprovedTaskPopups(){
  approvalPopupChecking=true;
  const userId=state.me.user.id;
  try{
-  const history=await api('/api/history');
+  const history=await sharedNoticeRead('/api/history');
   if(state.me?.user?.id!==userId||document.getElementById('modal-root')?.children.length)return;
   const seen=approvalPopupSeen();
   const approved=(history.completions||[]).filter(c=>c.status==='approved'&&c.reviewed_at)
@@ -864,7 +879,7 @@ async function refreshHeaderNotifications(openPanel=false){
  const userId=state.me.user.id;
  if(state.me.user.role==='admin'){
   const sequence=++adminBellSequence;
-  const [summary,priority]=await Promise.all([api('/api/admin/overview?work_only=1').catch(()=>null),api('/api/admin/fraud-priority').catch(()=>null)]);
+  const [summary,priority]=await Promise.all([sharedNoticeRead('/api/admin/overview?work_only=1').catch(()=>null),sharedNoticeRead('/api/admin/fraud-priority').catch(()=>null)]);
   if(sequence!==adminBellSequence||!panel.isConnected||state.me?.user?.id!==userId||state.me.user.role!=='admin')return;
   const model=adminBellModel(summary,priority);
   if(container)container.innerHTML=renderAdminBell(model);
@@ -1097,7 +1112,8 @@ async function navigate(view,{checkedMe=false}={}){
  const nav=state.me?.user.role==='admin'?ADMIN_NAV:NAV;
  const found=nav.find(n=>n[0]===view);
  syncSidebarSelection(view);
- const top=document.getElementById('topTitle');if(top)top.textContent=found?.[2]||(view==='race-link'?'Đua Top Link':view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
+ const top=document.getElementById('topTitle');
+ const nextTitle=found?.[2]||(view==='race-link'?'Đua Top Link':view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
  const root=document.getElementById('viewContent');if(!root)return;
  const status=document.getElementById('viewLoadStatus');
  const previousView=root.dataset.renderedView,hasPrevious=Boolean(previousView);
@@ -1114,10 +1130,10 @@ async function navigate(view,{checkedMe=false}={}){
   const fresh=checkedMe?state.me:await api('/api/me');
   if(!current())return;
   state.me=fresh;
-  const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
+  const balance=document.getElementById('topBalance'),balanceText='🌾 '+fmt(fresh.balance)+' Lúa';if(balance&&balance.textContent!==balanceText)balance.textContent=balanceText;
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;if(view==='race-link')startRaceClock(root);if(view==='tasks')startTaskResetTimer();
+  root.innerHTML=html;root.dataset.renderedView=view;if(top&&top.textContent!==nextTitle)top.textContent=nextTitle;if(view==='race-link')startRaceClock(root);if(view==='tasks')startTaskResetTimer();
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1148,20 +1164,20 @@ async function navigate(view,{checkedMe=false}={}){
  }
  if(view==='withdrawals'){const withdrawForm=root.querySelector('form[data-form="withdraw"]');updateWithdrawalFields(withdrawForm);updateWithdrawalPreview(withdrawForm);}
  if(view==='withdrawals')updatePayoutAccountFields(root.querySelector('form[data-form="payout-account"]'));
- if(state.me?.user.role==='member'){
-  api('/api/shop/orders/alerts').then(r=>{
-   document.querySelectorAll('[data-go="shop-orders"]').forEach(btn=>{
-    btn.querySelector('.shop-nav-badge')?.remove();
-    if(r.unread){const span=document.createElement('span');span.className='shop-nav-badge';span.textContent=String(r.unread);btn.appendChild(span);}
-   });
-  }).catch(()=>{});
-  api('/api/shop/alerts').then(r=>{
-   document.querySelectorAll('[data-go="shop"]').forEach(btn=>{
-    btn.querySelector('.shop-nav-badge')?.remove();
-    if(r.unread){const span=document.createElement('span');span.className='shop-nav-badge';span.textContent=String(r.unread);btn.appendChild(span);}
-   });
-  }).catch(()=>{});
+ if(state.me?.user.role==='member'&&view!=='overview'){
+  sharedNoticeRead('/api/shop/orders/alerts').then(r=>{if(current())syncShopNavBadge('shop-orders',r);}).catch(()=>{});
+  sharedNoticeRead('/api/shop/alerts').then(r=>{if(current())syncShopNavBadge('shop',r);}).catch(()=>{});
  }
+}
+function syncShopNavBadge(view,r){
+ if(!r)return;
+ document.querySelectorAll('[data-go="'+view+'"]').forEach(btn=>{
+  const old=btn.querySelector('.shop-nav-badge'),value=r.unread?String(r.unread):'';
+  if(old&&old.textContent===value)return;
+  if(!value){old?.remove();return;}
+  const span=old||document.createElement('span');span.className='shop-nav-badge';span.textContent=value;
+  if(!old)btn.appendChild(span);
+ });
 }
 async function page(view){
  switch(view){
@@ -1199,15 +1215,16 @@ function memberOverviewMarkup(m,stats,meta){
  </section>`;
 }
 async function overview(){
- const m=state.me;
- const [stats,shoppingAlerts,orderAlerts]=await Promise.all([api('/api/member-overview'),api('/api/shop/alerts').catch(()=>({unread:0})),api('/api/shop/orders/alerts').catch(()=>({unread:0}))]);
- if(state.me?.user?.id===m.user.id&&state.view==='overview'){
+ const m=state.me,sequence=navigationSequence;
+ const [stats,shoppingAlerts,orderAlerts]=await Promise.all([api('/api/member-overview'),sharedNoticeRead('/api/shop/alerts').catch(()=>null),sharedNoticeRead('/api/shop/orders/alerts').catch(()=>null)]);
+ if(state.me?.user?.id===m.user.id&&state.view==='overview'&&sequence===navigationSequence){
+  syncShopNavBadge('shop',shoppingAlerts);syncShopNavBadge('shop-orders',orderAlerts);
   state.communityNotice=stats.announcement_popup||null;
   if(typeof stats.announcement==='string')state.meta.announcement=stats.announcement;
  }
  return `
- ${orderAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Lúa trong Đơn hàng & Lúa.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
- ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} yêu cầu mua sắm đã cập nhật!</strong><p>Xem lịch sử yêu cầu và vào trang trưng bày TikTok.</p></div><button type="button" class="btn sm" data-go="shop">Xem yêu cầu →</button></div>`:''}
+ ${orderAlerts?.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Lúa trong Đơn hàng & Lúa.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
+ ${shoppingAlerts?.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} yêu cầu mua sắm đã cập nhật!</strong><p>Xem lịch sử yêu cầu và vào trang trưng bày TikTok.</p></div><button type="button" class="btn sm" data-go="shop">Xem yêu cầu →</button></div>`:''}
 
  ${stats.telegram_group_url&&/^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{5,200}|joinchat\/[A-Za-z0-9_-]{5,200}|[A-Za-z][A-Za-z0-9_]{3,31})$/.test(stats.telegram_group_url)?`<section class="card section" style="margin:0 0 8px;padding:8px 10px;display:flex;align-items:center;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><span aria-hidden="true" style="display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:#229ED9;color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 3.4 18.3 20c-.2 1.1-.8 1.3-1.7.8l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.3L5.8 13.3.9 11.8c-1.1-.3-1.1-1.1.2-1.6L20.2 2.8c.9-.3 1.6.2 1.3.6Z"/></svg></span><div style="min-width:0;border-left:1px solid #dce6dc;padding-left:8px"><strong style="display:block;font-size:12px;line-height:1.3">Cộng đồng Trạm Có Lúa</strong><p class="small muted" style="margin:2px 0 0;font-size:10px;line-height:1.3">Thông báo • Hỗ trợ • Trao đổi</p></div></div><a class="btn" style="display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;background:#fff;color:#176c50;border:1px solid #176c50;border-radius:999px;margin:0;min-height:36px;padding:5px 10px;font-size:12px;white-space:nowrap;text-decoration:none" href="${esc(stats.telegram_group_url)}" target="_blank" rel="noopener noreferrer" aria-label="Tham gia nhóm Telegram">Tham gia →</a></section>`:''}
  ${memberOverviewMarkup(m,stats,state.meta)}`;
@@ -1495,7 +1512,7 @@ function startTaskResetTimer(){
  const update=()=>{
   if(!active())return;
   const at=Date.now()+offset;
-  el.textContent=taskResetText(at,nextReset);
+  const text=taskResetText(at,nextReset);if(el.textContent!==text)el.textContent=text;
   if(at<nextReset||!Number.isFinite(nextReset)||pending||Date.now()<retryAt||document.hidden)return;
   pending=true;retryAt=Date.now()+60000;
   // Never reset wallet/quotas or navigate away from an active task.

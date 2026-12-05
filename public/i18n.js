@@ -395,6 +395,8 @@
  let language=currentLanguage();
  function translation(v){
   if(Object.prototype.hasOwnProperty.call(translations,v))return translations[v];
+  // Bare numbers, timestamps and punctuation never need dynamic translation.
+  if(!v||/^[\d\s:.,/+–-]+$/.test(v))return null;
   // Câu có tên/số dư được ghép từ dữ liệu thật; chỉ dịch phần giao diện.
   let match=/^Xin chào, (.*) 👋$/.exec(v);
   if(match)return 'Nyob zoo, '+match[1]+' 👋';
@@ -476,6 +478,8 @@
   const parent=node.parentElement;
   if(!parent||parent.closest('script,style,textarea,code,pre,[contenteditable="true"],.captcha,[data-rules-content]'))return;
   let original=originals.get(node);
+  // Fresh Vietnamese text is already in the source language. Only restore tracked translations.
+  if(language==='vi'&&original===undefined)return;
   if(original!==undefined){
    const prev=translation(original.trim());
    const rendered=prev===null?original:original.replace(original.trim(),prev);
@@ -501,6 +505,7 @@
   if(el.nodeType!==1)return;
   const names=['placeholder','aria-label','title','aria-valuetext'];
   let original=attributes.get(el);
+  if(language==='vi'&&!original)return;
   for(const name of names){
    if(!el.hasAttribute(name))continue;
    let value=original?.[name]??el.getAttribute(name);
@@ -560,9 +565,11 @@
   const observer=new MutationObserver(mutations=>{
    for(const change of mutations){
     if(change.type==='childList'){
-     for(const node of change.addedNodes)translateTree(node);
-    }else if(change.type==='characterData')translateText(change.target);
-    else if(change.type==='attributes')translateAttributes(change.target);
+     for(const node of change.addedNodes)if(node.isConnected!==false)translateTree(node);
+    }else if(change.target.isConnected!==false){
+     if(change.type==='characterData')translateText(change.target);
+     else if(change.type==='attributes')translateAttributes(change.target);
+    }
    }
   });
   observer.observe(document.body,{
