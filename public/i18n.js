@@ -411,6 +411,7 @@
    [/^Còn ([\d.,]+)\/([\d.,]+) lượt hôm nay$/,m=>'Hnub no tshuav '+m[1]+'/'+m[2]+' zaug'],
    [/^Còn ([\d.,]+)\/([\d.,]+) lượt cho nhiệm vụ này$/,m=>'Txoj haujlwm no tshuav '+m[1]+'/'+m[2]+' zaug'],
    [/^Đã làm ([\d.,]+) trong ([\d.,]+) lượt$/,m=>'Ua lawm '+m[1]+' ntawm '+m[2]+' zaug'],
+   [/^([\d.,]+) nhiệm vụ$/,m=>m[1]+' txoj haujlwm'],
    [/^([\d.,]+) lượt hoàn thành$/,m=>m[1]+' zaug ua tiav'],
    [/^([\d.,]+) lượt$/,m=>m[1]+' zaug'],
    [/^([\d.,]+)\/([\d.,]+) · Không khả dụng$/,m=>m[1]+'/'+m[2]+' · Siv tsis tau'],
