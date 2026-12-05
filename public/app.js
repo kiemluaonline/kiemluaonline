@@ -1174,7 +1174,7 @@ async function page(view){
  }
 }
 function memberOverviewMarkup(m,stats,meta){
- const balance=Math.max(0,Number(m.balance)||0),min=Number(meta.min_withdraw_lua)||0;
+ const balance=Math.max(0,Number(m.balance)||0),min=Number(stats.min_withdraw_lua??meta.min_withdraw_lua)||0;
  const missing=Math.max(0,min-balance),progress=min>0?Math.min(100,Math.floor(balance/min*100)):0;
  const days=stats.days||[],total=days.reduce((n,d)=>n+Number(d.lua||0),0),peak=Math.max(1,...days.map(d=>Number(d.lua)||0));
  const first=Number(days[0]?.lua||0),last=Number(days[days.length-1]?.lua||0);
@@ -1623,7 +1623,7 @@ async function withdrawals({includeHistory=true,initialData=null}={}){
    ${field('amount','Số Lúa muốn rút','',`type="number" min="${meta.min_withdraw_lua}" step="1" required ${!meta.withdrawals_enabled?'disabled':''}`)}
    <button type="button" class="btn alt withdraw-max-btn" data-action="withdraw-max" ${!meta.withdrawals_enabled?'disabled':''}>Tối đa số dư</button>
  </div>
- <div class="note">Rút tối thiểu 5.000đ • ${meta.lua_per_vnd?fmt(meta.lua_per_vnd)+' Lúa = 1 VNĐ':'Chưa có tỷ giá'} • Số dư: ${fmt(state.me.balance)} Lúa</div>
+ <div class="note">Rút tối thiểu ${fmt(meta.withdrawal_min_vnd||5000)}đ • ${meta.lua_per_vnd?fmt(meta.lua_per_vnd)+' Lúa = 1 VNĐ':'Chưa có tỷ giá'} • Số dư: ${fmt(state.me.balance)} Lúa</div>
  <div class="withdraw-fee-preview" role="status">
    <strong>Phí rút tiền theo mệnh giá</strong>
    <p class="note">Dưới ${fmt(meta.withdrawal_free_from_vnd??25000)}đ: phí ${fmt(meta.withdrawal_fee_vnd??2000)}đ • Từ ${fmt(meta.withdrawal_free_from_vnd??25000)}đ: miễn phí.</p>
@@ -2550,9 +2550,10 @@ async function adminSettings(){
  ${field('checkin_reward','Lúa thưởng điểm danh',s.checkin_reward,'type="number" min="0" max="10000000" required')}
  ${field('referral_reward','Lúa thưởng giới thiệu',s.referral_reward,'type="number" min="0" max="10000000" required')}
  ${field('lua_per_vnd','Bao nhiêu Lúa = 1 VNĐ',s.lua_per_vnd,'type="number" min="0" max="10000000" required')}`)}
- ${group('💸 Rút tiền và đổi thẻ cào','Phí xử lý, ngưỡng miễn phí',`
+ ${group('💸 Rút tiền và đổi thẻ cào','Mức rút tối thiểu, phí xử lý, ngưỡng miễn phí',`
  ${adminToggle('withdrawals_enabled','Cho phép yêu cầu rút',s.withdrawals_enabled,esc)}
- <p class="note">Rút tối thiểu 5.000đ. Cả hai phương thức dùng chung ngưỡng miễn phí; đổi thẻ tính theo từng thẻ. Nhập phí 0 để miễn phí phương thức đó.</p>
+ ${field('withdrawal_min_vnd','Mức rút tối thiểu (VNĐ)',s.withdrawal_min_vnd||'5000','type="number" min="1" max="10000000" step="1" required')}
+ <p class="note">Mức tối thiểu chỉ áp dụng cho yêu cầu chuyển khoản mới. Cả hai phương thức dùng chung ngưỡng miễn phí; đổi thẻ tính theo từng thẻ. Nhập phí 0 để miễn phí phương thức đó.</p>
  ${field('payout_free_from_vnd','Miễn phí từ (VNĐ) – áp dụng cả hai',s.payout_free_from_vnd,'type="number" min="5000" max="10000000" step="1" required')}
  ${field('withdrawal_fee_vnd','Phí rút tiền dưới ngưỡng (VNĐ)',s.withdrawal_fee_vnd,'type="number" min="0" max="10000000" step="1" required')}
  ${field('card_fee_lua','Phí mỗi thẻ dưới ngưỡng (Lúa)',s.card_fee_lua,'type="number" min="0" max="10000000" step="1" required')}
@@ -2975,7 +2976,7 @@ function updatePayoutAccountFields(form){
 function maximumWithdrawLua(balance,rate,minVnd=5000,freeFromVnd=25000,feeVnd=2000){
  if(!Number.isSafeInteger(balance)||balance<=0||!Number.isSafeInteger(rate)||rate<=0)return 0;
  const freeMax=Math.floor(Math.min(balance,1000000000)/rate);
- if(freeMax>=freeFromVnd)return freeMax*rate;
+ if(freeMax>=Math.max(freeFromVnd,minVnd))return freeMax*rate;
  const paidMax=Math.min(freeFromVnd-1,Math.floor(balance/rate)-feeVnd,Math.floor(1000000000/rate)-feeVnd);
  return paidMax>=minVnd?paidMax*rate:0;
 }
@@ -3153,7 +3154,7 @@ app.addEventListener('click',async e=>{
    const max=maximumWithdrawLua(Number(form.dataset.balance),Number(form.dataset.rate),
      Number(form.dataset.minVnd||5000),Number(form.dataset.freeFromVnd||25000),
      Number(form.dataset.feeVnd||2000));
-   if(!max){toast('Số dư chưa đủ rút tối thiểu 5.000đ và phí tương ứng.',true);return;}
+   if(!max){toast('Số dư chưa đủ rút tối thiểu '+fmt(Number(form.dataset.minVnd||5000))+'đ và phí tương ứng.',true);return;}
    const amountInput=form.querySelector('[name="amount"]');
    if(amountInput){amountInput.value=String(max);updateWithdrawalPreview(form);}
    return;

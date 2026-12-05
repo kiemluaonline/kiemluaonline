@@ -426,6 +426,12 @@
    [/^(Đã hoàn thành|Đang chờ duyệt|Bị từ chối|Đang thực hiện) · ([0-9: /,.-]+)$/,m=>(translations[m[1]]||m[1])+' · '+m[2]],
    [/^Không tải được dữ liệu: (.+)$/,m=>'Thauj tsis tau cov ntaub ntawv: '+(translations[m[1]]||m[1])],
   ];
+  dynamic.push(
+   [/^Rút tối thiểu ([\d.,]+)đ(\.?)$/,m=>'Rho nyiaj tsawg kawg '+m[1]+'đ'+m[2]],
+   [/^Rút tối thiểu ([\d.,]+)đ • (.+) • Số dư: ([\d.,]+) Lúa$/,m=>'Rho nyiaj tsawg kawg '+m[1]+'đ • '+(translations[m[2]]||m[2])+' • Tshuav: '+m[3]+' Lúa'],
+   [/^Số dư chưa đủ rút tối thiểu ([\d.,]+)đ và phí tương ứng\.$/,m=>'Cov Lúa seem tsis txaus rho '+m[1]+'đ thiab them tus nqi.'],
+   [/^Mức rút tối thiểu là ([\d.,]+)đ\. Vui lòng nhập số tiền lớn hơn\.$/,m=>'Qhov nyiaj rho tsawg kawg yog '+m[1]+'đ. Thov sau nyiaj ntau dua.']
+  );
   for(const [pattern,render] of dynamic){match=pattern.exec(v);if(match)return render(match);}
   // Các câu chứa số lượng / mã thật không có sẵn trong từ điển cố định.
   const counts=[

@@ -136,6 +136,8 @@ const newLabels=[
 ];
 for(const label of newLabels)assert.notEqual(i18n.translateLabel(label),label,'Missing Hmoob: '+label);
 const dynamicFixtures=[
+ ['Rút tối thiểu 10.000đ','Rho nyiaj tsawg kawg 10.000đ'],
+ ['Số dư chưa đủ rút tối thiểu 30.000đ và phí tương ứng.','Cov Lúa seem tsis txaus rho 30.000đ thiab them tus nqi.'],
  ['Đã sử dụng 1/2 lượt hôm nay','Hnub no twb siv 1/2 zaug lawm'],
  ['Còn 1/3 lượt hôm nay','Hnub no tshuav 1/3 zaug'],
  ['Còn 1/1 lượt cho nhiệm vụ này','Txoj haujlwm no tshuav 1/1 zaug'],
@@ -162,8 +164,8 @@ i18n.setLanguage('hmn');
 for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
- assert.match(html,/\/i18n-extra\.js\?v=20261205-hmoob-ui/);
- assert.match(html,/\/i18n\.js\?v=20261205-hmoob-ui/);
+ assert.match(html,/\/i18n-extra\.js\?v=20261205-withdraw-min/);
+ assert.match(html,/\/i18n\.js\?v=20261205-withdraw-min/);
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');
