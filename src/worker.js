@@ -89,6 +89,11 @@ const id = () => crypto.randomUUID();
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] % 10 + 1;
 const now = () => Date.now();
 const vnDay = (ms = now()) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
+function vnWeekStart(ms=now()){
+ const d=new Date(ms+7*3600000);
+ d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
+ return d.toISOString().slice(0,10);
+}
 const normEmail = v => String(v || '').trim().toLowerCase();
 const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 const int = (v, defaultNum = 0) => /^-?\d+$/.test(String(v)) ? Number(v) : defaultNum;
@@ -1703,16 +1708,19 @@ async function handler(req, env) {
     return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings),min_withdraw_lua:withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd)});
   }
   if (m === 'GET' && p === '/api/task-dashboard') {
-    const me=await auth(req,env),today=vnDay();
-    const [todayLua,linkLua,submittedToday,paidAnnouncements,settings] = await Promise.all([
+    const me=await auth(req,env),at=now(),today=vnDay(at),weekStart=vnWeekStart(at);
+    const weekStartUtc=new Date(Date.parse(weekStart+'T00:00:00+07:00')).toISOString().slice(0,19).replace('T',' ');
+    const weekEndUtc=new Date(Date.parse(weekStart+'T00:00:00+07:00')+7*DAY).toISOString().slice(0,19).replace('T',' ');
+    const [todayLua,linkLua,submittedToday,submittedWeek,paidAnnouncements,settings] = await Promise.all([
       env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type='task' AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
-      env.DB.prepare("SELECT COALESCE(SUM(c.reward),0) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND c.status='approved' AND t.category='link'").bind(me.id).first(),
+      env.DB.prepare("SELECT COALESCE(SUM(w.amount),0) AS n FROM wallet_entries w JOIN task_completions c ON c.id=w.reference_id AND c.user_id=w.user_id JOIN tasks t ON t.id=c.task_id WHERE w.user_id=? AND w.reference_type='task' AND w.amount>0 AND c.status='approved' AND t.category='link'").bind(me.id).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_completions WHERE user_id=? AND status IN ('pending','approved') AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND c.status IN ('pending','approved') AND t.category='link' AND c.created_at>=? AND c.created_at<?").bind(me.id,weekStartUtc,weekEndUtc).first(),
       publicPaidAnnouncements(env),getSettings(env)
     ]);
     return json({
       task_security_notice_vi:settings.task_security_notice_vi,task_security_notice_hmn:settings.task_security_notice_hmn,
-      today_lua:todayLua.n,link_lua:linkLua.n,submitted_today:submittedToday.n,
+      today_lua:todayLua.n,link_lua:linkLua.n,submitted_today:submittedToday.n,submitted_week:submittedWeek.n,week_start:weekStart,server_now:at,
       next_reset_at:Date.parse(today+'T00:00:00+07:00')+DAY,
       ip:clientIP(req),device_code:await deviceCode(req,env),device_registered:Boolean(browserDeviceId(req)),
       // Thẻ thanh toán chỉ công khai khoản đã chi từ 5.000đ trở lên theo ngưỡng công khai cố định, độc lập với mức rút mới.

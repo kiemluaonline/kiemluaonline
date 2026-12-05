@@ -427,6 +427,9 @@ assert.equal((await call('/api/public-paid-announcements','GET',undefined,'')).s
 assert.deepEqual((await call('/api/public-paid-announcements','GET',undefined,cookie)).data.recent_payments,[],
  'Payment feed starts empty: no manufactured payouts');
 assert.equal(typeof beforePayment.data.submitted_today,'number');
+assert.equal(typeof beforePayment.data.submitted_week,'number');
+assert.equal(new Date(beforePayment.data.week_start+'T00:00:00Z').getUTCDay(),1);
+assert.ok(Number.isFinite(beforePayment.data.server_now));
 const referralMe=await call('/api/me','GET',undefined,refCookie);
 assert.equal(referralMe.data.balance,25);
 const checkin=await call('/api/checkin','POST',{},cookie,'203.0.113.10');assert.equal(checkin.status,200);
@@ -572,6 +575,7 @@ for(const [type,amount] of [['withdraw_refund',11500],['card_redemption_refund',
 const afterRefundDashboard=await call('/api/task-dashboard','GET',undefined,cookie);
 assert.equal(afterRefundDashboard.status,200);
 assert.equal(afterRefundDashboard.data.today_lua,dashboard.data.today_lua+400,'Only newly earned task rewards count, not other rewards or refunds');
+assert.equal(afterRefundDashboard.data.link_lua,dashboard.data.link_lua,'Unlinked task ledger entry, referral, shop and refunds cannot inflate Link earnings');
 assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.days.at(-1).lua,overviewBeforeRefund.data.days.at(-1).lua+1100,'Overview keeps its separate all-earned rewards statistic');
 const statsMeAfter=(await call('/api/me','GET',undefined,cookie)).data;
 assert.equal(statsMeAfter.balance,statsBalance+18600,'Refunds still restore spendable balance');
@@ -595,9 +599,38 @@ sqlite.prepare("DELETE FROM wallet_entries WHERE user_id=? AND id LIKE 'daily-ea
 assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance);
 const taskStatsUI=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const totalCard=taskStatsUI.slice(taskStatsUI.indexOf('function taskDashboardCard('),taskStatsUI.indexOf('class="task-security-card"',taskStatsUI.indexOf('function taskDashboardCard('))>0?taskStatsUI.indexOf('class="task-security-card"',taskStatsUI.indexOf('function taskDashboardCard(')):taskStatsUI.indexOf('function taskDashboardCard(')+1000);
-assert.ok(totalCard.includes('☑ TỔNG LÚA</span><strong>${fmt(state.me.balance)} Lúa'));
-assert.ok(!totalCard.includes('fmt(d.link_lua)'));
-console.log('PASS: daily task rewards only, total Lua reads wallet balance, other earnings chart and history preserved.');
+assert.ok(totalCard.includes('☑ TỔNG LÚA VƯỢT LINK'));
+assert.ok(totalCard.includes('fmt(d.link_lua)'));
+assert.ok(!totalCard.includes('fmt(state.me.balance)'));
+assert.ok(totalCard.includes('fmt(d.submitted_week)'));
+assert.ok(totalCard.includes('taskWeekLabel(d.week_start)'));
+assert.ok(totalCard.includes('taskVietnamClock'));
+{
+ const worker=readFileSync(new URL('../src/worker.js',import.meta.url),'utf8');
+ const week=new Function(worker.slice(worker.indexOf('function vnWeekStart('),worker.indexOf('const normEmail'))+'\nreturn vnWeekStart;')();
+ assert.equal(week(Date.parse('2026-12-06T16:59:59Z')),'2026-11-30');
+ assert.equal(week(Date.parse('2026-12-06T17:00:00Z')),'2026-12-07');
+ assert.equal(week(Date.parse('2027-01-01T00:00:00Z')),'2026-12-28');
+ const funcs=new Function(taskStatsUI.slice(taskStatsUI.indexOf('function taskWeekLabel('),taskStatsUI.indexOf('function taskDashboardCard('))+'\nreturn {taskWeekLabel,taskVietnamClock};')();
+ assert.equal(funcs.taskWeekLabel('2026-06-06'),'Từ 6/6/2026');
+ assert.equal(funcs.taskVietnamClock(Date.parse('2026-12-06T17:00:00Z')),'00:00:00');
+ const linkTask=sqlite.prepare("SELECT id FROM tasks WHERE category='link' LIMIT 1").get().id;
+ const before=await call('/api/task-dashboard','GET',undefined,cookie);
+ const start=Date.parse(before.data.week_start+'T00:00:00+07:00');
+ const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
+ const insert=sqlite.prepare('INSERT INTO task_completions(id,user_id,task_id,period_key,status,reward,created_at) VALUES(?,?,?,?,?,?,?)');
+ for(const [key,status,time] of [['previous','pending',start-1000],['pending','pending',start],['approved','approved',start],['no-credit','approved',start],['rejected','rejected',start],['next','pending',start+7*86400000]]){
+  const id='week-stat-fixture-'+key;insert.run(id,statsUser,linkTask,id,status,999,utc(time));
+ }
+ statsInsert.run('week-stat-fixture-credit',statsUser,137,'Fixture actual reward','task','week-stat-fixture-approved');
+ const result=await call('/api/task-dashboard','GET',undefined,cookie);
+ assert.equal(result.data.submitted_week,before.data.submitted_week+3);
+ assert.equal(result.data.link_lua,before.data.link_lua+137,'Actual ledger reward, not configured or uncredited amount');
+ sqlite.prepare("DELETE FROM wallet_entries WHERE id='week-stat-fixture-credit'").run();
+ sqlite.prepare("DELETE FROM task_completions WHERE id LIKE 'week-stat-fixture-%'").run();
+ assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,statsBalance);
+}
+console.log('PASS: daily task rewards, actual Link earnings, weekly boundaries and wallet history preserved.');
 // Chỉ rút qua ngân hàng (BVBank cũng hỗ trợ số tài khoản có chữ).
 // Form cũ và API giả mạo phương thức ZaloPay phải bị từ chối, không trừ ví.
 const invalidZaloPhone=await call('/api/withdrawals','POST',{
