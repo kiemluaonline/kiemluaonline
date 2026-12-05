@@ -145,6 +145,7 @@ const dynamicFixtures=[
  ['Còn 1/1 lượt cho nhiệm vụ này','Txoj haujlwm no tshuav 1/1 zaug'],
  ['Đã làm 2 trong 3 lượt','Ua lawm 2 ntawm 3 zaug'],
  ['12 lượt hoàn thành','12 zaug ua tiav'],
+ ['111 nhiệm vụ','111 txoj haujlwm'],
  ['Hạng của bạn: #3','Koj qib: #3'],
  ['5 phút trước','5 feeb dhau los'],
  ['Sắp bắt đầu · Đang hiển thị','Yuav pib sai sai · Tab tom qhia'],
@@ -166,8 +167,8 @@ i18n.setLanguage('hmn');
 for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
- assert.match(html,/\/i18n-extra\.js\?v=20261205-perf/);
- assert.match(html,/\/i18n\.js\?v=20261205-perf/);
+ assert.match(html,/\/i18n-extra\.js\?v=20261206-race-clear/);
+ assert.match(html,/\/i18n\.js\?v=20261206-race-clear/);
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');

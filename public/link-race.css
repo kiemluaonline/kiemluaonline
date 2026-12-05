@@ -12,14 +12,24 @@
 .tl-switch-on,.tl-admin-switch input:checked~.tl-switch-state .tl-switch-off{display:none}
 .tl-admin-switch input:checked~.tl-switch-state .tl-switch-on{display:inline}
 .card.tl-race{padding:0;overflow:hidden;margin:12px 0 16px;border-radius:16px}
-.tl-race-head{padding:16px 12px;text-align:center;background:linear-gradient(145deg,#174f3b,#176a4a);color:#fff}
-.tl-race-head>span{font-size:11px;font-weight:700;letter-spacing:1px;color:#f6d77c}
-.tl-race-head h3{color:#fff;font-size:20px;margin:5px 0}
-.tl-race-head p{color:#e1eee7;font-size:12px;margin:4px 0 8px}
-.tl-race-head>strong{font-size:12px;color:#f6d77c}
-.tl-race-clock{margin:10px auto 0;padding:8px 12px;max-width:210px;border-radius:10px;background:#ffffff19}
-.tl-race-clock small{display:block;color:#e1eee7;font-size:11px}
-.tl-race-clock b{font-variant-numeric:tabular-nums;font-size:20px;color:#fff}
+.tl-race-head{padding:12px;border-bottom:1px solid #829a8433}
+.tl-race-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tl-race-head h3{font-size:18px;margin:0;color:inherit}
+.tl-race-heading>strong{font-size:12px;color:#16865c}
+.tl-race-head p{font-size:12px;margin:6px 0;opacity:.8}
+.tl-race-clock{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#829a8412}
+.tl-race-clock small{display:block;font-size:11px;opacity:.8}
+.tl-race-clock b{font-variant-numeric:tabular-nums;font-size:20px;color:inherit}
+.tl-race-list-title{font-size:14px;margin:0 0 2px}
+.tl-race-body .tl-race-row{padding:10px 8px;border:1px solid #829a8429;border-radius:10px;background:#829a8408}
+.tl-race-body .tl-race-place-1{background:#dca02217}
+.tl-race-body .tl-race-place-2{background:#8996a518}
+.tl-race-body .tl-race-place-3{background:#bb844b16}
+.tl-race-body .tl-race-person>strong{font-size:14px;line-height:1.35}
+.tl-race-body .tl-race-person>small{font-size:12px}
+.tl-race-body .tl-race-you{display:inline;font-weight:normal;font-size:11px}
+.tl-race-body .tl-race-prize{font-size:15px;background:transparent;padding:2px;color:#16865c}
+html[data-theme="dark"] .tl-race-heading>strong,html[data-theme="dark"] .tl-race-body .tl-race-prize{color:#83dab0}
 .tl-race-body,.tl-race-admin-results{padding:12px;display:grid;gap:8px}
 .tl-race-body>.note{margin:0;text-align:center;font-size:11px}
 .tl-race-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #829a8429;min-width:0}
