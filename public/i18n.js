@@ -426,7 +426,7 @@
    [/^Còn ([\d.,]+) hồ sơ Link trong kỳ chờ duyệt\. Xử lý hết trước khi chốt\. Trao đúng một lần, không tự động chạy\.$/,m=>'Tseem muaj '+m[1]+' ntaub ntawv Link hauv lub caij tos kuaj. Kuaj kom tag ua ntej kaw. Muab nqi zog ib zaug xwb, tsis khiav tsis siv neeg.'],
    [/^Đã trao ([\d.,]+) Lúa cho ([\d.,]+) thành viên\.$/,m=>'Muab '+m[1]+' Lúa rau '+m[2]+' tus tswv cuab lawm.'],
    [/^([0-9: /,–.-]+) \(giờ Việt Nam\)$/,m=>m[1]+' (sijhawm Nyab Laj)'],
-   [/^((?:Sắp bắt đầu|Đang diễn ra|Đã kết thúc · Chờ trao thưởng|Đã trao thưởng|Bản nháp|Chưa thiết lập)) · (Đang hiển thị|Đang ẩn)$/,m=>(translations[m[1]]||m[1])+' · '+(translations[m[2]]||m[2])],
+   [/^((?:Sắp bắt đầu|Đang diễn ra|Đang tạm dừng|Đã kết thúc · Chờ trao thưởng|Đã trao thưởng|Bản nháp|Chưa thiết lập)) · (Đang hiển thị|Đang ẩn)$/,m=>(translations[m[1]]||m[1])+' · '+(translations[m[2]]||m[2])],
    [/^([^@\s]+@[^@\s]+) · ([\d.,]+) lượt$/,m=>m[1]+' · '+m[2]+' zaug'],
    [/^([◷✓⚠⛔🔒▶] ?)(Đã hoàn thành|Đang chờ duyệt|Bị từ chối|Đang thực hiện|Không khả dụng|Làm nhiệm vụ|Bắt đầu \/ Tiếp tục xác nhận|Thực hiện qua liên kết|Theo hướng dẫn)$/,m=>m[1]+(translations[m[2]]||m[2])],
    [/^(Đã hoàn thành|Đang chờ duyệt|Bị từ chối|Đang thực hiện) · ([0-9: /,.-]+)$/,m=>(translations[m[1]]||m[1])+' · '+m[2]],
