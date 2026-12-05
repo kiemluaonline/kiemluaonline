@@ -1117,7 +1117,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance');if(balance)balance.textContent='🌾 '+fmt(fresh.balance)+' Lúa';
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;if(view==='race-link')startRaceClock(root);if(view==='tasks')startTaskClock();
+  root.innerHTML=html;root.dataset.renderedView=view;if(view==='race-link')startRaceClock(root);if(view==='tasks')startTaskResetTimer();
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1286,8 +1286,11 @@ function taskWeekLabel(day){
  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day||''));
  return m?'Từ '+Number(m[3])+'/'+Number(m[2])+'/'+m[1]:'—';
 }
-function taskVietnamClock(ms){
- return new Date(ms+7*3600000).toISOString().slice(11,19);
+function taskResetText(at,resetAt){
+ if(!Number.isFinite(at)||!Number.isFinite(resetAt))return '--:--:--';
+ const seconds=Math.max(0,Math.ceil((resetAt-at)/1000));
+ const h=String(Math.floor(seconds/3600)).padStart(2,'0'),m=String(Math.floor(seconds%3600/60)).padStart(2,'0'),s=String(seconds%60).padStart(2,'0');
+ return h+':'+m+':'+s;
 }
 function taskDashboardCard(d,quotas={}){
  return `<div class="task-dashboard">
@@ -1295,7 +1298,7 @@ function taskDashboardCard(d,quotas={}){
     <div class="card task-stat"><span>🌾 LÚA HÔM NAY</span><strong id="taskTodayLua">+${fmt(d.today_lua)} Lúa</strong></div>
     <div class="card task-stat"><span>☑ TỔNG LÚA VƯỢT LINK</span><strong id="taskLinkLua">${fmt(d.link_lua)} Lúa</strong></div>
     <div class="card task-stat task-stat-week"><span>✓ NHIỆM VỤ ĐÃ GỬI</span><strong id="taskSubmittedWeek">${d.submitted_week==null?'—':fmt(d.submitted_week)+' lượt'}</strong><small id="taskWeekStart">${esc(taskWeekLabel(d.week_start))}</small></div>
-    <div class="card task-stat"><span>↻ GIỜ VIỆT NAM</span><strong id="taskVietnamClock" data-server-now="${Number(d.server_now)||Date.now()}" data-reset-at="${Number(d.next_reset_at)}">${taskVietnamClock(Number(d.server_now)||Date.now())}</strong></div>
+    <div class="card task-stat"><span>↻ ĐỔI NGÀY SAU</span><strong id="taskResetCountdown" data-server-now="${Number(d.server_now)||Date.now()}" data-reset-at="${Number(d.next_reset_at)}">${taskResetText(Number(d.server_now)||Date.now(),Number(d.next_reset_at))}</strong></div>
   </div>
   <section class="card task-device-card task-security-compact" aria-label="Bảo vệ chống gian lận">
    <h3 class="task-security-title">🛡️ Bảo vệ chống gian lận</h3>
@@ -1482,8 +1485,8 @@ async function detectPublicIPv4(button,silent=false){
  }
 }
 
-function startTaskClock(){
- const el=document.getElementById('taskVietnamClock');
+function startTaskResetTimer(){
+ const el=document.getElementById('taskResetCountdown');
  if(!el||el.dataset.running==='1')return;
  el.dataset.running='1';
  const root=el.closest('.task-stats'),userId=state.me?.user?.id;
@@ -1492,13 +1495,14 @@ function startTaskClock(){
  const update=()=>{
   if(!active())return;
   const at=Date.now()+offset;
-  el.textContent=taskVietnamClock(at);
+  el.textContent=taskResetText(at,nextReset);
   if(at<nextReset||!Number.isFinite(nextReset)||pending||Date.now()<retryAt||document.hidden)return;
   pending=true;retryAt=Date.now()+60000;
   // Never reset wallet/quotas or navigate away from an active task.
   api('/api/task-dashboard').then(d=>{
    if(!active())return;
    offset=Number(d.server_now)-Date.now();nextReset=Number(d.next_reset_at);
+   el.textContent=taskResetText(Date.now()+offset,nextReset);
    const set=(id,value)=>{const node=root.querySelector('#'+id);if(node)node.textContent=value;};
    set('taskTodayLua','+'+fmt(d.today_lua)+' Lúa');
    set('taskLinkLua',fmt(d.link_lua)+' Lúa');
