@@ -29,7 +29,7 @@ export function memberRaceCard(d,{esc,fmt}){
  <div class="tl-race-body">${d.phase==='paused'?'<p class="note">Đua Top đang tạm dừng. Nhiệm vụ gửi trong thời gian này không tính vào Đua Top; Lúa nhiệm vụ vẫn nhận bình thường.</p>':''}<h3 class="tl-race-list-title">Bảng xếp hạng</h3>
  ${rows.map(r=>`<div class="tl-race-row tl-race-place-${Number(r.rank)} ${r.self?'is-self':''}"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.name)}${r.self?' <small class="tl-race-you">(Bạn)</small>':''}</strong><small>${fmt(r.n)} nhiệm vụ</small></div>${r.prize?`<b class="tl-race-prize">${fmt(r.prize)}đ</b>`:''}</div>`).join('')}
  ${d.mine?`<p class="note">Hạng của bạn: #${fmt(d.mine)}</p>`:''}<p class="note">Chỉ tính Link gửi trong kỳ và đã duyệt trước khi chốt. Đồng lượt: ai đạt số lượt sớm hơn xếp trên; trùng thời điểm dùng mã tài khoản. Tài khoản thử nghiệm đã loại trừ và tài khoản bị khóa không tính.</p>
- <button type="button" class="btn alt sm" data-go="race-link">Cập nhật bảng xếp hạng</button></div></section>`;
+ </div></section>`;
 }
 export function startRaceClock(root){
  const el=root.querySelector('[data-race-target]');if(!el)return;

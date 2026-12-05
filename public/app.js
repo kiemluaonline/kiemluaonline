@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-sidebar';
+import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-live';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
@@ -989,6 +989,7 @@ function syncSidebarSelection(view){
 }
 let adminNoticeTimer=null;
 function renderShell(){
+ stopRaceAutoRefresh();
  clearGmailTaskContext();
  if(adminNoticeTimer!==null){clearInterval(adminNoticeTimer);adminNoticeTimer=null;}
  document.body.classList.remove('task-result-open');
@@ -1122,8 +1123,42 @@ function closeOverviewNotice(){
  }
  root.innerHTML='';
 }
+let raceAutoRefreshStop=null;
+function stopRaceAutoRefresh(){
+ raceAutoRefreshStop?.();
+ raceAutoRefreshStop=null;
+}
+function startRaceAutoRefresh(root,initialHtml,current){
+ stopRaceAutoRefresh();
+ let active=true,busy=false,lastHtml=initialHtml;
+ const live=()=>active&&current()&&root.isConnected;
+ const stop=()=>{
+  active=false;clearInterval(timer);
+  document.removeEventListener('visibilitychange',onVisible);
+ };
+ async function refresh(){
+  if(!live()){stop();return;}
+  if(document.hidden||busy)return;
+  busy=true;
+  try{
+   const html=await raceLinkPage();
+   if(!live()||document.hidden)return;
+   // Compare original markup, not live DOM modified by the clock or translation.
+   if(html!==lastHtml){root.innerHTML=html;lastHtml=html;startRaceClock(root);}
+  }catch(e){
+   // Route authentication failures through the existing account checks.
+   // A transient network failure keeps the last confirmed ranking.
+   if(live()&&(e.status===401||e.status===403)){stopRaceAutoRefresh();await navigate('race-link');}
+  }finally{busy=false;}
+ }
+ function onVisible(){if(!document.hidden)refresh().catch(()=>{});}
+ const timer=setInterval(()=>refresh().catch(()=>{}),60000);
+ document.addEventListener('visibilitychange',onVisible);
+ raceAutoRefreshStop=stop;
+}
 let navigationSequence=0;
 async function navigate(view,{checkedMe=false}={}){
+ stopRaceAutoRefresh();
  clearGmailTaskContext();
  const user=state.me?.user;if(!user)return;
  // Existing card actions and old menu links keep opening the correct method.
@@ -1161,7 +1196,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance'),balanceText='🌾 '+fmt(fresh.balance)+' Lúa';if(balance&&balance.textContent!==balanceText)balance.textContent=balanceText;
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;if(top&&top.textContent!==nextTitle)top.textContent=nextTitle;if(view==='race-link')startRaceClock(root);if(view==='tasks')startTaskResetTimer();
+  root.innerHTML=html;root.dataset.renderedView=view;if(top&&top.textContent!==nextTitle)top.textContent=nextTitle;if(view==='race-link'){startRaceClock(root);startRaceAutoRefresh(root,html,current);}if(view==='tasks')startTaskResetTimer();
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
