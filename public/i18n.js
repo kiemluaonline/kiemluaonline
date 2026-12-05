@@ -285,6 +285,9 @@
   "☑ TỔNG LÚA": "☑ TAG NRHO LÚA TSHUAV",
   "☑ TỔNG LÚA LINK ĐÃ DUYỆT": "☑ TAG NRHO LÚA LINK TAU POM ZOO",
   "✓ NHIỆM VỤ ĐÃ GỬI HÔM NAY": "✓ COV HAUJLWM XA HNUB NO",
+  "☑ TỔNG LÚA VƯỢT LINK": "☑ TAG NRHO LÚA UA LINK TIAV",
+  "✓ NHIỆM VỤ ĐÃ GỬI": "✓ COV HAUJLWM XA LAWM",
+  "↻ GIỜ VIỆT NAM": "↻ SIJHAWM NYAB LAJ",
   "↻ ĐỔI NGÀY SAU": "↻ HLOOV HNUB TOM NTEJ",
   "Mỗi Lúa đều có nguồn gốc rõ ràng, được lưu vào lịch sử.": "Txhua Lúa muaj qhov twg los meej thiab raug khaws rau keeb kwm.",
   "Tham gia nhiệm vụ và theo dõi số dư của bạn. Phần thưởng chỉ phát sinh từ nhiệm vụ hợp lệ.": "Koom cov haujlwm thiab saib koj qhov tshuav. Tsuas tau nqi zog rau haujlwm uas raug lees paub.",
@@ -427,6 +430,7 @@
    [/^Không tải được dữ liệu: (.+)$/,m=>'Thauj tsis tau cov ntaub ntawv: '+(translations[m[1]]||m[1])],
   ];
   dynamic.push(
+   [/^Từ (\d{1,2}\/\d{1,2}\/\d{4})$/,m=>'Txij '+m[1]],
    [/^Rút tối thiểu ([\d.,]+)đ(\.?)$/,m=>'Rho nyiaj tsawg kawg '+m[1]+'đ'+m[2]],
    [/^Rút tối thiểu ([\d.,]+)đ • (.+) • Số dư: ([\d.,]+) Lúa$/,m=>'Rho nyiaj tsawg kawg '+m[1]+'đ • '+(translations[m[2]]||m[2])+' • Tshuav: '+m[3]+' Lúa'],
    [/^Số dư chưa đủ rút tối thiểu ([\d.,]+)đ và phí tương ứng\.$/,m=>'Cov Lúa seem tsis txaus rho '+m[1]+'đ thiab them tus nqi.'],

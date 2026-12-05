@@ -126,6 +126,7 @@ console.log('PASS: Hmoob covers shopping, order states, Admin reasons, terms and
 
 // Newly added interface labels and dynamic values (no production data).
 const newLabels=[
+ '☑ TỔNG LÚA VƯỢT LINK','✓ NHIỆM VỤ ĐÃ GỬI','↻ GIỜ VIỆT NAM',
  'Đua Top','Đua Top Link','Đua Top App','Đua Top Mua Sắm','Sắp bắt đầu','Chưa mở','Cập nhật bảng xếp hạng',
  'Lưu cấu hình Đua Top','Hiển thị Đua Top App','Lưu danh sách Đua Top','Bật','Tắt','Chốt và trao thưởng',
  '▣ Số dư khả dụng','Thu nhập 7 ngày gần nhất','Tổng thu nhập','Nhiệm vụ gần đây','Đang chờ duyệt',
@@ -136,6 +137,7 @@ const newLabels=[
 ];
 for(const label of newLabels)assert.notEqual(i18n.translateLabel(label),label,'Missing Hmoob: '+label);
 const dynamicFixtures=[
+ ['Từ 6/6/2026','Txij 6/6/2026'],
  ['Rút tối thiểu 10.000đ','Rho nyiaj tsawg kawg 10.000đ'],
  ['Số dư chưa đủ rút tối thiểu 30.000đ và phí tương ứng.','Cov Lúa seem tsis txaus rho 30.000đ thiab them tus nqi.'],
  ['Đã sử dụng 1/2 lượt hôm nay','Hnub no twb siv 1/2 zaug lawm'],
@@ -164,8 +166,8 @@ i18n.setLanguage('hmn');
 for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
- assert.match(html,/\/i18n-extra\.js\?v=20261205-withdraw-min/);
- assert.match(html,/\/i18n\.js\?v=20261205-withdraw-min/);
+ assert.match(html,/\/i18n-extra\.js\?v=20261205-link-week/);
+ assert.match(html,/\/i18n\.js\?v=20261205-link-week/);
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');
