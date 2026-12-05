@@ -1019,10 +1019,42 @@ function rememberMenu(view){
 }
 function overviewNoticeKey(user){return 'tram-lua.overview-notice.v1.'+user.id;}
 let overviewNoticePending=false;
+const communitySeen=new Map();
+function communityNoticeKey(user){return 'tram-lua.community-notice.v1.'+user.id;}
+function communityNoticeStamp(n){return n.revision+':'+(n.frequency==='once'?'once':n.day);}
+function communityNoticeDue(user,n){
+ if(!n)return false;
+ const key=communityNoticeKey(user),stamp=communityNoticeStamp(n);
+ try{if(localStorage.getItem(key)===stamp)return false;}catch{}
+ return communitySeen.get(key)!==stamp;
+}
+function communityNoticeMarkup(n,preview=false){
+ const tone=['green','gold','blue'].includes(n.tone)?n.tone:'green';
+ return '<div class="modal-cover overview-notice-cover community-notice-cover"><section class="modal overview-notice community-notice community-tone-'+tone+'" role="dialog" aria-modal="true" aria-labelledby="overview-notice-title"><header class="overview-notice-head"><span class="overview-notice-mark" aria-hidden="true">📢</span><div><h3 id="overview-notice-title">'+esc(n.title||'Thông báo từ Admin')+'</h3>'+(preview?'<p>Xem trước • Chưa gửi</p>':'<p>🌾 Trạm Có Lúa</p>')+'</div></header><p class="community-notice-body">'+esc(n.body||'')+'</p>'+(n.share?'<button type="button" class="btn alt community-share" data-action="community-share">'+esc(n.shareLabel||'Sao chép link giới thiệu')+'</button><p class="community-copy-status note" role="status"></p>':'')+'<button type="button" class="btn overview-notice-action" data-action="ack-community-notice">'+esc(n.ack||'Đã hiểu')+'</button></section></div>';
+}
+function openCommunityNotice(n,user=null){
+ const root=document.getElementById('modal-root');if(!root||root.children.length)return false;
+ root.innerHTML=communityNoticeMarkup(n,!user);
+ if(user){
+  const key=communityNoticeKey(user),stamp=communityNoticeStamp(n);
+  communitySeen.set(key,stamp);try{localStorage.setItem(key,stamp);}catch{}
+ }
+ root.querySelector('[data-action="ack-community-notice"]')?.focus({preventScroll:true});
+ return true;
+}
+function closeCommunityNotice(){
+ const root=document.getElementById('modal-root');if(!root?.querySelector('.community-notice-cover'))return;
+ root.innerHTML='';
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&document.querySelector('#modal-root .community-notice-cover')){e.preventDefault();closeCommunityNotice();}
+});
 function showOverviewNotice(){
  const user=state.me?.user;
- if(!overviewNoticePending||user?.role!=='member'||state.view!=='overview'||new URLSearchParams(location.search).has('link_return'))return;
+ if(!overviewNoticePending||user?.role!=='member'||state.view!=='overview'||state.returnChallenge||['link_return','link_session','return_attempt'].some(k=>new URLSearchParams(location.search).has(k)))return;
  const root=document.getElementById('modal-root');if(!root||root.children.length)return;
+ const community=state.communityNotice;
+ if(communityNoticeDue(user,community)&&openCommunityNotice(community,user)){overviewNoticePending=false;return;}
  try{if(Number(localStorage.getItem(overviewNoticeKey(user)))>Date.now()){overviewNoticePending=false;return;}}catch{}
  overviewNoticePending=false;
  root.innerHTML=`<div class="modal-cover overview-notice-cover"><section class="modal overview-notice" role="dialog" aria-modal="true" aria-labelledby="overview-notice-title">
@@ -1169,6 +1201,10 @@ function memberOverviewMarkup(m,stats,meta){
 async function overview(){
  const m=state.me;
  const [stats,shoppingAlerts,orderAlerts]=await Promise.all([api('/api/member-overview'),api('/api/shop/alerts').catch(()=>({unread:0})),api('/api/shop/orders/alerts').catch(()=>({unread:0}))]);
+ if(state.me?.user?.id===m.user.id&&state.view==='overview'){
+  state.communityNotice=stats.announcement_popup||null;
+  if(typeof stats.announcement==='string')state.meta.announcement=stats.announcement;
+ }
  return `
  ${orderAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">📦</span><div><strong>${orderAlerts.unread} đơn mua sắm vừa cập nhật!</strong><p>Kiểm tra trạng thái và lịch sử nhận Lúa trong Đơn hàng & Lúa.</p></div><button type="button" class="btn sm" data-go="shop-orders">Xem đơn →</button></div>`:''}
  ${shoppingAlerts.unread?`<div class="shop-notice shop-notice-ready" role="status"><span class="shop-notice-emoji">🎉</span><div><strong>Bạn có ${shoppingAlerts.unread} yêu cầu mua sắm đã cập nhật!</strong><p>Xem lịch sử yêu cầu và vào trang trưng bày TikTok.</p></div><button type="button" class="btn sm" data-go="shop">Xem yêu cầu →</button></div>`:''}
@@ -2490,10 +2526,22 @@ async function adminSettings(){
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
  ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
- ${group('⚙️ Thiết lập chung','Tên website, đăng ký, thông báo',`
+ ${group('⚙️ Thiết lập chung','Tên website, đăng ký',`
  ${field('site_name','Tên website',s.site_name,'required')}
- <div class="field"><label for="announcement">Thông báo thành viên</label><textarea name="announcement" id="announcement">${esc(s.announcement)}</textarea></div>
  ${adminToggle('signup_enabled','Cho phép đăng ký',s.signup_enabled,esc)}`)}
+ ${group('📢 Thông báo thành viên','Gửi chung qua chuông và popup Tổng quan',`
+ ${adminToggle('announcement_popup_enabled','Hiện popup tại Tổng quan',s.announcement_popup_enabled,esc)}
+ ${field('announcement_popup_title','Tiêu đề',s.announcement_popup_title,'maxlength="100" required')}
+ <div class="field"><label for="announcement">Nội dung thông báo</label><textarea name="announcement" id="announcement" rows="6" maxlength="1000">${esc(s.announcement||"Hiện tại Admin đang rất cần 100 thành viên làm nhiệm vụ đều đặn mỗi ngày để duy trì và phát triển cộng đồng Trạm Có Lúa.\n\nAdmin rất mong mọi người giới thiệu thêm bạn bè, người thân cùng tham gia. Khi cộng đồng hoạt động ổn định, Admin sẽ có thêm điều kiện mở rộng nguồn nhiệm vụ, duy trì rate hấp dẫn và tổ chức chương trình đua top.\n\nKhông nạp tiền – Tham gia hoàn toàn miễn phí.\n💚 Cảm ơn mọi người đã đồng hành!")}</textarea></div>
+ ${select('announcement_popup_tone','Màu chủ đạo',[['green','Xanh lúa'],['gold','Vàng lúa'],['blue','Xanh dương']],s.announcement_popup_tone)}
+ ${select('announcement_popup_frequency','Tần suất',[['daily','Tối đa một lần/ngày'],['once','Một lần mỗi thông báo']],s.announcement_popup_frequency)}
+ ${field('announcement_popup_start','Ngày bắt đầu (giờ Việt Nam)',s.announcement_popup_start,'type="date"')}
+ ${field('announcement_popup_end','Ngày kết thúc (bao gồm ngày này)',s.announcement_popup_end,'type="date"')}
+ ${adminToggle('announcement_popup_share','Hiện nút sao chép website',s.announcement_popup_share,esc)}
+ ${field('announcement_popup_share_label','Tên nút chia sẻ',s.announcement_popup_share_label,'maxlength="60"')}
+ ${field('announcement_popup_ack','Tên nút đóng',s.announcement_popup_ack,'maxlength="60" required')}
+ <p class="note">Để trống ngày nếu không giới hạn. Nội dung được lưu vào thông báo chung của chuông; công tắc và lịch chỉ điều khiển popup. Xóa nội dung nếu muốn ẩn cả chuông. Mỗi trình duyệt ghi nhớ theo tài khoản; thông báo mới được hiện lại.</p>
+ <button type="button" class="btn alt" data-action="preview-community-notice">Xem trước thông báo</button>`)}
  ${group('💬 Cộng đồng Telegram','Bật/tắt và quản lý liên kết mời nhóm',`
  ${adminToggle('telegram_group_enabled','Hiển thị nút tham gia Telegram',s.telegram_group_enabled,esc)}
  ${field('telegram_group_url','Liên kết mời nhóm Telegram',s.telegram_group_url||'','type="url" maxlength="300" placeholder="https://t.me/+..."')}
@@ -3175,6 +3223,17 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='retry-link-return'){await processLinkReturn();return;}
   if(act==='exit-retired-link-return'){el.disabled=true;await exitRetiredLinkReturn();return;}
   if(act==='leave-link-return'){await leaveLinkReturn();return;}
+  if(act==='ack-community-notice'){closeCommunityNotice();if(state.me?.user.role==='member')checkApprovedTaskPopups().catch(()=>{});return;}
+  if(act==='community-share'){
+   const status=el.parentElement.querySelector('.community-copy-status');
+   try{await navigator.clipboard.writeText(location.origin+'/');if(status)status.textContent='Đã sao chép liên kết.';}
+   catch{if(status)status.textContent='Sao chép liên kết: '+location.origin+'/';}return;
+  }
+  if(act==='preview-community-notice'){
+   if(state.me?.user.role!=='admin')return;
+   const form=el.closest('form'),b=Object.fromEntries(new FormData(form));
+   openCommunityNotice({title:b.announcement_popup_title,body:b.announcement,tone:b.announcement_popup_tone,share:b.announcement_popup_share==='1',shareLabel:b.announcement_popup_share_label,ack:b.announcement_popup_ack});return;
+  }
   if(act==='ack-overview-notice'){closeOverviewNotice();checkApprovedTaskPopups().catch(()=>{});return;}
   if(act==='close-task-result'){closeTaskResultModal();setTimeout(()=>checkApprovedTaskPopups().catch(()=>{}),0);return;}
   if(act==='close-modal'){clearGmailTaskContext();state.attempt=null;document.getElementById('modal-root').innerHTML='';return;}
@@ -3491,7 +3550,7 @@ app.addEventListener('submit',async e=>{
   if(kind==='race-catalog-save'){await api('/api/admin/link-race?catalog=1','PUT',b);toast('Đã lưu danh sách Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-save'){await api('/api/admin/link-race','PUT',b);toast('Đã lưu cấu hình Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao '+fmt(result.total)+' Lúa cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
-  if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast('Đã lưu cài đặt.');await navigate('admin-settings');}
+  if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast(Object.hasOwn(b,'announcement')?'Đã lưu thông báo thành viên.':'Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-identity'){
     await api('/api/admin/link-sources/identity','POST',b);toast('Đã lưu mã và tên nguồn.');await navigate('admin-sources');reopenSource(b.id);return;
   }

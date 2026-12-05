@@ -1807,6 +1807,15 @@ body.task-result-open{overflow:hidden}
 .overview-notice-head{display:flex;align-items:center;gap:9px;padding-bottom:10px;border-bottom:1px solid #dce8d9}
 .overview-notice-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:11px;background:linear-gradient(145deg,#16764f,#3fa374);color:#ffe49a;box-shadow:0 5px 16px #176c5033}
 .overview-notice-mark svg{width:27px;height:27px}
+.community-notice .overview-notice-mark{font-size:22px}
+.community-notice-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px;margin:14px 0;color:inherit}
+.community-notice .community-share{width:100%;min-height:44px;white-space:normal}
+.community-copy-status{margin:4px 0 0;overflow-wrap:anywhere}
+.community-copy-status:empty{display:none}
+.community-notice.community-tone-gold:before{background:#d4a72c}
+.community-notice.community-tone-gold .overview-notice-action,.community-notice.community-tone-gold .overview-notice-mark{background:#986600;color:#fff}
+.community-notice.community-tone-blue:before{background:#267ab5}
+.community-notice.community-tone-blue .overview-notice-action,.community-notice.community-tone-blue .overview-notice-mark{background:#17649b;color:#fff}
 .overview-notice-head h3{font-size:16px;line-height:1.25;margin:0 0 4px;color:#164b35}
 .overview-notice-head p,.overview-notice-rules p{margin:0;line-height:1.4;font-size:13px;color:#3c5749}
 .overview-notice-rules{display:grid;gap:8px;margin:11px 0}

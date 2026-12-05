@@ -59,6 +59,7 @@ const DEFAULTS = {
   site_name: 'Trạm Có Lúa', signup_enabled: '1', checkin_reward: '0',
   referral_reward: '0', min_withdraw_lua: '1000', lua_per_vnd: '0',
   withdrawals_enabled: '0', withdrawal_fee_lua: '0', withdrawal_fee_vnd: '2000', payout_free_from_vnd: '25000', card_fee_lua: '0', announcement: '',
+  announcement_popup_enabled:'0', announcement_popup_title:'Thông báo từ Admin', announcement_popup_tone:'green', announcement_popup_share:'1', announcement_popup_share_label:'Sao chép link giới thiệu', announcement_popup_ack:'Đã hiểu', announcement_popup_frequency:'daily', announcement_popup_start:'', announcement_popup_end:'', announcement_popup_revision:'',
   withdrawal_rules: '✅ Yêu cầu hợp lệ và không vi phạm quy định sẽ được thanh toán.\n⚠️ Nếu xác minh có gian lận hoặc vi phạm quy định, yêu cầu sẽ bị từ chối thanh toán.',
   withdrawal_payment_time: '1–3 ngày làm việc',
   task_security_notice_vi: 'Quota chặn theo mã thiết bị và địa chỉ IP - đổi IP/VPN/4G không giúp vượt giới hạn.',
@@ -632,6 +633,11 @@ function telegramGroupUrl(raw){
  if(typeof raw!=='string'||raw.trim().length>300)return '';
  const value=raw.trim();
  return /^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{5,200}|joinchat\/[A-Za-z0-9_-]{5,200}|[A-Za-z][A-Za-z0-9_]{3,31})\/?$/.test(value)?value.replace(/\/$/,''):'';
+}
+function announcementPopup(settings,day=vnDay()){
+ const s=settings;
+ if(s.announcement_popup_enabled!=='1'||!s.announcement.trim()||(s.announcement_popup_start&&day<s.announcement_popup_start)||(s.announcement_popup_end&&day>s.announcement_popup_end))return null;
+ return {title:s.announcement_popup_title,body:s.announcement,tone:s.announcement_popup_tone,share:s.announcement_popup_share==='1',shareLabel:s.announcement_popup_share_label,ack:s.announcement_popup_ack,frequency:s.announcement_popup_frequency,revision:s.announcement_popup_revision||'legacy',day};
 }
 function telegramCommunity(settings){
  return settings.telegram_group_enabled==='1'?telegramGroupUrl(settings.telegram_group_url):'';
@@ -1690,7 +1696,7 @@ async function handler(req, env) {
     ]);
     const byDay=new Map(earnings.results.map(r=>[r.day,Number(r.lua)||0]));
     const days=Array.from({length:7},(_,i)=>{const day=vnDay(at-(6-i)*DAY);return {day,lua:byDay.get(day)||0};});
-    return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings)});
+    return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings)});
   }
   if (m === 'GET' && p === '/api/task-dashboard') {
     const me=await auth(req,env),today=vnDay();
@@ -3093,7 +3099,25 @@ async function handler(req, env) {
         if(enabled==='1'&&!telegramGroupUrl(raw))fail(400,'Nhập liên kết mời nhóm Telegram trước khi bật.');
         if(Object.hasOwn(body,'telegram_group_url'))body.telegram_group_url=telegramGroupUrl(raw);
       }
+      const popupKeys=Object.keys(DEFAULTS).filter(k=>k.startsWith('announcement_popup_')&&k!=='announcement_popup_revision');
+      if(['announcement',...popupKeys].some(k=>Object.hasOwn(body,k))){
+        const current=await getSettings(env),next={...current};
+        for(const k of ['announcement',...popupKeys])if(Object.hasOwn(body,k)){
+          const max=k==='announcement'?1000:k==='announcement_popup_title'?100:60;
+          if(typeof body[k]!=='string'||body[k].trim().length>max)fail(400,'Nội dung thông báo không hợp lệ hoặc quá dài.');
+          next[k]=body[k].trim();
+        }
+        for(const k of ['announcement_popup_enabled','announcement_popup_share'])if(!['0','1'].includes(next[k]))fail(400,'Chọn bật hoặc tắt thông báo.');
+        if(!['green','gold','blue'].includes(next.announcement_popup_tone)||!['daily','once'].includes(next.announcement_popup_frequency))fail(400,'Màu hoặc tần suất không hợp lệ.');
+        for(const k of ['announcement_popup_start','announcement_popup_end']){
+          const v=next[k];if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v))fail(400,'Ngày hiển thị không hợp lệ.');
+        }
+        if(next.announcement_popup_start&&next.announcement_popup_end&&next.announcement_popup_start>next.announcement_popup_end)fail(400,'Ngày kết thúc phải từ ngày bắt đầu.');
+        if(next.announcement_popup_enabled==='1'&&(!next.announcement||!next.announcement_popup_title||!next.announcement_popup_ack||(next.announcement_popup_share==='1'&&!next.announcement_popup_share_label)))fail(400,'Nhập đủ tiêu đề, nội dung và tên nút thông báo.');
+        if(['announcement',...popupKeys].some(k=>next[k]!==current[k]))entries.push(env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('announcement_popup_revision',id()));
+      }
       for (const key of Object.keys(DEFAULTS)) {
+        if(key==='announcement_popup_revision')continue;
         if (!(key in body)) continue;
         const noticeKey=['task_security_notice_vi','task_security_notice_hmn'].includes(key);
         const maxLength=noticeKey?500:key==='withdrawal_rules'?2000:key==='withdrawal_payment_time'?120:key==='announcement'?1000:key==='telegram_group_url'?300:100;
