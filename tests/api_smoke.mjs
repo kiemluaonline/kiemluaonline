@@ -126,6 +126,10 @@ assert.equal(maxLua(25000,1),25000,'At exactly 25,000 VND no fee');
 assert.equal(maxLua(70000,10),50000,'Fee respects 10 Lúa = 1 VND conversion');
 assert.equal(maxLua(249990,10),229990,'Only whole VNĐ in paid tier');
 assert.equal(maxLua(250000,10),250000,'The 25k VND threshold is free');
+assert.equal(maxLua(25000,1,30000),0,'Free tier cannot bypass a higher minimum');
+assert.equal(maxLua(30000,1,30000),30000);
+assert.equal(maxLua(11999,1,10000),0);
+assert.equal(maxLua(12000,1,10000),10000);
 assert.equal(maxLua(1_000_000_500,1),1_000_000_000,'Respect server amount limit');
 console.log('PASS: max-balance button preserves tiered fees, VNĐ rounding and backend amount limits.');
 
@@ -718,6 +722,16 @@ assert.equal((await call('/api/meta')).data.min_withdraw_lua,50000,'Obsolete Adm
 assert.equal((await call('/api/admin/settings','PUT',{min_withdraw_lua:'10'},admCookie)).status,200);
 assert.equal((await call('/api/admin/settings','GET',undefined,admCookie)).data.settings.card_fee_lua,'7');
 const feeBefore=(await call('/api/me','GET',undefined,cookie)).data.balance;
+assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:'10000'},cookie)).status,403);
+for(const invalid of ['0','-1','1.5','10000001','abc'])assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:invalid},admCookie)).status,400);
+assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:'30000'},admCookie)).status,200);
+assert.equal((await call('/api/meta')).data.withdrawal_min_vnd,30000);
+assert.equal((await call('/api/member-overview','GET',undefined,cookie)).data.min_withdraw_lua,300000);
+const raisedMin=await call('/api/withdrawals','POST',{amount:250000,expected_fee_lua:0,payment_method:'bank',bank_name:'Vietcombank',bank_account:'1234567890',bank_owner:'NGUYEN VAN A'},cookie);
+assert.equal(raisedMin.status,400);
+assert.match(raisedMin.data.error||raisedMin.data.message,/30[.,]000/);
+assert.equal((await call('/api/me','GET',undefined,cookie)).data.balance,feeBefore);
+assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:'5000'},admCookie)).status,200);
 
 // Dưới 5.000đ không cho rút, kể cả khi đủ Lúa.
 const tooSmall=await call('/api/withdrawals','POST',{
@@ -746,6 +760,12 @@ assert.equal(feeHistory.fee_lua,20000);
 assert.equal(feeHistory.vnd_amount,5000,'Fee does not reduce actual transfer amount');
 assert.equal((await call('/api/admin/withdrawals','GET',undefined,admCookie)).data.withdrawals.find(x=>x.id===withFee.data.id).fee_lua,20000);
 
+// Changing the minimum leaves an already submitted request and held fee unchanged.
+assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:'10000'},admCookie)).status,200);
+const unchangedWithdrawal=(await call('/api/history','GET',undefined,cookie)).data.withdrawals.find(x=>x.id===withFee.data.id);
+assert.equal(unchangedWithdrawal.vnd_amount,5000);
+assert.equal(unchangedWithdrawal.fee_lua,20000);
+assert.equal((await call('/api/admin/settings','PUT',{withdrawal_min_vnd:'5000'},admCookie)).status,200);
 // Admin setting for old fixed fee no longer affects any new request or old held fee.
 assert.equal((await call('/api/admin/settings','PUT',{withdrawal_fee_lua:'99999'},admCookie)).status,200);
 assert.equal((await call('/api/history','GET',undefined,cookie)).data.withdrawals.find(x=>x.id===withFee.data.id).fee_lua,20000);

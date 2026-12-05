@@ -38,7 +38,11 @@ const WITHDRAWAL_APPROVED_PREFIX = '[TL_WITHDRAWAL_APPROVED] ';
 const PAYOUT_HOLD_PENDING = '[TL_PAYOUT_HOLD_PENDING] ';
 const PAYOUT_HOLD_APPROVED = '[TL_PAYOUT_HOLD_APPROVED] ';
 // Biểu phí mới tính theo VNĐ khách nhận, không sửa cài đặt/phí các lệnh cũ.
-const WITHDRAW_MIN_VND = 5000;
+const DEFAULT_WITHDRAW_MIN_VND = 5000;
+function withdrawalMinimumVnd(settings){
+ const value=Number(settings.withdrawal_min_vnd);
+ return Number.isSafeInteger(value)&&value>=1&&value<=10000000?value:DEFAULT_WITHDRAW_MIN_VND;
+}
 const WITHDRAW_FREE_FROM_VND = 25000;
 const WITHDRAW_FEE_VND = 2000;
 const withdrawalFeeFor = (amountLua, luaPerVnd, feeVnd=WITHDRAW_FEE_VND, freeFrom=WITHDRAW_FREE_FROM_VND) => (amountLua/luaPerVnd < freeFrom ? feeVnd*luaPerVnd : 0);
@@ -57,7 +61,7 @@ function presentWithdrawal(w) {
 }
 const DEFAULTS = {
   site_name: 'Trạm Có Lúa', signup_enabled: '1', checkin_reward: '0',
-  referral_reward: '0', min_withdraw_lua: '1000', lua_per_vnd: '0',
+  referral_reward: '0', min_withdraw_lua: '1000', withdrawal_min_vnd: String(DEFAULT_WITHDRAW_MIN_VND), lua_per_vnd: '0',
   withdrawals_enabled: '0', withdrawal_fee_lua: '0', withdrawal_fee_vnd: '2000', payout_free_from_vnd: '25000', card_fee_lua: '0', announcement: '',
   announcement_popup_enabled:'0', announcement_popup_title:'Thông báo từ Admin', announcement_popup_tone:'green', announcement_popup_share:'1', announcement_popup_share_label:'Sao chép link giới thiệu', announcement_popup_ack:'Đã hiểu', announcement_popup_frequency:'daily', announcement_popup_start:'', announcement_popup_end:'', announcement_popup_revision:'',
   withdrawal_rules: '✅ Yêu cầu hợp lệ và không vi phạm quy định sẽ được thanh toán.\n⚠️ Nếu xác minh có gian lận hoặc vi phạm quy định, yêu cầu sẽ bị từ chối thanh toán.',
@@ -1327,10 +1331,10 @@ async function handler(req, env) {
       google_auth_enabled: googleReady(env), gmail_google_required: googleReady(env),
       checkin_reward: int(settings.checkin_reward), referral_reward: int(settings.referral_reward),
       withdrawals_enabled: settings.withdrawals_enabled === '1' && int(settings.lua_per_vnd) > 0,
-      min_withdraw_lua: WITHDRAW_MIN_VND*int(settings.lua_per_vnd),
+      min_withdraw_lua: withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd),
       lua_per_vnd: int(settings.lua_per_vnd),
       withdrawal_fee_lua: 0, // Chỉ để tương thích client cũ; phí thực tế tính theo số tiền rút.
-      withdrawal_min_vnd: WITHDRAW_MIN_VND, withdrawal_free_from_vnd: int(settings.payout_free_from_vnd),
+      withdrawal_min_vnd: withdrawalMinimumVnd(settings), withdrawal_free_from_vnd: int(settings.payout_free_from_vnd),
       withdrawal_fee_vnd: int(settings.withdrawal_fee_vnd), withdrawal_rules: settings.withdrawal_rules,
       withdrawal_payment_time: settings.withdrawal_payment_time });
   }
@@ -1696,7 +1700,7 @@ async function handler(req, env) {
     ]);
     const byDay=new Map(earnings.results.map(r=>[r.day,Number(r.lua)||0]));
     const days=Array.from({length:7},(_,i)=>{const day=vnDay(at-(6-i)*DAY);return {day,lua:byDay.get(day)||0};});
-    return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings)});
+    return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings),min_withdraw_lua:withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd)});
   }
   if (m === 'GET' && p === '/api/task-dashboard') {
     const me=await auth(req,env),today=vnDay();
@@ -1711,7 +1715,7 @@ async function handler(req, env) {
       today_lua:todayLua.n,link_lua:linkLua.n,submitted_today:submittedToday.n,
       next_reset_at:Date.parse(today+'T00:00:00+07:00')+DAY,
       ip:clientIP(req),device_code:await deviceCode(req,env),device_registered:Boolean(browserDeviceId(req)),
-      // Thẻ thanh toán chỉ công khai khoản đã chi từ 5.000đ trở lên để đúng mức rút tối thiểu hiện hành.
+      // Thẻ thanh toán chỉ công khai khoản đã chi từ 5.000đ trở lên theo ngưỡng công khai cố định, độc lập với mức rút mới.
       // Giữ nguyên lịch sử giao dịch cũ (kể cả dưới 5.000đ) trong D1 và màn hình đối soát Admin.
       // Không công khai user_id hoặc số TK đầy đủ.
       recent_payments:paidAnnouncements,
@@ -2278,8 +2282,9 @@ async function handler(req, env) {
     if (!positive(amount, 1000000000)) fail(400, 'Số Lúa muốn rút không hợp lệ.');
     if (amount % rate !== 0) fail(400, `Số Lúa cần chia hết cho ${rate} để quy đổi ra VNĐ.`);
     const vndAmount = amount/rate;
-    if (vndAmount < WITHDRAW_MIN_VND)
-      fail(400, `Rút tối thiểu ${WITHDRAW_MIN_VND.toLocaleString('vi-VN')}đ.`);
+    const minimumVnd=withdrawalMinimumVnd(settings);
+    if (vndAmount < minimumVnd)
+      fail(400, `Rút tối thiểu ${minimumVnd.toLocaleString('vi-VN')}đ.`);
     const fee = withdrawalFeeFor(amount,rate,int(settings.withdrawal_fee_vnd),int(settings.payout_free_from_vnd));
     if (!Number.isSafeInteger(fee) || !Number.isSafeInteger(amount+fee) || amount+fee>1000000000)
       fail(409,'Khoản rút và phí vượt giới hạn cho phép.');
@@ -3129,6 +3134,7 @@ async function handler(req, env) {
         if (['signup_enabled', 'withdrawals_enabled','telegram_group_enabled'].includes(key) && !['0', '1'].includes(value)) fail(400, `${key}: chỉ 0 hoặc 1.`);
         if (['checkin_reward', 'referral_reward', 'min_withdraw_lua', 'lua_per_vnd', 'withdrawal_fee_lua', 'card_fee_lua', 'withdrawal_fee_vnd', 'payout_free_from_vnd'].includes(key)
             && (!/^\d+$/.test(value) || Number(value) > 10000000)) fail(400, `${key}: chỉ số từ 0 đến 10 triệu.`);
+        if(key==='withdrawal_min_vnd'&&(!/^\d+$/.test(value)||Number(value)<1||Number(value)>10000000))fail(400,'Mức rút tối thiểu phải từ 1 đến 10.000.000đ.');
         if(key==='payout_free_from_vnd'&&Number(value)<5000)fail(400,'Ngưỡng miễn phí phải từ 5.000đ trở lên.');
         if(key==='link_proxy_enabled'&&!['0','1'].includes(value))fail(400,'Chọn Bật hoặc Tắt kiểm tra VPN/Proxy.');
         if(key==='link_proxy_enabled'&&value==='1'&&!String(env.IPAPI_API_KEY||'').trim())fail(400,'Chưa có Secret IPAPI_API_KEY trên Cloudflare.');
