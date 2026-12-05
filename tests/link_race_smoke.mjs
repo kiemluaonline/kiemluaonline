@@ -91,7 +91,7 @@ assert.ok(!JSON.stringify(publicView).includes('@example.test'));
 assert.ok(!JSON.stringify(publicView).includes('user_id'));
 const esc=v=>String(v??'').replace(/[&<>"']/g,'_'),fmt=v=>String(v);
 const html=memberRaceCard(publicView,{esc,fmt});
-assert.match(html,/data-go="race-link"/);assert.doesNotMatch(html,/data-go="tasks"/);
+assert.doesNotMatch(html,/data-go="race-link"|Cập nhật bảng xếp hạng|data-go="tasks"/);
 const catalog=(await call(listPath,'GET',undefined,'b')).data;
 const list=memberRaceNav(catalog,{esc,view:'race-link'});
 assert.match(list,/data-go="race-link" class="active" aria-current="page"/);assert.match(list,/data-go="race-shopping"/);assert.match(list,/Đua Top Mua Sắm/);assert.doesNotMatch(list,/Đua Top App|1500|1000|500|data-race-target/);
@@ -110,7 +110,31 @@ assert.doesNotMatch(navHtml,/data-go="race"/);
 const racePageCode=client.slice(client.indexOf('async function racePage(){'),client.indexOf('async function referrals(){'));
 assert.doesNotMatch(racePageCode,/memberRaceNav|data-go="race"/);
 assert.match(racePageCode,/return race\.enabled\?memberRaceCard/);
-assert.match(client,/if\(view==='race-link'\)startRaceClock\(root\)/);
+assert.match(client,/if\(view==='race-link'\)\{startRaceClock\(root\);startRaceAutoRefresh\(root,html,current\);\}/);
+// Test the real polling helper without network, clock or browser dependencies.
+{
+ const code=client.slice(client.indexOf('let raceAutoRefreshStop='),client.indexOf('let navigationSequence='));
+ const handlers=new Map(),timers=new Map(),calls=[];
+ let id=0,connected=true,writes=0,clocks=0,authNavigation=0,fetches=0;
+ const doc={hidden:false,addEventListener:(n,f)=>handlers.set(n,f),removeEventListener:(n,f)=>{if(handlers.get(n)===f)handlers.delete(n);}};
+ const root={isConnected:true,set innerHTML(v){writes++;calls.push(v);}};
+ let request=null;
+ const load=()=>{fetches++;return new Promise((resolve,reject)=>{request={resolve,reject};});};
+ const helpers=new Function('document','setInterval','clearInterval','raceLinkPage','startRaceClock','navigate',code+'\nreturn {startRaceAutoRefresh,stopRaceAutoRefresh};')(
+  doc,(fn,ms)=>{assert.equal(ms,60000);timers.set(++id,fn);return id;},key=>timers.delete(key),load,()=>clocks++,async()=>{authNavigation++;});
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ helpers.startRaceAutoRefresh(root,'initial',()=>connected);
+ const tick=()=>[...timers.values()][0]();
+ tick();tick();assert.equal(fetches,1);request.resolve('initial');await flush();assert.equal(writes,0);
+ tick();request.resolve('changed');await flush();assert.equal(writes,1);assert.equal(clocks,1);assert.deepEqual(calls,['changed']);
+ doc.hidden=true;tick();assert.equal(fetches,2);
+ doc.hidden=false;handlers.get('visibilitychange')();assert.equal(fetches,3);request.reject(new Error('offline'));await flush();assert.equal(writes,1);
+ tick();connected=false;request.resolve('stale');await flush();assert.equal(writes,1);
+ tick();assert.equal(timers.size,0);assert.equal(handlers.size,0);
+ connected=true;helpers.startRaceAutoRefresh(root,'changed',()=>connected);
+ tick();helpers.stopRaceAutoRefresh();request.resolve('old account');await flush();assert.equal(writes,1);assert.equal(timers.size,0);
+ helpers.startRaceAutoRefresh(root,'changed',()=>connected);tick();request.reject(Object.assign(new Error('auth'),{status:401}));await flush();assert.equal(authNavigation,1);assert.equal(timers.size,0);
+}
 assert.match(html,/1500đ/);assert.match(html,/2 nhiệm vụ/);assert.match(html,/Name b/);assert.doesNotMatch(html,/3000đ|Tổng giải thưởng|@example.test/);
 assert.match(adminRaceCard(view,{esc,fmt}),/3000đ/);
 const toggle=adminToggle('x','Label','1',esc);

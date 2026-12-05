@@ -107,7 +107,7 @@ console.log('PASS: shared action/form locks, conflicting record operations, retr
   api:async()=>me,page:v=>new Promise((resolve,reject)=>requests.push({v,resolve,reject})),
   prepareAdminPage(){renders++;},refreshHeaderNotifications:async()=>{},rememberStartupRole(){},renderHome(){},renderLocked(){},
  });
- vm.runInContext(source.slice(source.indexOf('let navigationSequence=0;'),source.indexOf('async function page(view)')),navCtx);
+ vm.runInContext(source.slice(source.indexOf('let raceAutoRefreshStop='),source.indexOf('async function page(view)')),navCtx);
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const nav1=navCtx.navigate('admin-withdrawals');
  await tick();assert.equal(navRoot.innerHTML,'old records');assert.equal(navRoot.inert,true);
