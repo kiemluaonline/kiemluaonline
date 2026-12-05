@@ -167,3 +167,5 @@ for(const filename of ['index.html','terms.html','privacy.html']){
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');
+
+for(const label of ['Đọc kỹ trước khi bắt đầu','QUY TẮC BẮT BUỘC','Không dùng VPN, proxy hay trình duyệt ẩn danh khi làm nhiệm vụ.','Xác minh bảo mật','Đang tìm IPv4…','Đã hủy xác minh. Chưa tính lượt.','Từ chối yêu cầu rút tiền này? Toàn bộ Lúa và phí sẽ được hoàn lại cho thành viên.','Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.','Đã xử lý bằng chứng.'])assert.notEqual(i18n.translateLabel(label),label);
