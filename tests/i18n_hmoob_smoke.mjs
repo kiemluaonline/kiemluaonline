@@ -122,3 +122,50 @@ for(const filename of ['terms.html','privacy.html']){
 assert.match(read('shop-ui.js'),/askShopConfirm/);
 assert.match(read('shop-orders-ui.js'),/askOrderConfirm/);
 console.log('PASS: Hmoob covers shopping, order states, Admin reasons, terms and privacy, dynamic counters and language switching.');
+
+
+// Newly added interface labels and dynamic values (no production data).
+const newLabels=[
+ 'Đua Top','Đua Top Link','Đua Top App','Đua Top Mua Sắm','Sắp bắt đầu','Chưa mở','Cập nhật bảng xếp hạng',
+ 'Lưu cấu hình Đua Top','Hiển thị Đua Top App','Lưu danh sách Đua Top','Bật','Tắt','Chốt và trao thưởng',
+ '▣ Số dư khả dụng','Thu nhập 7 ngày gần nhất','Tổng thu nhập','Nhiệm vụ gần đây','Đang chờ duyệt',
+ 'Khám phá nhiệm vụ','Tiếp tục xác minh','Quay lại nhiệm vụ','Làm nhiệm vụ','Link rút gọn',
+ 'Rút tiền thành công','🏦 Rút tiền ngân hàng','🕘 Lịch sử giao dịch','Số lượng','Giảm số lượng',
+ 'Tổng hồ sơ cần xử lý','Link chờ duyệt','Đổi thẻ cào cần xử lý','Nguồn API','Trung tâm vận hành',
+ 'Chặn Fake IP trước khi cấp Link','Kiểm tra VPN / Proxy / Tor','Chế độ tối','Xác nhận thao tác','Hủy'
+];
+for(const label of newLabels)assert.notEqual(i18n.translateLabel(label),label,'Missing Hmoob: '+label);
+const dynamicFixtures=[
+ ['Đã sử dụng 1/2 lượt hôm nay','Hnub no twb siv 1/2 zaug lawm'],
+ ['Còn 1/3 lượt hôm nay','Hnub no tshuav 1/3 zaug'],
+ ['Còn 1/1 lượt cho nhiệm vụ này','Txoj haujlwm no tshuav 1/1 zaug'],
+ ['Đã làm 2 trong 3 lượt','Ua lawm 2 ntawm 3 zaug'],
+ ['12 lượt hoàn thành','12 zaug ua tiav'],
+ ['Hạng của bạn: #3','Koj qib: #3'],
+ ['5 phút trước','5 feeb dhau los'],
+ ['Sắp bắt đầu · Đang hiển thị','Yuav pib sai sai · Tab tom qhia'],
+ ['🌾 +1.200 Lúa · Dự kiến','🌾 +1.200 Lúa · Kwv yees'],
+ ['Đã trao 30.000 Lúa cho 3 thành viên.','Muab 30.000 Lúa rau 3 tus tswv cuab lawm.'],
+ ['test@example.org · 12 lượt','test@example.org · 12 zaug']
+];
+for(const [source,expected] of dynamicFixtures)assert.equal(i18n.translateLabel(source),expected);
+const counter={nodeType:3,nodeValue:'Còn 2/3 lượt hôm nay',parentElement:{closest:()=>false}};
+i18n.translateTree(counter);assert.equal(counter.nodeValue,'Hnub no tshuav 2/3 zaug');
+counter.nodeValue='Còn 1/3 lượt hôm nay';
+i18n.translateTree(counter);assert.equal(counter.nodeValue,'Hnub no tshuav 1/3 zaug');
+const attrs={'aria-valuetext':'1/3 · Không khả dụng','aria-label':'Đã làm 1 trong 3 lượt','title':'Đua Top'};
+const el={nodeType:1,hasAttribute:k=>Object.hasOwn(attrs,k),getAttribute:k=>attrs[k],setAttribute:(k,v)=>{attrs[k]=v;},matches:()=>false,querySelectorAll:()=>[]};
+i18n.translateTree(el);assert.equal(attrs['aria-valuetext'],'1/3 · Siv tsis tau');assert.equal(attrs['aria-label'],'Ua lawm 1 ntawm 3 zaug');
+i18n.setLanguage('vi');i18n.translateTree(counter);i18n.translateTree(el);
+assert.equal(counter.nodeValue,'Còn 1/3 lượt hôm nay');assert.equal(attrs['aria-valuetext'],'1/3 · Không khả dụng');assert.equal(attrs.title,'Đua Top');
+i18n.setLanguage('hmn');
+for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
+for(const filename of ['index.html','terms.html','privacy.html']){
+ const html=read(filename);
+ assert.match(html,/\/i18n-extra\.js\?v=20261205-hmoob-ui/);
+ assert.match(html,/\/i18n\.js\?v=20261205-hmoob-ui/);
+}
+
+console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');
+
+for(const label of ['Đọc kỹ trước khi bắt đầu','QUY TẮC BẮT BUỘC','Không dùng VPN, proxy hay trình duyệt ẩn danh khi làm nhiệm vụ.','Xác minh bảo mật','Đang tìm IPv4…','Đã hủy xác minh. Chưa tính lượt.','Từ chối yêu cầu rút tiền này? Toàn bộ Lúa và phí sẽ được hoàn lại cho thành viên.','Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.','Đã xử lý bằng chứng.'])assert.notEqual(i18n.translateLabel(label),label);

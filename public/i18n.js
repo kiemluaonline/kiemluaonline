@@ -400,9 +400,34 @@
   match=/^Nhiệm vụ đã tạo \(([\d.,]+)\)$/.exec(v);
   if(match)return 'Cov haujlwm tsim lawm ('+match[1]+')';
   // Hạn mức theo nhiệm vụ hiển thị từ dữ liệu thật, dịch số lượng mà không đổi dữ liệu.
-  match=/^Đã sử dụng (\\d+)\/(\\d+) lượt hôm nay$/.exec(v);
+  match=/^Đã sử dụng (\d+)\/(\d+) lượt hôm nay$/.exec(v);
   if(match)return 'Hnub no twb siv '+match[1]+'/'+match[2]+' zaug lawm';
-    // Các câu chứa số lượng / mã thật không có sẵn trong từ điển cố định.
+    const dynamic=[
+   [/^Còn ([\d.,]+)\/([\d.,]+) lượt hôm nay$/,m=>'Hnub no tshuav '+m[1]+'/'+m[2]+' zaug'],
+   [/^Còn ([\d.,]+)\/([\d.,]+) lượt cho nhiệm vụ này$/,m=>'Txoj haujlwm no tshuav '+m[1]+'/'+m[2]+' zaug'],
+   [/^Đã làm ([\d.,]+) trong ([\d.,]+) lượt$/,m=>'Ua lawm '+m[1]+' ntawm '+m[2]+' zaug'],
+   [/^([\d.,]+) lượt hoàn thành$/,m=>m[1]+' zaug ua tiav'],
+   [/^([\d.,]+) lượt$/,m=>m[1]+' zaug'],
+   [/^([\d.,]+)\/([\d.,]+) · Không khả dụng$/,m=>m[1]+'/'+m[2]+' · Siv tsis tau'],
+   [/^Hạng của bạn: #([\d.,]+)$/,m=>'Koj qib: #'+m[1]],
+   [/^([\d.,]+) (phút|giờ|ngày) trước$/,m=>m[1]+' '+({phút:'feeb',giờ:'teev',ngày:'hnub'}[m[2]])+' dhau los'],
+   [/^([\d.,]+) giây tối thiểu$/,m=>'Tsawg kawg '+m[1]+' vib nas this'],
+   [/^([\d.,]+) đơn mua sắm vừa cập nhật!$/,m=>m[1]+' daim xaj nyuam qhuav hloov tshiab!'],
+   [/^Bạn có ([\d.,]+) yêu cầu mua sắm đã cập nhật!$/,m=>'Koj muaj '+m[1]+' daim ntawv thov yuav khoom tau hloov tshiab!'],
+   [/^🌾 \+([\d.,]+) Lúa · Dự kiến$/,m=>'🌾 +'+m[1]+' Lúa · Kwv yees'],
+   [/^Ngân sách tối đa theo cấu hình đã lưu: ([\d.,]+)đ\. Chỉ Admin thấy tổng này\.$/,m=>'Tag nrho nyiaj siab kawg raws kev teeb tsa: '+m[1]+'đ. Tsuas Admin pom tus nqi no.'],
+   [/^Tỷ giá (đã chốt|hiện tại): ([\d.,]+) Lúa \/ VNĐ\. Thưởng cộng vào ví theo tỷ giá chốt khi công bố\.$/,m=>'Tus nqi pauv '+(m[1]==='đã chốt'?'uas twb teem tseg':'tam sim no')+': '+m[2]+' Lúa / VNĐ. Ntxiv nqi zog rau hnab nyiaj raws tus nqi pauv thaum tshaj tawm.'],
+   [/^Còn ([\d.,]+) hồ sơ Link trong kỳ chờ duyệt\. Xử lý hết trước khi chốt\. Trao đúng một lần, không tự động chạy\.$/,m=>'Tseem muaj '+m[1]+' ntaub ntawv Link hauv lub caij tos kuaj. Kuaj kom tag ua ntej kaw. Muab nqi zog ib zaug xwb, tsis khiav tsis siv neeg.'],
+   [/^Đã trao ([\d.,]+) Lúa cho ([\d.,]+) thành viên\.$/,m=>'Muab '+m[1]+' Lúa rau '+m[2]+' tus tswv cuab lawm.'],
+   [/^([0-9: /,–.-]+) \(giờ Việt Nam\)$/,m=>m[1]+' (sijhawm Nyab Laj)'],
+   [/^((?:Sắp bắt đầu|Đang diễn ra|Đã kết thúc · Chờ trao thưởng|Đã trao thưởng|Bản nháp|Chưa thiết lập)) · (Đang hiển thị|Đang ẩn)$/,m=>(translations[m[1]]||m[1])+' · '+(translations[m[2]]||m[2])],
+   [/^([^@\s]+@[^@\s]+) · ([\d.,]+) lượt$/,m=>m[1]+' · '+m[2]+' zaug'],
+   [/^([◷✓⚠⛔🔒▶] ?)(Đã hoàn thành|Đang chờ duyệt|Bị từ chối|Đang thực hiện|Không khả dụng|Làm nhiệm vụ|Bắt đầu \/ Tiếp tục xác nhận|Thực hiện qua liên kết|Theo hướng dẫn)$/,m=>m[1]+(translations[m[2]]||m[2])],
+   [/^(Đã hoàn thành|Đang chờ duyệt|Bị từ chối|Đang thực hiện) · ([0-9: /,.-]+)$/,m=>(translations[m[1]]||m[1])+' · '+m[2]],
+   [/^Không tải được dữ liệu: (.+)$/,m=>'Thauj tsis tau cov ntaub ntawv: '+(translations[m[1]]||m[1])],
+  ];
+  for(const [pattern,render] of dynamic){match=pattern.exec(v);if(match)return render(match);}
+  // Các câu chứa số lượng / mã thật không có sẵn trong từ điển cố định.
   const counts=[
    [/^([\d.,]+) sản phẩm$/,'yam khoom'],
    [/^([\d.,]+) sản phẩm đang hiển thị$/,'yam khoom tab tom qhia'],
@@ -464,7 +489,7 @@
  }
  function translateAttributes(el){
   if(el.nodeType!==1)return;
-  const names=['placeholder','aria-label','title'];
+  const names=['placeholder','aria-label','title','aria-valuetext'];
   let original=attributes.get(el);
   for(const name of names){
    if(!el.hasAttribute(name))continue;
@@ -490,7 +515,7 @@
   if(root.nodeType===3){translateText(root);return;}
   if(root.nodeType!==1&&root.nodeType!==9&&root.nodeType!==11)return;
   if(root.nodeType===1)translateAttributes(root);
-  const elements=root.querySelectorAll?.('[placeholder],[aria-label],[title]')||[];
+  const elements=root.querySelectorAll?.('[placeholder],[aria-label],[title],[aria-valuetext]')||[];
   for(const el of elements)translateAttributes(el);
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   let node;while((node=walker.nextNode()))translateText(node);
@@ -532,7 +557,7 @@
   });
   observer.observe(document.body,{
    childList:true,subtree:true,characterData:true,attributes:true,
-   attributeFilter:['placeholder','aria-label','title']
+   attributeFilter:['placeholder','aria-label','title','aria-valuetext']
   });
  }
  window.TramI18n={getLanguage:()=>language,setLanguage,translateTree,translateLabel:v=>language==='hmn'?(translation(String(v))??String(v)):String(v)};
