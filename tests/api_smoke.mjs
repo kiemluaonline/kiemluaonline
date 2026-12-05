@@ -74,7 +74,7 @@ assert.match(frontendForWelcome,/initGlobalPaidCard\(user\.id\)/);
 const initPaidCode=frontendForWelcome.slice(frontendForWelcome.indexOf('async function initGlobalPaidCard('),frontendForWelcome.indexOf('function renderSidebarNav('));
 assert.ok(initPaidCode.includes("api('/api/public-paid-announcements')"));
 assert.ok(!initPaidCode.includes("api('/api/task-dashboard')"));
-assert.ok(frontendForWelcome.includes("api('/api/admin/overview?work_only=1')"));
+assert.ok(frontendForWelcome.includes("sharedNoticeRead('/api/admin/overview?work_only=1')"));
 assert.ok(frontendForWelcome.includes("isLinkView?api('/api/task-dashboard'):Promise.resolve(null)"));
 assert.match(frontendForWelcome,/function taskPaymentCard\(d\)/);
 const taskCardFunction=frontendForWelcome.slice(frontendForWelcome.indexOf('function taskDashboardCard('),
@@ -2721,6 +2721,23 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal(sent[0].headers['X-Tram-Lua'],'1');assert.equal(sent[0].headers['Content-Type'],'application/json');assert.equal(sent[0].body,'{}');assert.equal(sent[0].credentials,'same-origin');
  await browserApi('/api/admin/tasks');assert.equal(sent[1].body,undefined);assert.equal(sent[1].headers['X-Tram-Lua'],undefined);
  console.log('PASS: browser DELETE sends required request authentication headers; GET remains bodyless.');
+ // Shared notification reads: concurrent only, account scoped, cleared by writes, no payment/task coalescing.
+ const state={me:{user:{id:'a',role:'member'}}};const requests=[];
+ const {api,sharedNoticeRead}=runInNewContext(client.slice(start,end)+'\n({api,sharedNoticeRead})',{state,browserDeviceId:()=> 'test-device',fetch:(path,opts)=>new Promise(resolve=>requests.push({path,opts,resolve:()=>resolve({ok:true,json:async()=>({ok:true})})}))});
+ const first=sharedNoticeRead('/api/shop/alerts'),duplicate=sharedNoticeRead('/api/shop/alerts');
+ assert.equal(first,duplicate);assert.equal(requests.length,1);
+ state.me.user.id='b';const other=sharedNoticeRead('/api/shop/alerts');assert.equal(requests.length,2);
+ requests[0].resolve();requests[1].resolve();await Promise.all([first,other]);
+ const fresh=sharedNoticeRead('/api/shop/alerts');assert.equal(requests.length,3);
+ const write=api('/api/auth/logout','POST',{});assert.equal(requests.length,4);
+ const after=sharedNoticeRead('/api/shop/alerts');assert.equal(requests.length,5);
+ requests[2].resolve();requests[3].resolve();requests[4].resolve();await Promise.all([fresh,write,after]);
+ const pay1=sharedNoticeRead('/api/payout-accounts'),pay2=sharedNoticeRead('/api/payout-accounts');assert.equal(requests.length,7);
+ requests[5].resolve();requests[6].resolve();await Promise.all([pay1,pay2]);
+ const nav=client.slice(client.indexOf('async function navigate('),client.indexOf('async function page('));
+ assert.ok(nav.indexOf('root.innerHTML=html')<nav.indexOf('top.textContent=nextTitle'));
+ assert.match(nav,/root.inert=true/);
+ console.log('PASS: concurrent read reuse, fresh requests after writes, isolated accounts, synchronized menu title.');
 }
 
 // A distinct reconciliation label is stored with each issued session, never credited by itself.
