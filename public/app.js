@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,memberRaceList,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-clear';
+import {adminToggle,memberRaceCard,memberRaceList,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-pause';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
