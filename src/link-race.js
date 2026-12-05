@@ -9,7 +9,7 @@ async function readCatalog(env){
 const read=(env)=>env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(KEY).first();
 const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
 const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
-const mask=name=>{const a=Array.from(String(name||'Thành viên').trim());return a.slice(0,2).join('')+'***'+(a.length>2?a[a.length-1]:'');};
+const publicName=name=>{const v=String(name||'').trim();return !v||v.includes('@')?'Thành viên':v;};
 function dateVN(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return NaN;
  const ms=Date.parse(value+':00+07:00');
@@ -24,22 +24,34 @@ function phase(c,now){
 function parseConfig(b,old,now,fail,id,rate){
  if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
  const enabled=String(b.enabled)==='1';
- // A published contest keeps its announced dates, prizes and exclusions.
- if(old?.published&&!old.settled){
-  return {...old,enabled};
- }
- const start=dateVN(b.start),end=dateVN(b.end);
+ // Visibility-only updates keep the same event and exchange rate.
+ const published=old?.published&&!old.settled;
+ const editing=['start','end','prizes','excluded'].some(k=>Object.hasOwn(b,k));
+ if(published&&!editing)return {...old,enabled};
+ const start=Object.hasOwn(b,'start')?dateVN(b.start):old?.start;
+ const end=Object.hasOwn(b,'end')?dateVN(b.end):old?.end;
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>31*86400000)
   fail(400,'Chọn kỳ Đua Top hợp lệ, tối đa 31 ngày (giờ Việt Nam).');
- if(enabled&&start<now)fail(400,'Thời gian bắt đầu phải ở tương lai khi công bố.');
- const prizes=String(b.prizes??'').split(',').map(s=>s.trim());
+ if((enabled||published)&&(!published||now<old.start)&&start<=now)fail(400,'Thời gian bắt đầu phải ở tương lai khi công bố.');
+ const prizes=String(b.prizes??old?.prizes?.join(',')??'').split(',').map(s=>s.trim());
  if(!prizes.length||prizes.length>10||prizes.some(s=>!/^\d+$/.test(s)||Number(s)<1||Number(s)>1000000))
   fail(400,'Nhập 1–10 mức thưởng VNĐ nguyên dương, cách nhau bằng dấu phẩy.');
  const amounts=prizes.map(Number);
- if(enabled&&(!Number.isSafeInteger(rate)||rate<1||amounts.some(n=>n*rate>10000000)))fail(400,'Cần tỷ giá hợp lệ; mỗi giải không vượt 10 triệu Lúa.');
+ const awardRate=published?old.rate:rate;
+ if((enabled||published)&&(!Number.isSafeInteger(awardRate)||awardRate<1||amounts.some(n=>n*awardRate>10000000)))fail(400,'Cần tỷ giá hợp lệ; mỗi giải không vượt 10 triệu Lúa.');
  if(amounts.some((n,i)=>i>0&&n>amounts[i-1]))fail(400,'Mức thưởng phải giảm dần theo thứ hạng.');
- const excluded=[...new Set(String(b.excluded??'').split(/[\s,;]+/).filter(Boolean).map(s=>s.toLowerCase()))];
+ const excluded=[...new Set(String(b.excluded??old?.excluded?.join('\n')??'').split(/[\s,;]+/).filter(Boolean).map(s=>s.toLowerCase()))];
  if(excluded.length>100||excluded.some(s=>s.length>254||!s.includes('@')))fail(400,'Nhập tối đa 100 email tài khoản thử nghiệm.');
+ if(published){
+  const sameExcluded=JSON.stringify([...excluded].sort())===JSON.stringify([...old.excluded].sort());
+  const samePrizes=JSON.stringify(amounts)===JSON.stringify(old.prizes);
+  if(now>=old.end){
+   if(start!==old.start||end!==old.end||!sameExcluded||!samePrizes)fail(409,'Kỳ đã kết thúc. Hãy chốt kết quả trước khi tạo kỳ mới.');
+  }else if(now>=old.start){
+   if(start!==old.start||!sameExcluded||end<old.end||old.prizes.some((amount,i)=>(amounts[i]||0)<amount))fail(409,'Kỳ đang diễn ra: chỉ được kéo dài thời gian hoặc tăng giải thưởng.');
+  }
+  return {...old,enabled,start,end,prizes:amounts,excluded,rate:awardRate};
+ }
  return {id:id(),enabled,published:enabled,start,end,prizes:amounts,rate,excluded};
 }
 // A submission belongs to its Vietnamese-time event even if reconciliation is delayed.
@@ -74,7 +86,7 @@ function memberView(c,rows,viewer,now){
  const show=c?.enabled&&c.published;
  if(!show)return {enabled:false};
  return {enabled:true,phase:phase(c,now),start:c.start,end:c.end,prizes:c.prizes,
-  rows:rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:mask(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer})),
+  rows:rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:publicName(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer})),
   mine:rows.find(r=>r.user_id===viewer)?.rank||null};
 }
 export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
