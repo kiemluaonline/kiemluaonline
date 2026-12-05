@@ -15,11 +15,12 @@ function dateVN(value){
  const ms=Date.parse(value+':00+07:00');
  return Number.isFinite(ms)&&local(ms)===value?ms:NaN;
 }
+const paused=c=>Boolean(c?.pauses?.some(p=>p.end===null));
 function phase(c,now){
  if(!c)return 'off';
  if(c.settled)return 'settled';
  if(!c.published)return 'draft';
- return now<c.start?'scheduled':now<c.end?'running':'ended';
+ return now<c.start?'scheduled':now>=c.end?'ended':paused(c)?'paused':'running';
 }
 function parseConfig(b,old,now,fail,id,rate){
  if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
@@ -58,8 +59,11 @@ function parseConfig(b,old,now,fail,id,rate){
 const eligibleFrom=`FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
  JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'`;
 const eligibleWhere=`c.created_at>=? AND c.created_at<?
- AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))`;
-const args=c=>[utc(c.start),utc(c.end),JSON.stringify(c.excluded)];
+ AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))
+ AND NOT EXISTS(SELECT 1 FROM json_each(?) p
+  WHERE c.created_at>=json_extract(p.value,'$.start')
+   AND (json_extract(p.value,'$.end') IS NULL OR c.created_at<json_extract(p.value,'$.end')))`;
+const args=c=>[utc(c.start),utc(c.end),JSON.stringify(c.excluded),JSON.stringify(c.pauses||[])];
 const rankSQL=`WITH scores AS (
  SELECT u.id AS user_id,u.name,u.email,COUNT(*) AS n,MAX(w.created_at) AS last_at
  ${eligibleFrom}
@@ -117,10 +121,33 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
  }
  if(m==='PUT'&&p==='/api/admin/link-race'){
   const b=await readBody(req,90000);
-  if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
   if(String(b.version??'')!==(row?.value||''))fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
-  // An already settled contest can be hidden without creating a new event.
-  const c=old?.settled&&b.new_event!=='1'?{...old,enabled:String(b.enabled)==='1'}:parseConfig(b,old,at,fail,id,rate);
+  // Explicit cancellation of a mistakenly published/unpaid event; never reverse wallets.
+  if(b.cancel_event==='1'){
+   if(!old?.published||old.settled||b.confirm_cancel!=='1')fail(409,'Chỉ xóa kỳ chưa trao thưởng sau khi xác nhận.');
+   const archive=JSON.stringify({...old,enabled:false,cancelled:true,cancelled_at:at,cancelled_by:user.id});
+   const result=await env.DB.batch([
+    env.DB.prepare('INSERT INTO settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM settings WHERE key=? AND value=?)').bind('link_race_cancelled:'+old.id,archive,KEY,row.value),
+    env.DB.prepare('DELETE FROM settings WHERE key=? AND value=?').bind(KEY,row.value)
+   ]);
+   if(!result[1].meta?.changes)fail(409,'Cấu hình đã thay đổi. Tải lại trang.');
+   return json({ok:true,cancelled:true});
+  }
+  let c;
+  if(Object.hasOwn(b,'pause_action')){
+   const action=b.pause_action,current=phase(old,at);
+   if(!['pause','resume'].includes(action))fail(400,'Thao tác không hợp lệ.');
+   if((action==='pause'&&current!=='running')||(action==='resume'&&current!=='paused'))fail(409,'Trạng thái Đua Top đã thay đổi. Tải lại trang.');
+   // Second-precision submission timestamps; preserve submissions before the action.
+   const boundary=utc(Math.ceil(at/1000)*1000);
+   const pauses=(old.pauses||[]).map(p=>({...p}));
+   if(action==='pause')pauses.push({start:boundary,end:null});
+   else pauses[pauses.length-1].end=boundary;
+   c={...old,pauses};
+  }else{
+   if(!['0','1'].includes(String(b.enabled)))fail(400,'Chọn trạng thái bật/tắt.');
+   c=old?.settled&&b.new_event!=='1'?{...old,enabled:String(b.enabled)==='1'}:parseConfig(b,old,at,fail,id,rate);
+  }
   const value=JSON.stringify(c);
   const result=row?await env.DB.prepare('UPDATE settings SET value=? WHERE key=? AND value=?').bind(value,KEY,row.value).run()
    :await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').bind(KEY,value).run();

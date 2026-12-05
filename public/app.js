@@ -10,7 +10,7 @@ let tlDialogAnchor=null;
 const pendingInteractions=new Set();
 function interactionKey(type,name,id=''){
  const record=String(id||'');
- if(name==='link-race-save'||name==='link-race-settle')return 'link-race-config';
+ if(name==='link-race-save'||name==='link-race-settle'||name==='link-race-pause'||name==='link-race-cancel')return 'link-race-config';
  if(name==='withdraw'||name==='card-redeem')return 'member-payout';
  if(name==='leave-link-return'||name==='retry-link-return'||name==='link-return-captcha')return 'link-return';
  if(name==='review'||name==='allow-app-retry'||name==='erase-review-record')return 'review:'+record;
@@ -3594,6 +3594,8 @@ app.addEventListener('submit',async e=>{
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
   if(kind==='race-catalog-save'){await api('/api/admin/link-race?catalog=1','PUT',b);toast('Đã lưu danh sách Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-save'){await api('/api/admin/link-race','PUT',b);toast('Đã lưu cấu hình Đua Top.');await navigate('admin-settings');return;}
+  if(kind==='link-race-pause'){await api('/api/admin/link-race','PUT',b);toast(b.pause_action==='pause'?'Đã tạm dừng Đua Top.':'Đã tiếp tục Đua Top.');await navigate('admin-settings');return;}
+  if(kind==='link-race-cancel'){if(!await localizedConfirm('Xóa kỳ Đua Top đã công bố nhầm? Chỉ thực hiện nếu chưa cam kết giải thưởng với thành viên. Kỳ này sẽ không trao thưởng. Lịch sử nhiệm vụ và ví Lúa không thay đổi.'))return;await api('/api/admin/link-race','PUT',{version:b.version,cancel_event:'1',confirm_cancel:'1'});toast('Đã xóa kỳ Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao '+fmt(result.total)+' Lúa cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast(Object.hasOwn(b,'announcement')?'Đã lưu thông báo thành viên.':'Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-identity'){
