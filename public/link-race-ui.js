@@ -7,16 +7,13 @@ const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
 const date=ms=>new Date(ms).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false});
 const phases={scheduled:'Sắp bắt đầu',running:'Đang diễn ra',paused:'Đang tạm dừng',ended:'Đã kết thúc · Chờ trao thưởng',settled:'Đã trao thưởng',draft:'Bản nháp',off:'Chưa thiết lập'};
 const medal=i=>['🥇','🥈','🥉'][i-1]||String(i).padStart(2,'0');
-// Catalog rows are presentation only; future categories never imply an active contest.
-export function memberRaceList(d,{esc}){
+// Catalog visibility is controlled by Admin; future categories never imply an active race.
+export function memberRaceNav(d,{esc,view}){
  const items=[];
- if(d.link?.enabled)items.push(['🔗','Đua Top Link',phases[d.link.phase]||'Chưa mở',true]);
- if(d.app)items.push(['📱','Đua Top App','Chưa mở',false]);
- if(d.shopping)items.push(['🛍️','Đua Top Mua Sắm','Chưa mở',false]);
- return '<section class="tl-race-list" aria-label="Đua Top">'+(items.length?items.map(([icon,name,status,active])=>{
-  const body='<span class="tl-race-list-icon" aria-hidden="true">'+icon+'</span><strong>'+esc(name)+'</strong><small>'+esc(status)+'</small>'+(active?'<span aria-hidden="true">›</span>':'');
-  return active?'<button type="button" class="card tl-race-list-row" data-go="race-link">'+body+'</button>':'<div class="card tl-race-list-row tl-race-list-closed">'+body+'</div>';
- }).join(''):'<p class="note">Chưa có sự kiện Đua Top.</p>')+'</section>';
+ if(d.link?.enabled)items.push(['race-link','🔗 Đua Top Link',phases[d.link.phase]||'Chưa mở']);
+ if(d.app)items.push(['race-app','📱 Đua Top App','Chưa mở']);
+ if(d.shopping)items.push(['race-shopping','🛍️ Đua Top Mua Sắm','Chưa mở']);
+ return items.length?items.map(([key,label,status])=>`<button type="button" data-go="${key}" class="${view===key?'active':''}" ${view===key?'aria-current="page"':''} aria-label="${esc(label+' · '+status)}"><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join(''):'<span class="note">Chưa có sự kiện Đua Top.</span>';
 }
 export function adminRaceCatalog(d,{esc}){
  return '<details class="card admin-setting-group"><summary><span><strong>🏆 Danh sách Đua Top</strong><small>Hiển thị các loại chưa mở</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="race-catalog-save" class="admin-setting-fields">'+

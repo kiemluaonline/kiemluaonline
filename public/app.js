@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,memberRaceList,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-pause';
+import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-sidebar';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
@@ -744,7 +744,7 @@ function setMenuOpen(open,restoreFocus=false){
  menu.inert=mobile&&!visible;
  if(mobile)menu.setAttribute('aria-hidden',String(!visible));
  else menu.removeAttribute('aria-hidden');
- if(visible)menu.querySelector('.sidebar-close')?.focus();
+ if(visible){menu.querySelector('.sidebar-close')?.focus();if(document.getElementById('race-nav-toggle')?.getAttribute('aria-expanded')==='true')refreshRaceNav().catch(()=>{});}
  else if(restoreFocus&&mobile)trigger.focus();
 }
 
@@ -938,6 +938,10 @@ function renderSidebarNav(nav,user){
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
+  if(user.role==='member'&&key==='race'){
+   const open=['race','race-link','race-app','race-shopping'].includes(state.view);
+   return `<div class="task-nav-group"><button type="button" id="race-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-race-nav" aria-expanded="${open}" aria-controls="race-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button><div id="race-nav-children" class="task-nav-children" ${open?'':'hidden'}></div></div>`;
+  }
   if(user.role!=='member'||key!=='tasks')return `<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${symbol}</span>${esc(name)}</button>`;
   const open=state.view==='tasks';
   return `<div class="task-nav-group"><button type="button" id="task-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-task-nav" aria-expanded="${open}" aria-controls="task-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
@@ -950,15 +954,38 @@ function setTaskNavOpen(open){
  parent.setAttribute('aria-expanded',String(Boolean(open)));
  children.hidden=!open;
 }
+async function refreshRaceNav(){
+ const children=document.getElementById('race-nav-children'),user=state.me?.user;
+ if(!children||children.hidden||user?.role!=='member')return;
+ const sequence=Number(children.dataset.loadSequence||0)+1;
+ children.dataset.loadSequence=String(sequence);
+ if(!children.children.length)children.innerHTML='<span class="note" role="status">Đang cập nhật…</span>';
+ try{
+  const catalog=await api('/api/link-race?catalog=1');
+  if(!children.isConnected||children.dataset.loadSequence!==String(sequence)||state.me?.user?.id!==user.id)return;
+  children.innerHTML=memberRaceNav(catalog,{esc,view:state.view});
+ }catch{
+  if(children.isConnected&&children.dataset.loadSequence===String(sequence)&&state.me?.user?.id===user.id)children.innerHTML='<button type="button" data-action="refresh-race-nav">↻ Thử lại</button>';
+ }
+}
+function setRaceNavOpen(open,refresh=false){
+ const parent=document.getElementById('race-nav-toggle'),children=document.getElementById('race-nav-children');
+ if(!parent||!children)return;
+ parent.setAttribute('aria-expanded',String(Boolean(open)));
+ children.hidden=!open;
+ if(open&&refresh)refreshRaceNav().catch(()=>{});
+}
 function syncSidebarSelection(view){
  document.querySelectorAll('[data-go]').forEach(btn=>{
   const sub=btn.closest('.task-nav-children');
-  const active=(btn.dataset.go===view||(btn.closest('.nav')&&btn.dataset.go==='race'&&view==='race-link'))&&(!sub||btn.dataset.filter===state.taskFilter);
+  const active=btn.dataset.go===view&&(!sub||sub.id!=='task-nav-children'||btn.dataset.filter===state.taskFilter);
   btn.classList.toggle('active',active);
   if(sub){if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');}
  });
  const parent=document.getElementById('task-nav-toggle');
  if(parent){parent.classList.toggle('active',view==='tasks');setTaskNavOpen(view==='tasks');}
+ const raceParent=document.getElementById('race-nav-toggle');
+ if(raceParent){const active=['race','race-link','race-app','race-shopping'].includes(view);raceParent.classList.toggle('active',active);setRaceNavOpen(active);}
 }
 let adminNoticeTimer=null;
 function renderShell(){
@@ -987,7 +1014,7 @@ function renderShell(){
  </section></header>
  <main class="content"><div id="global-payment-wrap" class="global-payment-wrap" hidden></div><div id="viewLoadStatus" class="note" role="status" hidden></div><div id="viewContent"></div></main></section></div><div id="modal-root"></div>`;
  setMenuOpen(false);
- if(user.role==='member')initGlobalPaidCard(user.id).catch(()=>{});
+ if(user.role==='member'){initGlobalPaidCard(user.id).catch(()=>{});refreshRaceNav().catch(()=>{});}
  refreshHeaderNotifications(false).catch(()=>{});
  adminNoticeTimer=setInterval(()=>{
   if(state.me?.user?.id!==user.id||state.me?.user?.role!==user.role||!document.getElementById('header-notice-button')){clearInterval(adminNoticeTimer);adminNoticeTimer=null;return;}
@@ -1010,7 +1037,8 @@ function noteMenuDeparture(){
 }
 function validMenu(user,view){
  if(user.role==='member'&&view==='cards')view='withdrawals';
- if(user.role==='member'&&view==='race-link')return view;
+ if(user.role==='member'&&view==='race')return 'race-link';
+ if(user.role==='member'&&['race-link','race-app','race-shopping'].includes(view))return view;
  if(user.role==='admin'&&view==='admin-cards')view='admin-withdrawals';
  if(user.role==='admin'&&view==='admin-operations')return 'admin-operations';
  const nav=user.role==='admin'?ADMIN_NAV:NAV;
@@ -1113,7 +1141,7 @@ async function navigate(view,{checkedMe=false}={}){
  const found=nav.find(n=>n[0]===view);
  syncSidebarSelection(view);
  const top=document.getElementById('topTitle');
- const nextTitle=found?.[2]||(view==='race-link'?'Đua Top Link':view==='admin-operations'?'Chi tiết vận hành':'Tổng quan');
+ const nextTitle=found?.[2]||({'race-link':'Đua Top Link','race-app':'Đua Top App','race-shopping':'Đua Top Mua Sắm','admin-operations':'Chi tiết vận hành'}[view]||'Tổng quan');
  const root=document.getElementById('viewContent');if(!root)return;
  const status=document.getElementById('viewLoadStatus');
  const previousView=root.dataset.renderedView,hasPrevious=Boolean(previousView);
@@ -1181,7 +1209,7 @@ function syncShopNavBadge(view,r){
 }
 async function page(view){
  switch(view){
- case 'overview':return overview();case 'tasks':return tasks();case 'race':return racePage();case 'race-link':return raceLinkPage();case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
+ case 'overview':return overview();case 'tasks':return tasks();case 'race':return racePage();case 'race-link':return raceLinkPage();case 'race-app':return raceComingSoon('app');case 'race-shopping':return raceComingSoon('shopping');case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
  case 'admin-reviews':return adminReviews();case 'admin-withdrawals':case 'admin-cards':return adminPayoutPage();
@@ -1612,13 +1640,15 @@ async function tasks(){
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
 }
-async function racePage(){
- const catalog=await api('/api/link-race?catalog=1');
- return memberRaceList(catalog,{esc});
-}
+// Legacy saved race menu opens the Link ranking directly.
+async function racePage(){return raceLinkPage();}
 async function raceLinkPage(){
  const race=await api('/api/link-race');
- return '<button type="button" class="btn alt sm" data-go="race">‹ Đua Top</button>'+(race.enabled?memberRaceCard(race,{esc,fmt}):'<p class="note">Đua Top Link chưa mở.</p>');
+ return race.enabled?memberRaceCard(race,{esc,fmt}):'<p class="note">Đua Top Link chưa mở.</p>';
+}
+async function raceComingSoon(key){
+ const catalog=await api('/api/link-race?catalog=1');
+ return catalog[key]?'<section class="card"><h3>'+esc(key==='app'?'Đua Top App':'Đua Top Mua Sắm')+'</h3><p class="note">Chưa mở</p></section>':'<p class="note">Chưa có sự kiện Đua Top.</p>';
 }
 async function referrals(){
  const r=await api('/api/referrals'),link=location.origin+'/?ref='+encodeURIComponent(r.referral_code);
@@ -3244,6 +3274,8 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='retry-startup'){el.disabled=true;await boot();return;}
   if(act==='logout'){clearGmailTaskContext();setMenuOpen(false);await api('/api/auth/logout','POST',{});clearMenuMemory();rememberStartupRole(null);state.me=null;state.accountHold=null;state.authMode='login';renderHome();return;}
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
+  if(act==='toggle-race-nav'){if(state.me?.user?.role==='member')setRaceNavOpen(el.getAttribute('aria-expanded')!=='true',true);return;}
+  if(act==='refresh-race-nav'){await refreshRaceNav();return;}
   if(act==='resume-link-confirmation'){await startTask(el.dataset.id);return;}
   if(act==='gmail-history-page'){await refreshGmailTaskHistory(Number(el.dataset.page)||1);return;}
   if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(t?.category==='app'){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
