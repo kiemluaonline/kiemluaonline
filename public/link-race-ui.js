@@ -21,14 +21,23 @@ export function adminRaceCatalog(d,{esc}){
  adminToggle('shopping','Hiển thị Đua Top Mua Sắm',d?.shopping===false?'0':'1',esc)+
  '<p class="note">Hai mục này chỉ hiển thị Chưa mở, không tính lượt hoặc trao thưởng. Đua Top Link quản lý ở mục riêng.</p><button class="btn" type="submit">Lưu danh sách Đua Top</button></form></details>';
 }
+const shortDate=ms=>new Date(ms).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+function memberRaceRow(r,{esc,fmt}){
+ return `<div class="tl-race-row tl-race-place-${Number(r.rank)} ${r.self?'is-self':''}"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.name)}${r.self?' <small class="tl-race-you">(Bạn)</small>':''}</strong><small>${fmt(r.n)} nhiệm vụ</small></div>${r.prize?`<b class="tl-race-prize">${fmt(r.prize)}đ</b>`:''}</div>`;
+}
+function memberRaceHistory(history,helpers){
+ const {esc}=helpers;
+ return `<section class="tl-race-history"><h3 class="tl-race-list-title">🕘 Lịch sử trao thưởng</h3>${history.length?`<p class="note">10 kỳ gần nhất</p>${history.map(h=>`<details data-race-history="${esc(h.start+'-'+h.end)}"><summary><strong>${esc(shortDate(h.start)+' – '+shortDate(h.end))}</strong><small>Đã trao thưởng</small></summary><div class="tl-race-history-rows">${h.rows.length?h.rows.map(r=>memberRaceRow(r,helpers)).join(''):'<p class="note">Chưa có thành viên</p>'}</div></details>`).join('')}`:'<p class="note">Chưa có lịch sử trao thưởng</p>'}</section>`;
+}
 export function memberRaceCard(d,{esc,fmt}){
  if(!d?.enabled)return '';
- const rows=Array.from({length:Math.max(d.rows.length,d.prizes.length)},(_,i)=>d.rows[i]||{rank:i+1,name:'Chưa có thành viên',n:0,prize:d.prizes[i]||0});
+ const rows=Array.from({length:10},(_,i)=>d.rows[i]||{rank:i+1,name:'Chưa có thành viên',n:0,prize:d.prizes[i]||0});
  const target=d.phase==='scheduled'?d.start:d.phase==='running'?d.end:0;
  return `<section class="card tl-race"><header class="tl-race-head"><div class="tl-race-heading"><h3>🏆 Đua Top Link</h3><strong>${esc(phases[d.phase]||'')}</strong></div><p>${esc(date(d.start))} – ${esc(date(d.end))} (giờ Việt Nam)</p>${target?`<div class="tl-race-clock" data-race-target="${target}"><small>${d.phase==='scheduled'?'Bắt đầu sau':'Thời gian còn lại'}</small><b data-race-clock>—</b></div>`:''}</header>
  <div class="tl-race-body">${d.phase==='paused'?'<p class="note">Đua Top đang tạm dừng. Nhiệm vụ gửi trong thời gian này không tính vào Đua Top; Lúa nhiệm vụ vẫn nhận bình thường.</p>':''}<h3 class="tl-race-list-title">Bảng xếp hạng</h3>
- ${rows.map(r=>`<div class="tl-race-row tl-race-place-${Number(r.rank)} ${r.self?'is-self':''}"><b class="tl-race-rank">${medal(r.rank)}</b><div class="tl-race-person"><strong>${esc(r.name)}${r.self?' <small class="tl-race-you">(Bạn)</small>':''}</strong><small>${fmt(r.n)} nhiệm vụ</small></div>${r.prize?`<b class="tl-race-prize">${fmt(r.prize)}đ</b>`:''}</div>`).join('')}
+ ${rows.map(r=>memberRaceRow(r,{esc,fmt})).join('')}
  ${d.mine?`<p class="note">Hạng của bạn: #${fmt(d.mine)}</p>`:''}<p class="note">Chỉ tính Link gửi trong kỳ và đã duyệt trước khi chốt. Đồng lượt: ai đạt số lượt sớm hơn xếp trên; trùng thời điểm dùng mã tài khoản. Tài khoản thử nghiệm đã loại trừ và tài khoản bị khóa không tính.</p>
+ ${memberRaceHistory(d.history||[],{esc,fmt})}
  </div></section>`;
 }
 export function startRaceClock(root){

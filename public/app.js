@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261206-race-live';
+import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261207-race-history';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
@@ -1144,7 +1144,12 @@ function startRaceAutoRefresh(root,initialHtml,current){
    const html=await raceLinkPage();
    if(!live()||document.hidden)return;
    // Compare original markup, not live DOM modified by the clock or translation.
-   if(html!==lastHtml){root.innerHTML=html;lastHtml=html;startRaceClock(root);}
+   if(html!==lastHtml){
+    const opened=new Set(Array.from(root.querySelectorAll('details[data-race-history][open]'),el=>el.dataset.raceHistory));
+    root.innerHTML=html;lastHtml=html;
+    for(const el of root.querySelectorAll('details[data-race-history]'))el.open=opened.has(el.dataset.raceHistory);
+    startRaceClock(root);
+   }
   }catch(e){
    // Route authentication failures through the existing account checks.
    // A transient network failure keeps the last confirmed ranking.

@@ -86,11 +86,20 @@ async function rankings(env,c,viewer=''){
  return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0,prize_lua:(c.prizes[r.rank-1]||0)*c.rate}));
 }
 const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize,r.prize_lua]));
-function memberView(c,rows,viewer,now){
+const publicRows=(rows,viewer)=>rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:publicName(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer}));
+// Read only the ten most recent finalized snapshots, not live task or wallet data.
+async function paidHistory(env,viewer){
+ const {results}=await env.DB.prepare(`SELECT value FROM settings
+  WHERE key>=? AND key<? AND json_extract(value,'$.settled')=1
+  ORDER BY CAST(json_extract(value,'$.end') AS INTEGER) DESC,key DESC LIMIT 10`)
+  .bind('link_race_paid:','link_race_paid;').all();
+ return results.map(({value})=>{const c=JSON.parse(value);return {start:c.start,end:c.end,rows:publicRows(c.rows||[],viewer)};});
+}
+function memberView(c,rows,viewer,now,history){
  const show=c?.enabled&&c.published;
  if(!show)return {enabled:false};
  return {enabled:true,phase:phase(c,now),start:c.start,end:c.end,prizes:c.prizes,
-  rows:rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:publicName(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer})),
+  rows:publicRows(rows,viewer),history,
   mine:rows.find(r=>r.user_id===viewer)?.rank||null};
 }
 export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
@@ -112,7 +121,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
  }
  if(!isAdmin){
   if(m!=='GET')fail(405,'Phương thức không hỗ trợ.');
-  return json(memberView(old,old?.enabled?await rankings(env,old,user.id):[],user.id,at));
+  return json(memberView(old,old?.enabled?await rankings(env,old,user.id):[],user.id,at,old?.enabled&&old.published?await paidHistory(env,user.id):[]));
  }
  const rate=Number((await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first())?.value||0);
  if(m==='GET'&&p==='/api/admin/link-race'){
