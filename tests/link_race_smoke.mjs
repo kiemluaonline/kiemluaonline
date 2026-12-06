@@ -142,7 +142,7 @@ assert.match(client,/if\(view==='race-link'\)\{startRaceClock\(root\);startRaceA
  helpers.startRaceAutoRefresh(root,'changed',()=>connected);tick();request.reject(Object.assign(new Error('auth'),{status:401}));await flush();assert.equal(authNavigation,1);assert.equal(timers.size,0);
 }
 assert.match(html,/1500đ/);assert.match(html,/2 nhiệm vụ/);assert.match(html,/Name b/);assert.doesNotMatch(html,/3000đ|Tổng giải thưởng|@example.test/);
-assert.match(adminRaceCard(view,{esc,fmt}),/3000đ/);
+assert.doesNotMatch(adminRaceCard(view,{esc,fmt}),/3000đ|Ngân sách tối đa/);
 const toggle=adminToggle('x','Label','1',esc);
 assert.match(toggle,/type="hidden" name="x" value="0"/);assert.match(toggle,/role="switch" name="x" value="1" checked/);
 assert.match(adminToggle('x','Label','0',esc,'Bật','Tắt',false),/disabled/);
@@ -194,7 +194,14 @@ assert.equal(db.prepare("SELECT SUM(amount) n FROM wallet_entries").get().n,befo
 view=(await call(admin)).data;
 assert.equal(view.phase,'settled');
 const paid=(await call(member,'GET',undefined,'b')).data;
-assert.equal(paid.history.length,1);assert.equal(paid.history[0].rows[0].name,'Name b');
+assert.equal(paid.history.length,1);assert.equal(paid.history[0].rows[0].name,'N*** b***');
+assert.equal(paid.rows[0].name,'N*** b***');
+assert.equal(paid.history[0].settled_at,view.config.settled_at);
+assert.equal(view.history[0].rows[0].name,'Name b');
+assert.doesNotMatch(JSON.stringify(paid),/Name b/);
+assert.match(memberRaceCard(paid,{esc,fmt}),/data-race-history="[^"]+" open/);
+assert.match(memberRaceCard(paid,{esc,fmt}),/Trao thưởng:/);
+assert.match(adminRaceCard(view,{esc,fmt}),/Name b/);
 assert.equal(paid.history[0].rows[0].prize,1500);
 assert.equal(paid.history[0].rows[0].self,true);
 assert.ok(!JSON.stringify(paid.history).includes('@example.test'));

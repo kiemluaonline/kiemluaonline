@@ -1,4 +1,4 @@
-import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261207-race-history';
+import {adminToggle,memberRaceCard,memberRaceNav,adminRaceCard,adminRaceCatalog,startRaceClock} from './link-race-ui.js?v=20261207-race-private';
 import { adminOperationsPage, adminOverviewPage } from './admin-dashboard-ui.js?v=20261204-queue-audit';
 import { shopPage, adminShopPage, handleShopAction, handleShopSubmit, previewShopPhoto } from './shop-ui.js?v=20261204-legacy-browser';
 import { shopOrdersPage, adminShopOrdersPage, handleShopOrderAction, handleShopOrderSubmit, filterShopHistory } from './shop-orders-ui.js?v=20261202-text-guides';
@@ -1145,9 +1145,9 @@ function startRaceAutoRefresh(root,initialHtml,current){
    if(!live()||document.hidden)return;
    // Compare original markup, not live DOM modified by the clock or translation.
    if(html!==lastHtml){
-    const opened=new Set(Array.from(root.querySelectorAll('details[data-race-history][open]'),el=>el.dataset.raceHistory));
+    const known=new Map(Array.from(root.querySelectorAll('details[data-race-history]'),el=>[el.dataset.raceHistory,el.open]));
     root.innerHTML=html;lastHtml=html;
-    for(const el of root.querySelectorAll('details[data-race-history]'))el.open=opened.has(el.dataset.raceHistory);
+    for(const el of root.querySelectorAll('details[data-race-history]'))if(known.has(el.dataset.raceHistory))el.open=known.get(el.dataset.raceHistory);
     startRaceClock(root);
    }
   }catch(e){
@@ -3668,7 +3668,7 @@ app.addEventListener('submit',async e=>{
   if(kind==='link-race-save'){await api('/api/admin/link-race','PUT',b);toast('Đã lưu cấu hình Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-pause'){await api('/api/admin/link-race','PUT',b);toast(b.pause_action==='pause'?'Đã tạm dừng Đua Top.':'Đã tiếp tục Đua Top.');await navigate('admin-settings');return;}
   if(kind==='link-race-cancel'){if(!await localizedConfirm('Xóa kỳ Đua Top đã công bố nhầm? Chỉ thực hiện nếu chưa cam kết giải thưởng với thành viên. Kỳ này sẽ không trao thưởng. Lịch sử nhiệm vụ và ví Lúa không thay đổi.'))return;await api('/api/admin/link-race','PUT',{version:b.version,cancel_event:'1',confirm_cancel:'1'});toast('Đã xóa kỳ Đua Top.');await navigate('admin-settings');return;}
-  if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao '+fmt(result.total)+' Lúa cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
+  if(kind==='link-race-settle'){if(!await localizedConfirm('Chốt kết quả và cộng thưởng Đua Top Link đúng theo danh sách đang hiển thị? Không thể trao lại lần thứ hai.'))return;const result=await api('/api/admin/link-race/settle','POST',b);toast('Đã trao thưởng cho '+result.awarded+' thành viên.');await navigate('admin-settings');return;}
   if(kind==='settings'){await api('/api/admin/settings','PUT',b);state.meta=await api('/api/meta');toast(Object.hasOwn(b,'announcement')?'Đã lưu thông báo thành viên.':'Đã lưu cài đặt.');await navigate('admin-settings');}
   if(kind==='link-source-identity'){
     await api('/api/admin/link-sources/identity','POST',b);toast('Đã lưu mã và tên nguồn.');await navigate('admin-sources');reopenSource(b.id);return;
