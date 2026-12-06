@@ -60,3 +60,8 @@ html[data-theme="dark"] .tl-race-heading>strong,html[data-theme="dark"] .tl-race
 .tl-race-history summary small{display:block;color:#16865c;font-size:11px;margin:3px 0 0 16px}
 html[data-theme="dark"] .tl-race-history summary small{color:#83dab0}
 .tl-race-history-rows{display:grid;gap:6px;margin-top:8px}
+
+.tl-race-history-rows>.note{font-size:11px;margin:2px 0}
+.tl-race-history-prize{display:grid;gap:3px;text-align:right;flex-shrink:0}
+.tl-race-history-prize>small{font-size:10px;color:#16865c}
+html[data-theme="dark"] .tl-race-history-prize>small{color:#83dab0}

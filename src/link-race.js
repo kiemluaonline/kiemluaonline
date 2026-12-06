@@ -10,6 +10,12 @@ const read=(env)=>env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(
 const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
 const local=ms=>new Date(ms+25200000).toISOString().slice(0,16);
 const publicName=name=>{const v=String(name||'').trim();return !v||v.includes('@')?'Thành viên':v;};
+// Mask on the server, never send original winner names in member history.
+const maskedName=name=>{
+ const v=publicName(name);
+ if(v==='Thành viên')return v;
+ return v.split(/\s+/u).filter(Boolean).map(word=>Array.from(word)[0]+'***').join(' ');
+};
 function dateVN(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return NaN;
  const ms=Date.parse(value+':00+07:00');
@@ -86,20 +92,23 @@ async function rankings(env,c,viewer=''){
  return result.results.map(r=>({...r,prize:c.prizes[r.rank-1]||0,prize_lua:(c.prizes[r.rank-1]||0)*c.rate}));
 }
 const preview=rows=>JSON.stringify(rows.filter(r=>r.prize>0).map(r=>[r.user_id,r.n,r.prize,r.prize_lua]));
-const publicRows=(rows,viewer)=>rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:publicName(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer}));
+const publicRows=(rows,viewer,mask=false)=>rows.filter(r=>r.rank<=10).map(r=>({rank:r.rank,name:mask&&r.prize>0?maskedName(r.name):publicName(r.name),n:r.n,prize:r.prize,self:r.user_id===viewer}));
 // Read only the ten most recent finalized snapshots, not live task or wallet data.
-async function paidHistory(env,viewer){
+async function paidHistory(env,viewer,admin=false){
  const {results}=await env.DB.prepare(`SELECT value FROM settings
   WHERE key>=? AND key<? AND json_extract(value,'$.settled')=1
   ORDER BY CAST(json_extract(value,'$.end') AS INTEGER) DESC,key DESC LIMIT 10`)
   .bind('link_race_paid:','link_race_paid;').all();
- return results.map(({value})=>{const c=JSON.parse(value);return {start:c.start,end:c.end,rows:publicRows(c.rows||[],viewer)};});
+ return results.map(({value})=>{
+  const c=JSON.parse(value),winners=(c.rows||[]).filter(r=>r.prize>0);
+  return {start:c.start,end:c.end,settled_at:c.settled_at??null,rows:admin?winners:publicRows(winners,viewer,true)};
+ });
 }
 function memberView(c,rows,viewer,now,history){
  const show=c?.enabled&&c.published;
  if(!show)return {enabled:false};
  return {enabled:true,phase:phase(c,now),start:c.start,end:c.end,prizes:c.prizes,
-  rows:publicRows(rows,viewer),history,
+  rows:publicRows(rows,viewer,Boolean(c.settled)),history,
   mine:rows.find(r=>r.user_id===viewer)?.rank||null};
 }
 export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
@@ -126,7 +135,7 @@ export async function linkRaceAPI(req,env,{auth,readBody,fail,json,id,now}){
  const rate=Number((await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first())?.value||0);
  if(m==='GET'&&p==='/api/admin/link-race'){
   const rows=old?await rankings(env,old):[];
-  return json({config:old,catalog:await readCatalog(env),phase:phase(old,at),rows,pending:await pending(env,old),preview:preview(rows),version:row?.value||'',now:at,rate});
+  return json({config:old,catalog:await readCatalog(env),phase:phase(old,at),rows,history:await paidHistory(env,user.id,true),pending:await pending(env,old),preview:preview(rows),version:row?.value||'',now:at,rate});
  }
  if(m==='PUT'&&p==='/api/admin/link-race'){
   const b=await readBody(req,90000);
