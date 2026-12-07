@@ -48,6 +48,16 @@ async function getLinks(env,ks,sub,fail,fetcher){
  return data.tasks.slice(0,100);
 }
 const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,reward:amount(s.member_reward),available:isAvailable(t)&&Boolean(safeLink(t.link_dotask)),remaining:Number.isSafeInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>=0?t.remaining_in_cycle:0,total:Number.isSafeInteger(t.total_max)&&t.total_max>0?t.total_max:null,used:Number.isSafeInteger(t.used_in_cycle)&&t.used_in_cycle>=0?t.used_in_cycle:null,cooldown:Number.isSafeInteger(t.cooldown_remaining)&&t.cooldown_remaining>=0?t.cooldown_remaining:0};};
+// Shared read-only projection for statistics and Admin reviews.
+export const PUBCRYPTO_REVIEW_SQL=`SELECT 'pubcrypto:'||substr(key,14) AS id,substr(key,14) AS trans_id,
+ json_extract(value,'$.user') AS user_id,COALESCE(json_extract(value,'$.name'),'Link rút gọn') AS title,
+ 'pc-title:'||COALESCE(json_extract(value,'$.name'),'Link rút gọn') AS task_id,
+ json_extract(value,'$.sub') AS sub, json_extract(value,'$.amount') AS reward,
+ CASE json_extract(value,'$.status') WHEN 0 THEN 'pending' WHEN 1 THEN 'approved' WHEN 2 THEN 'rejected' END AS status,
+ COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status')) AS reported_status,
+ datetime(json_extract(value,'$.at')/1000,'unixepoch') AS created_at,
+ CASE WHEN json_extract(value,'$.status')<>0 THEN datetime(COALESCE(json_extract(value,'$.reconciled_at'),json_extract(value,'$.updated_at'))/1000,'unixepoch') END AS reviewed_at
+ FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.status') IN (0,1,2)`;
 // Read-only projection into the existing member history. No provider API or secrets
 // needed, including when the integration is disabled. Never create completion/ledger rows.
 export async function pubcryptoMemberHistory(env,userId){
@@ -125,6 +135,7 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  const b=test?{}:await readBody(req),t=test?tasks.find(x=>amount(x?.member_reward)===0&&/\btest\b/i.test(x?.task_name||'')&&isAvailable(x)&&safeLink(x.link_dotask)):tasks.find(x=>String(x?.id)===b.id&&selected.has(b.id));
  const summary=t?publicTask(t,ks):null;
  if(!summary||!summary.available||!summary.name||summary.reward===null)fail(409,test?'Chưa có nhiệm vụ Test 0 Lúa khả dụng.':'Nhiệm vụ không còn lượt hoặc chưa được mở.');
+ if(!test&&b.expected_reward!==undefined&&b.expected_reward!==summary.reward)fail(409,'Mức thưởng đã thay đổi. Hãy hủy và tải lại danh sách nhiệm vụ trước khi bắt đầu.');
  if(!test&&!await pubcryptoEnabled(env))fail(409,'PubCrypto vừa được tắt.');
  // Record a subject only when a real person explicitly launches a validated provider link.
  const mapping=JSON.stringify({user:user.id,test});

@@ -20,3 +20,6 @@
 
 ## Lịch sử thành viên chung
 - /api/history gộp dữ liệu nhiệm vụ Link từ PubCrypto vào lịch sử nhiệm vụ hiện có theo thời gian, đúng tài khoản, tối đa 80 mục chung. Chỉ trạng thái đã đối soát quyết định đã duyệt/từ chối, không dựa riêng vào trạng thái đối tác báo. Lịch sử ví hiển thị giao dịch có thật cùng mẫu cũ, không tạo khoản mới. Bỏ khung lịch sử riêng dưới danh sách Link. Giữ dữ liệu đối soát Admin, cơ chế duyệt, thống kê và Đua Top hiện tại; không cần migration.
+
+## Đồng bộ quy trình Link
+- Dùng chung popup quy tắc, Hủy/Bắt đầu, kiểm tra và lỗi; PubCrypto cấp link thật riêng, không tạo phiên Link trực tiếp giả, không bỏ bước xác nhận của nhà cung cấp. Nếu giá đổi từ lúc hiển thị, yêu cầu tải lại trước khi cấp link. Tổng quan, Lúa hôm nay, tổng Lúa vượt Link, lượt đã gửi và hồ sơ Admin Link gộp dữ liệu đối tác bằng truy vấn đọc, ví không đổi loại giao dịch. Duyệt đối tác vẫn phải kiểm tra dashboard; không xóa hồ sơ đối tác khi dọn bằng chứng trực tiếp. Đua Top đang chạy giữ luật cũ; chưa sửa cơ chế kỳ mới hoặc quota chéo nguồn.
