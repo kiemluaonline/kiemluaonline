@@ -2371,11 +2371,11 @@ const memberSafeClient=readFileSync(new URL('../public/app.js',import.meta.url),
 const memberQuotaUi=memberSafeClient.slice(memberSafeClient.indexOf('function renderMemberTaskCard('),memberSafeClient.indexOf('async function tasks(){'));
 assert.ok(memberQuotaUi.length>1500,'Member task card renderer must exist');
 assert.doesNotMatch(memberQuotaUi,/link đích|trang đích|lượt quay về/i,'Member quota must not reveal destination-link terminology');
-assert.match(memberQuotaUi,/Đã sử dụng \$\{used\}\/\$\{maxUses\} lượt hôm nay/);
-assert.match(memberQuotaUi,/Đã hết lượt hôm nay/);
+assert.match(memberQuotaUi,/Đã sử dụng \$\{used\}\/\$\{maxUses\} lượt/);
+assert.match(memberQuotaUi,/Đã hết lượt\./);
 assert.match(memberQuotaUi,/Không khả dụng/);
 assert.doesNotMatch(memberQuotaUi,/IP này đã|Mã trình duyệt đã|Tạm khóa lượt theo mạng/);
-assert.match(memberQuotaUi,/Lượt mới mở lúc 00:00/);
+assert.match(memberQuotaUi,/const blockNote=exhausted\?'Đã hết lượt\.'/);
 assert.match(memberSafeWorker,/Bạn đã sử dụng hết số lượt của nhiệm vụ này hôm nay/);
 assert.doesNotMatch(memberSafeWorker,/fail\(429,'Bạn đã dùng hết lượt quay về/);
 assert.doesNotMatch(memberSafeWorker,/fail\(409,'Chưa ghi nhận lượt quay về/);
@@ -3051,7 +3051,7 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
   assert.match(out,/0\/1/);
   assert.doesNotMatch(out,/IP này|Mã trình duyệt|mạng\/thiết bị|data-action="start-task"/);
  }
- assert.match(render({...base,link_blocked:'link_task_limit',link_24h_count:1}),/Đã hết lượt hôm nay/);
+ assert.match(render({...base,link_blocked:'link_task_limit',link_24h_count:1}),/Đã hết lượt\./);
  assert.match(render({...base,link_blocked:'link_owner',link_needs_confirmation:true}),/Tiếp tục xác minh/);
  assert.match(render(base),/data-action="start-task"/);
  const apiCode=client.slice(client.indexOf('async function api('),client.indexOf('const PUBLIC_TITLE'));

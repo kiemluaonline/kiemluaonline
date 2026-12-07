@@ -311,8 +311,8 @@ async function api(path, method='GET', body=null, linkSignals=''){
   const data=await r.json().catch(()=>({error:'Không nhận được phản hồi máy chủ.'}));
   if(!r.ok){ const error=new Error(data.error||'Thao tác thất bại.');Object.assign(error,data);error.status=r.status;
     // Member-facing task errors keep recovery information but avoid exposing quota diagnostics.
-    if(r.status===429&&/^\/api\/tasks\/[^/]+\/(?:start|return|submit)$/.test(path)&&data.quota_scope){
-      error.message=data.quota_scope==='link_browser_missing'?'Chưa thể xác minh trình duyệt. Hãy mở bằng Chrome hoặc Safari thông thường, cho phép lưu dữ liệu website rồi tải lại.':data.quota_scope==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
+    if(r.status===429&&(/^\/api\/tasks\/[^/]+\/(?:start|return|submit)$/.test(path)||path==='/api/pubcrypto/start'&&data.quota_scope==='partner_exhausted')&&data.quota_scope){
+      error.message=data.quota_scope==='link_browser_missing'?'Chưa thể xác minh trình duyệt. Hãy mở bằng Chrome hoặc Safari thông thường, cho phép lưu dữ liệu website rồi tải lại.':['link_task_limit','partner_exhausted'].includes(data.quota_scope)?'Đã hết lượt.':'Nhiệm vụ hiện không khả dụng. Nếu cần hỗ trợ, hãy liên hệ Admin.';
     }
     throw error; }
   return data;
@@ -1604,6 +1604,7 @@ function renderMemberTaskCard(t){
  const partner=isLink&&t.partner_link===true;
  const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&Number.isSafeInteger(t.partner_remaining)&&t.partner_remaining>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
  const partnerExhausted=partner&&t.partner_remaining===0;
+ const exhausted=partnerExhausted||!partner&&t.link_blocked==='link_task_limit'&&!t.link_needs_confirmation&&!(t.coming_soon&&!t.is_active);
  const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
  const maxUses=partner&&knownQuota?t.link_24h_limit:isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
  const count=isLink?Math.max(0,Math.floor(Number(t.link_24h_count)||0)):(t.my_status?1:0);
@@ -1627,7 +1628,7 @@ function renderMemberTaskCard(t){
     </div>`;
  const usedLabel=isLink&&maxUses>1?`${used}/${maxUses}`:null;
  const badge=knownQuota?(usedLabel||`${used}/${maxUses}`):String(t.partner_remaining??'—');
- const countText=partner?(partnerExhausted?(knownQuota?`Đã sử dụng ${used}/${maxUses} lượt`:'Đã hết lượt'):t.partner_cooldown?'Vui lòng đợi '+fmt(t.partner_cooldown)+' giây':t.link_blocked?'Nhiệm vụ hiện không khả dụng':`Còn ${t.partner_remaining}${knownQuota?'/'+maxUses:''} lượt`):comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
+ const countText=exhausted?(knownQuota?`Đã sử dụng ${used}/${maxUses} lượt`:'Đã hết lượt'):partner?(t.partner_cooldown?'Vui lòng đợi '+fmt(t.partner_cooldown)+' giây':t.link_blocked?'Nhiệm vụ hiện không khả dụng':`Còn ${t.partner_remaining}${knownQuota?'/'+maxUses:''} lượt`):comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':
    t.link_blocked?'Nhiệm vụ hiện không khả dụng':
    t.my_status==='pending'?'Đã gửi, đang chờ Admin đối soát':
    t.my_status==='approved'?'Nhiệm vụ đã được duyệt':
@@ -1638,8 +1639,7 @@ function renderMemberTaskCard(t){
  const progressLocked=partner?partnerExhausted:!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
  const progressWidth=progressLocked?100:progress;
  const gradientScale=progressWidth>0?Number((10000/progressWidth).toFixed(4)):100;
- const blockNote=partner?(partnerExhausted?'Đã hết lượt. Vui lòng quay lại sau.':t.partner_cooldown?'Chưa đến thời gian làm lượt tiếp theo.':''):comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
-  t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
+ const blockNote=exhausted?'Đã hết lượt.':partner?(t.partner_cooldown?'Chưa đến thời gian làm lượt tiếp theo.':''):comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':'';
  const button=comingSoon?
   `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled><span aria-hidden="true">◷</span> <span>Sắp mở</span></button>`:
   t.link_needs_confirmation?

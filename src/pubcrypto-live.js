@@ -134,7 +134,7 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  }
  const b=test?{}:await readBody(req),t=test?tasks.find(x=>amount(x?.member_reward)===0&&/\btest\b/i.test(x?.task_name||'')&&isAvailable(x)&&safeLink(x.link_dotask)):tasks.find(x=>String(x?.id)===b.id&&selected.has(b.id));
  const summary=t?publicTask(t,ks):null;
- if(!test&&summary?.remaining===0)fail(429,'Đã hết lượt. Vui lòng quay lại sau.',{quota_scope:'partner_exhausted'});
+ if(!test&&summary?.remaining===0)fail(429,'Đã hết lượt.',{quota_scope:'partner_exhausted'});
  if(!test&&summary?.cooldown>0)fail(429,'Chưa đến thời gian làm lượt tiếp theo. Vui lòng đợi '+summary.cooldown+' giây.',{quota_scope:'partner_cooldown'});
  if(!summary||!summary.available||!summary.name||summary.reward===null)fail(409,test?'Chưa có nhiệm vụ Test 0 Lúa khả dụng.':'Nhiệm vụ không còn lượt hoặc chưa được mở.');
  if(!test&&b.expected_reward!==undefined&&b.expected_reward!==summary.reward)fail(409,'Mức thưởng đã thay đổi. Hãy hủy và tải lại danh sách nhiệm vụ trước khi bắt đầu.');
