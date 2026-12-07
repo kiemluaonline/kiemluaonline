@@ -850,12 +850,13 @@ function markApprovalPopupSeen(id){
 async function checkApprovedTaskPopups(historySnapshot=null){
  if(new URLSearchParams(location.search).has('link_return'))return;
  if(approvalPopupChecking||state.me?.user?.role!=='member'||document.visibilityState==='hidden')return;
+ if(readPartnerReturn(state.me.user.id))return; // dedicated return owns the result first
  if(document.getElementById('modal-root')?.children.length)return;
  approvalPopupChecking=true;
  const userId=state.me.user.id;
  try{
   const history=historySnapshot??await sharedNoticeRead('/api/history');
-  if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||document.getElementById('modal-root')?.children.length)return;
+  if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||document.getElementById('modal-root')?.children.length||readPartnerReturn(userId))return;
   const seen=approvalPopupSeen();
   const pending=(history.completions||[]).filter(c=>c.status==='pending'&&String(c.id).startsWith('pubcrypto:')&&!seen.has('pending:'+c.id))
    .sort((a,b)=>noticeDate(b.created_at)-noticeDate(a.created_at))[0];
@@ -865,7 +866,7 @@ async function checkApprovedTaskPopups(historySnapshot=null){
    return;
   }
   const approved=(history.completions||[]).filter(c=>c.status==='approved'&&c.reviewed_at)
-   .sort((a,b)=>noticeDate(a.reviewed_at)-noticeDate(b.reviewed_at));
+   .sort((a,b)=>Number(String(b.id).startsWith('pubcrypto:'))-Number(String(a.id).startsWith('pubcrypto:'))||(String(a.id).startsWith('pubcrypto:')&&String(b.id).startsWith('pubcrypto:')?noticeDate(b.reviewed_at)-noticeDate(a.reviewed_at):noticeDate(a.reviewed_at)-noticeDate(b.reviewed_at)));
   const next=approved.find(c=>!seen.has(String(c.id)));
   if(next){
    // Đánh dấu khi popup thực sự được hiển thị, không đánh dấu trước khi tải dữ liệu.
@@ -876,22 +877,73 @@ async function checkApprovedTaskPopups(historySnapshot=null){
  }catch{/* Mất mạng không làm gián đoạn trang; thử lại lần sau. */}
  finally{approvalPopupChecking=false;}
 }
-// Only an explicitly launched partner task can trigger a short return check.
-const PARTNER_RETURN_KEY='tram-lua.pubcrypto-return.v1.';
-function rememberPartnerReturn(userId){
- try{sessionStorage.setItem(PARTNER_RETURN_KEY+userId,String(Date.now()));}catch{}
+// A successful start records a display-only return hint, not proof of completion.
+// Local storage also covers the provider returning in a new tab in the same browser.
+const PARTNER_RETURN_KEY='tram-lua.pubcrypto-return.v2.';
+function readPartnerReturn(userId){
+ try{
+  const raw=localStorage.getItem(PARTNER_RETURN_KEY+userId);
+  const x=JSON.parse(raw||'null');
+  if(x&&typeof x.title==='string'&&Number.isSafeInteger(x.reward)&&Number.isFinite(x.at)&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt>=0&&Date.now()-x.savedAt<=2*60*60*1000)return x;
+ }catch{}
+ return null;
 }
+function rememberPartnerReturn(userId,task,issuedAt){
+ try{localStorage.setItem(PARTNER_RETURN_KEY+userId,JSON.stringify({title:task.title,reward:task.reward,at:Number.isFinite(issuedAt)?issuedAt:Date.now(),savedAt:Date.now()}));}catch{}
+}
+function clearPartnerReturn(userId,hint){
+ try{if(JSON.stringify(readPartnerReturn(userId))===JSON.stringify(hint))localStorage.removeItem(PARTNER_RETURN_KEY+userId);}catch{}
+}
+function partnerReturnResult(history,hint,seen){
+ const normal=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+ const rows=(history?.completions||[]).filter(c=>String(c.id).startsWith('pubcrypto:')&&['pending','approved','rejected'].includes(c.status)&&noticeDate(c.created_at)>=hint.at&&c.reward===hint.reward&&normal(c.title)===normal(hint.title));
+ // A callback has no attempt ID; never guess among several same-name/reward records.
+ if(rows.length!==1)return null;
+ const c=rows[0],key=c.status==='pending'?'pending:'+c.id:c.status==='rejected'?'rejected:'+c.id:String(c.id);
+ return {c,key,seen:seen.has(key)};
+}
+let partnerReturnRun=0;
 function checkPartnerReturnAfterRender(current){
  const user=state.me?.user;
- if(user?.role!=='member'||state.view!=='tasks'||state.taskFilter!=='link')return;
- let started=0;
- try{const key=PARTNER_RETURN_KEY+user.id;started=Number(sessionStorage.getItem(key));sessionStorage.removeItem(key);}catch{}
- if(!started||Date.now()-started>2*60*60*1000||started>Date.now())return;
- const live=()=>current()&&state.me?.user?.id===user.id&&state.view==='tasks'&&state.taskFilter==='link'&&!document.hidden;
- // At most two delayed checks, only for this return. No permanent polling.
- for(const delay of [1800,6500])setTimeout(()=>{
-  if(live()&&!document.getElementById('modal-root')?.children.length)checkApprovedTaskPopups().catch(()=>{});
- },delay);
+ if(user?.role!=='member'||document.hidden)return;
+ const hint=readPartnerReturn(user.id);
+ if(!hint){checkApprovedTaskPopups().catch(()=>{});return;}
+ const run=++partnerReturnRun,root=document.getElementById('viewContent');
+ if(!root)return;
+ const live=()=>run===partnerReturnRun&&current()&&state.me?.user?.id===user.id&&!document.hidden&&JSON.stringify(readPartnerReturn(user.id))===JSON.stringify(hint);
+ const old=root.querySelector('#partner-return-check');old?.remove();
+ const note=document.createElement('p');note.id='partner-return-check';note.className='note';note.setAttribute('role','status');
+ note.textContent='Đang kiểm tra kết quả nhiệm vụ…';root.prepend(note);
+ let attempts=0;
+ async function check(){
+  if(!live()){note.remove();return;}
+  attempts++;
+  try{
+   const history=await sharedNoticeRead('/api/history');
+   if(!live()){note.remove();return;}
+   const result=partnerReturnResult(history,hint,approvalPopupSeen());
+   if(result&&!document.getElementById('modal-root')?.children.length){
+    const {c,key,seen}=result;
+    if(!seen){
+     if(c.status==='rejected'){toast('Nhiệm vụ '+c.title+' bị từ chối.',true);markApprovalPopupSeen(key);}
+     else{
+      renderTaskResultModal({status:c.status,reward:c.reward},{partnerPending:c.status==='pending'});
+      if(!document.getElementById('modal-root')?.querySelector('.task-result-cover'))throw Error('Missing result modal');
+      markApprovalPopupSeen(key);
+      if(c.status==='approved')refreshMe().catch(()=>{});
+     }
+    }
+    clearPartnerReturn(user.id,hint);note.remove();return;
+   }
+  }catch{}
+  if(!live()){note.remove();return;}
+  if(attempts<4){setTimeout(check,[0,1200,2500,5000][attempts]);return;}
+  // No result is not pending or rejected. Release normal notifications.
+  clearPartnerReturn(user.id,hint);
+  note.textContent='Chưa xác nhận được kết quả. Bạn có thể xem lại trong lịch sử nhiệm vụ.';
+  checkApprovedTaskPopups().catch(()=>{});
+ }
+ check();
 }
 let adminBellSequence=0;
 async function refreshHeaderNotifications(openPanel=false){
@@ -1245,8 +1297,8 @@ async function navigate(view,{checkedMe=false}={}){
   for(const notice of notices){notice.dataset.navCarried='1';(root.querySelector('.admin-local-filter')||root).prepend(notice);}
   root.inert=false;root.removeAttribute('aria-busy');
   if(status){status.hidden=true;status.textContent='';}
-  if(view==='overview'&&user.role==='member'){overviewNoticePending=true;showOverviewNotice();}
-  if(view==='tasks'&&user.role==='member')checkPartnerReturnAfterRender(current);
+  if(view==='overview'&&user.role==='member'){overviewNoticePending=true;if(!readPartnerReturn(user.id))showOverviewNotice();}
+  if(user.role==='member')checkPartnerReturnAfterRender(current);
  }catch(e){
   if(!current())return;
   if(e.status===401){state.me=null;state.accountHold=null;rememberStartupRole(null);renderHome();return;}
@@ -2925,7 +2977,7 @@ async function startTask(taskId,restartUnreturned=false){
    if(state.me?.user?.id!==account||state.pendingTaskRules!==taskId)return;
    let url;try{url=new URL(result?.url);}catch{}
    if(!result?.ok||!url||url.origin!=='https://pub.cryptolinkforearn.com'||url.pathname!=='/link-task/direct/'||!url.hash.startsWith('#token=owd_'))throw Error('Chưa nhận được liên kết nhiệm vụ hợp lệ.');
-   rememberPartnerReturn(account);
+   rememberPartnerReturn(account,partner,result.issued_at);
    state.attempt=null;location.assign(url.href);return;
   }
   const path=`/api/tasks/${encodeURIComponent(taskId)}/start`,body=restartUnreturned?{restart_unreturned:true}:{};

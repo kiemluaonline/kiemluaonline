@@ -166,31 +166,39 @@ console.log('PASS: shared pending popup only for actual PubCrypto pending histor
 }
 console.log('PASS: local cooldown countdown, one catalog read at expiry, authoritative unlock, hidden and stale-view guards.');
 
-// A delayed callback can surface through existing header history without a new
-// request. A genuine task return schedules only two bounded checks.
+// Dedicated return prioritizes a fresh matching, real server transaction, not
+// the landing URL, a previously approved transaction or an unconfirmed start.
 {
  const code=client.slice(client.indexOf("const TASK_APPROVAL_SEEN_PREFIX="),client.indexOf("let adminBellSequence="));
  const state={me:{user:{id:'u',role:'member'}},view:'tasks',taskFilter:'link'};
- const store=new Map(),sessionStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k)};
- const localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null};
- let shown=[],reads=0,cover=false,visible=true;
- const doc={visibilityState:'visible',hidden:false,getElementById:()=>({children:cover?[{}]:[],querySelector:()=>cover?{}:null})};
+ const store=new Map(),localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k)};
+ let shown=[],reads=0,cover=false,visible=true,refreshes=0;
+ const notes=[],root={querySelector:()=>null,prepend:n=>notes.push(n)};
+ const doc={visibilityState:'visible',hidden:false,getElementById:id=>id==='viewContent'?root:{children:cover?[{}]:[],querySelector:()=>cover?{}:null},createElement:()=>({setAttribute(){},remove(){this.removed=true}})};
  const timers=[];
  let history={completions:[]};
- const x=new Function('state','document','localStorage','sessionStorage','location','sharedNoticeRead','noticeDate','renderTaskResultModal','refreshMe','setTimeout',code+'\nreturn {checkApprovedTaskPopups,rememberPartnerReturn,checkPartnerReturnAfterRender};')(state,doc,localStorage,sessionStorage,{search:''},async()=>{reads++;return history},Date.parse,(r,o)=>{shown.push({r,o});cover=true},async()=>{},(fn,ms)=>timers.push({fn,ms}));
- await x.checkApprovedTaskPopups();assert.equal(shown.length,0);
- history={completions:[{id:'pubcrypto:late',status:'pending',reward:400,created_at:'2026-12-08T00:00:00Z'}]};
- await x.checkApprovedTaskPopups(history);assert.equal(shown.length,1);assert.equal(reads,1);
- cover=false;await x.checkApprovedTaskPopups(history);assert.equal(shown.length,1);
- x.checkPartnerReturnAfterRender(()=>visible);assert.equal(timers.length,0);
- x.rememberPartnerReturn('u');x.checkPartnerReturnAfterRender(()=>visible);assert.deepEqual(timers.map(t=>t.ms),[1800,6500]);
- x.checkPartnerReturnAfterRender(()=>visible);assert.equal(timers.length,2);
- visible=false;timers[0].fn();assert.equal(reads,1);
- visible=true;doc.hidden=true;timers[1].fn();assert.equal(reads,1);
+ const x=new Function('state','document','localStorage','location','sharedNoticeRead','noticeDate','renderTaskResultModal','refreshMe','setTimeout','toast',code+'\nreturn {checkApprovedTaskPopups,rememberPartnerReturn,checkPartnerReturnAfterRender,partnerReturnResult,readPartnerReturn};')(state,doc,localStorage,{search:''},async()=>{reads++;return history},Date.parse,(r,o)=>{shown.push({r,o});cover=true},async()=>{refreshes++},(fn,ms)=>timers.push({fn,ms}),(message,bad)=>shown.push({message,bad}));
+ const at=Date.now()-1000,task={title:'Direct Traffic',reward:300};
+ const receipt={id:'pubcrypto:current',title:task.title,reward:300,created_at:new Date(at+1).toISOString(),status:'approved',reviewed_at:new Date(at+2).toISOString()};
+ const hint={title:task.title,reward:300,at};
+ assert.equal(x.partnerReturnResult({completions:[{...receipt,created_at:new Date(at-1).toISOString()}]},hint,new Set()),null);
+ assert.equal(x.partnerReturnResult({completions:[receipt,{...receipt,id:'pubcrypto:other'}]},hint,new Set()),null);
+ assert.equal(x.partnerReturnResult({completions:[{...receipt,title:'Other'}]},hint,new Set()),null);
+ x.rememberPartnerReturn('u',task,at);
+ await x.checkApprovedTaskPopups();assert.equal(reads,0);
+ x.checkPartnerReturnAfterRender(()=>visible);await Promise.resolve();await Promise.resolve();
+ assert.equal(shown.length,0);assert.match(notes[0].textContent,/Đang kiểm tra/);assert.equal(timers.length,1);
+ history={completions:[receipt]};await timers.shift().fn();
+ assert.equal(shown[0].r.status,'approved');assert.equal(shown[0].r.reward,300);assert.equal(refreshes,1);assert.equal(x.readPartnerReturn('u'),null);
+ cover=false;await x.checkApprovedTaskPopups();assert.equal(shown.length,1);
+ x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:pending',status:'pending',reviewed_at:null}]};
+ x.checkPartnerReturnAfterRender(()=>visible);await Promise.resolve();await Promise.resolve();assert.equal(shown[1].r.status,'pending');assert.equal(refreshes,1);
+ cover=false;history={completions:[{...receipt,id:'pubcrypto:pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown[2].r.status,'approved');
+ cover=false;x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:rejected-new',status:'rejected'}]};
+ x.checkPartnerReturnAfterRender(()=>visible);await Promise.resolve();await Promise.resolve();assert.equal(shown[3].bad,true);
 }
-assert.match(client,/checkApprovedTaskPopups\(history\)/);
-assert.match(client,/rememberPartnerReturn\(account\)/);
-console.log('PASS: delayed partner result reuses existing history, return checks are bounded and scoped.');
+assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
+console.log('PASS: dedicated return, late approved, real pending then approved, rejection, no stale or ambiguous matches.');
 
 // The count uses displayed new-start cards, not remaining attempts or unavailable tasks.
 {
