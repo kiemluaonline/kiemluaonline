@@ -17,3 +17,6 @@
 
 ## Giao diện Link chung
 - Bỏ mục PubCrypto riêng bên thành viên; menu Link dùng chung thẻ nhiệm vụ xanh vàng, sắp xếp thưởng chung. Quota theo đúng dữ liệu total_max/used_in_cycle/remaining_in_cycle; nếu thiếu tổng, chỉ hiện lượt còn, không tự tạo thanh tiến độ. Lịch sử đối tác bên dưới danh sách Link; giữ luồng cấp link, đối soát, ví, cấu hình Admin và thống kê cũ độc lập. Không thay đổi trạng thái giao dịch.
+
+## Lịch sử thành viên chung
+- /api/history gộp dữ liệu nhiệm vụ Link từ PubCrypto vào lịch sử nhiệm vụ hiện có theo thời gian, đúng tài khoản, tối đa 80 mục chung. Chỉ trạng thái đã đối soát quyết định đã duyệt/từ chối, không dựa riêng vào trạng thái đối tác báo. Lịch sử ví hiển thị giao dịch có thật cùng mẫu cũ, không tạo khoản mới. Bỏ khung lịch sử riêng dưới danh sách Link. Giữ dữ liệu đối soát Admin, cơ chế duyệt, thống kê và Đua Top hiện tại; không cần migration.

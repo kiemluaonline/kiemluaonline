@@ -1675,10 +1675,6 @@ function partnerLinkCard(t){
   description:'Làm theo hướng dẫn. Lúa chờ xác minh.',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
   partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.available?'':'partner_unavailable'};
 }
-function partnerLinkHistory(d){
- if(!d?.history?.length)return '';
- return '<section class="card"><h3>Lịch sử Link qua đối tác</h3>'+d.history.map(x=>'<p><strong>'+esc(x.name)+'</strong> · '+fmt(x.amount)+' Lúa · '+(x.status===0?(x.reported_status===1?'Chờ Admin đối soát':x.reported_status===2?'Chờ xác minh từ chối':'Chờ duyệt'):x.status===1&&x.reported_status===2?'Đã duyệt · Đang đối soát thu hồi':(['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra'))+'</p>').join('')+'</section>';
-}
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
@@ -1694,7 +1690,7 @@ async function tasks(){
  ${isLinkView&&!partner&&state.meta?.pubcrypto_enabled?'<p class="note">Một số nhiệm vụ từ đối tác chưa tải được. Hãy thử lại sau.</p>':''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}
- ${isLinkView?partnerLinkHistory(partner):''}`;
+ `;
 }
 // Legacy saved race menu opens the Link ranking directly.
 async function racePage(){return raceLinkPage();}
@@ -1800,7 +1796,8 @@ function memberHistoryIcon(entry){
  if(/withdraw/.test(type))return '💳';
  if(/card/.test(type))return '🎫';
  if(/shop/.test(type))return '🛍';
- if(type==='task')return '✓';
+ if(type==='task'||type==='pubcrypto_task')return '✓';
+ if(type==='pubcrypto_chargeback')return '↩';
  return Number(entry.amount)>0?'↙':'↗';
 }
 function memberHistoryRows(rows,kind){

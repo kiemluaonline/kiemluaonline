@@ -48,6 +48,21 @@ async function getLinks(env,ks,sub,fail,fetcher){
  return data.tasks.slice(0,100);
 }
 const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,reward:amount(s.member_reward),available:isAvailable(t)&&Boolean(safeLink(t.link_dotask)),remaining:Number.isSafeInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>=0?t.remaining_in_cycle:0,total:Number.isSafeInteger(t.total_max)&&t.total_max>0?t.total_max:null,used:Number.isSafeInteger(t.used_in_cycle)&&t.used_in_cycle>=0?t.used_in_cycle:null,cooldown:Number.isSafeInteger(t.cooldown_remaining)&&t.cooldown_remaining>=0?t.cooldown_remaining:0};};
+// Read-only projection into the existing member history. No provider API or secrets
+// needed, including when the integration is disabled. Never create completion/ledger rows.
+export async function pubcryptoMemberHistory(env,userId){
+ const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.user')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC,key DESC LIMIT 80").bind(userId).all();
+ const stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000?new Date(n).toISOString():null;
+ return results.flatMap(r=>{
+  const x=parse(r.value),created=stamp(x?.at);
+  if(!x||x.user!==userId||x.test!==0||!created||amount(x.amount)!==x.amount||![0,1,2].includes(x.status))return [];
+  return [{id:'pubcrypto:'+r.key.slice('pubcrypto_tx:'.length),title:String(x.name||'Link rút gọn').slice(0,160),category:'link',reward:x.amount,status:['pending','approved','rejected'][x.status],created_at:created,reviewed_at:x.status===0?null:stamp(x.reconciled_at??x.updated_at),evidence:'Đã gửi xác minh nhiệm vụ'}];
+ });
+}
+export function mergeMemberTaskHistory(native,partner){
+ const time=v=>Date.parse(String(v||'').replace(' ','T').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/,'$1Z'))||0;
+ return [...native,...partner].sort((a,b)=>time(b.created_at)-time(a.created_at)).slice(0,80);
+}
 export async function pubcryptoEnabled(env){
  const ks=secrets(env);
  if(!validSecrets(ks)||await read(env,ENABLED)!=='1')return false;

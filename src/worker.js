@@ -1,6 +1,6 @@
 import {linkRaceAPI} from './link-race.js';
 import {pubcryptoPreview} from './pubcrypto.js';
-import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled} from './pubcrypto-live.js';
+import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled,pubcryptoMemberHistory,mergeMemberTaskHistory} from './pubcrypto-live.js';
 import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
@@ -2256,7 +2256,7 @@ async function handler(req, env) {
   }
   if (m === 'GET' && p === '/api/history') {
     const me = await auth(req, env);
-    const [walletEntries, completionRows, withdrawals] = await Promise.all([
+    const [walletEntries, completionRows, withdrawals, partnerHistory] = await Promise.all([
       env.DB.prepare('SELECT * FROM wallet_entries WHERE user_id=? ORDER BY created_at DESC LIMIT 80').bind(me.id).all(),
       env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.period_key,c.status,c.reward,
             CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN '[Thông tin Gmail đã gửi]' WHEN substr(c.evidence,1,13)='APP_PHOTO_V1|' THEN '[Ảnh bằng chứng đã gửi]' WHEN c.evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN '[Bằng chứng đã xóa sau xét duyệt]' ELSE c.evidence END AS evidence,
@@ -2265,11 +2265,12 @@ async function handler(req, env) {
       env.DB.prepare(`SELECT w.*,
         COALESCE((SELECT -e.amount-w.amount FROM wallet_entries e
           WHERE e.user_id=w.user_id AND e.reference_type='withdraw_hold' AND e.reference_id=w.id LIMIT 1),0) AS fee_lua
-        FROM withdrawals w WHERE w.user_id=? ORDER BY w.created_at DESC LIMIT 80`).bind(me.id).all()
+        FROM withdrawals w WHERE w.user_id=? ORDER BY w.created_at DESC LIMIT 80`).bind(me.id).all(),
+      pubcryptoMemberHistory(env,me.id)
     ]);
     // Member history reports the outcome; the ledger and Admin audit retain original reasons.
-    return json({ wallet_entries: walletEntries.results.map(w=>w.reference_type==='task'&&w.amount>0?{...w,reason:'Nhiệm vụ đã duyệt'}:w),
-      completions: completionRows.results.map(c=>String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?{...c,evidence:'Đã gửi xác minh nhiệm vụ'}:c),
+    return json({ wallet_entries: walletEntries.results.map(w=>['task','pubcrypto_task'].includes(w.reference_type)&&w.amount>0?{...w,reason:'Nhiệm vụ đã duyệt'}:w),
+      completions: mergeMemberTaskHistory(completionRows.results.map(c=>String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?{...c,evidence:'Đã gửi xác minh nhiệm vụ'}:c),partnerHistory),
       withdrawals: await attachPayoutReferences(env,'bank',withdrawals.results.map(presentWithdrawal)) });
   }
   if (m === 'GET' && p === '/api/referrals') {
