@@ -14,3 +14,6 @@
 
 ## Giai đoạn 4 — mở thử nghiệm duyệt tay
 - Admin lưu danh sách rồi bật công tắc sau xác nhận. Không bắt buộc Postback Test 0 Lúa trước khi mở. Thành viên làm nhiệm vụ thật với thông báo chờ đối soát. Chữ ký Postback không bao gồm status; URL đã xuất hiện trong ảnh trước đây, vì vậy không dùng callback để tự cộng hoặc thu hồi Lúa. Chỉ ghi trạng thái đối tác báo. Admin dùng Đối soát giao dịch PubCrypto, kiểm tra trực tiếp mã giao dịch, Sub ID, số thưởng và trạng thái trên dashboard đối tác rồi xác nhận xử lý nguyên tử. Giữ riêng lịch sử, không đổi nguồn cũ, không bật thưởng tự động. Không mở Offerwall. Trước tự động hóa cần khóa bí mật an toàn và xác thực trạng thái độc lập.
+
+## Giao diện Link chung
+- Bỏ mục PubCrypto riêng bên thành viên; menu Link dùng chung thẻ nhiệm vụ xanh vàng, sắp xếp thưởng chung. Quota theo đúng dữ liệu total_max/used_in_cycle/remaining_in_cycle; nếu thiếu tổng, chỉ hiện lượt còn, không tự tạo thanh tiến độ. Lịch sử đối tác bên dưới danh sách Link; giữ luồng cấp link, đối soát, ví, cấu hình Admin và thống kê cũ độc lập. Không thay đổi trạng thái giao dịch.

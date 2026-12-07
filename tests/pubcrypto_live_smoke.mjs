@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled} from '../src/pubcrypto-live.js';
 const sql=new DatabaseSync(':memory:');
@@ -9,7 +10,7 @@ const env={DB:db,PUBCRYPTO_API_KEY:'pub_fixture_very_secret',PUBCRYPTO_SITE_KEY:
 sql.prepare('INSERT INTO settings VALUES(?,?)').run('pubcrypto_draft_selection','["12"]');
 let role='admin',subject='',amount='200',available=true,clock=1000;
 const req=(p,m='GET')=>new Request('https://nhiemvu.click'+p,{method:m});
-const deps={auth:async(r,e,want)=>{assert.equal(want,role);return {id:role==='admin'?'admin1':'member1'}},fail:(status,message)=>{throw Object.assign(Error(message),{status})},json:x=>x,now:()=>clock,readBody:async()=>({}),fetcher:async(raw,opt)=>{const u=new URL(raw);assert.equal(opt.headers.Authorization,'Bearer '+env.PUBCRYPTO_API_KEY);subject=u.searchParams.get('sub_id');return Response.json({site:{site_key:env.PUBCRYPTO_SITE_KEY},currency_name:'Lúa',tasks:[{id:11,task_name:'Test',member_reward:'0',available:true,remaining_in_cycle:1,link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_testfixture'},{id:12,task_name:'Link example',member_reward:amount,available,remaining_in_cycle:1,link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_livefixture'}]});}};
+const deps={auth:async(r,e,want)=>{assert.equal(want,role);return {id:role==='admin'?'admin1':'member1'}},fail:(status,message)=>{throw Object.assign(Error(message),{status})},json:x=>x,now:()=>clock,readBody:async()=>({}),fetcher:async(raw,opt)=>{const u=new URL(raw);assert.equal(opt.headers.Authorization,'Bearer '+env.PUBCRYPTO_API_KEY);subject=u.searchParams.get('sub_id');return Response.json({site:{site_key:env.PUBCRYPTO_SITE_KEY},currency_name:'Lúa',tasks:[{id:11,task_name:'Test',member_reward:'0',available:true,remaining_in_cycle:1,link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_testfixture'},{id:12,task_name:'Link example',member_reward:amount,available,remaining_in_cycle:1,total_max:2,used_in_cycle:1,link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_livefixture'}]});}};
 const md5=async s=>createHash('md5').update(s).digest('hex');
 const config='/api/admin/pubcrypto/config',start='/api/pubcrypto/start';
 const cfg=await pubcryptoLive(req(config),env,deps);assert.equal(cfg.enabled,false);assert.match(cfg.postback_url,/\/[a-f0-9]{64}$/);
@@ -59,4 +60,16 @@ role='member';assert.equal((await pubcryptoLive(req('/api/pubcrypto/list'),env,d
 await cb(liveSubject,'C','200',1);assert.equal(balance(),0);
 role='admin';await reconcile('C',1);assert.equal(balance(),200);
 assert.equal(await pubcryptoEnabled({...env,PUBCRYPTO_API_KEY:'pub_changed'}),false);
+const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const cardCode=client.slice(client.indexOf('function renderMemberTaskCard('),client.indexOf('async function tasks(){'));
+const ui=new Function('esc','fmt','chip',cardCode+'\nreturn {renderMemberTaskCard,partnerLinkCard};')(String,String,String);
+assert.equal(l.tasks[0].total,2);assert.equal(l.tasks[0].used,1);
+const card=ui.renderMemberTaskCard(ui.partnerLinkCard(l.tasks[0]));
+assert.match(card,/task-card-link-premium/);assert.match(card,/Còn 1\/2 lượt/);assert.match(card,/data-action="pubcrypto-start" data-id="12"/);assert.match(card,/width:50%/);
+const unknown=ui.renderMemberTaskCard(ui.partnerLinkCard({...l.tasks[0],total:null,used:null}));
+assert.match(unknown,/Còn 1 lượt/);assert.doesNotMatch(unknown,/role="progressbar"/);
+const locked=ui.renderMemberTaskCard(ui.partnerLinkCard({...l.tasks[0],available:false,cooldown:20}));
+assert.match(locked,/đợi 20 giây/);assert.doesNotMatch(locked,/data-action="pubcrypto-start"/);
+assert.doesNotMatch(client,/\['pubcrypto','🌾 PubCrypto'\]/);
+assert.match(client,/partner\.tasks\.map\(partnerLinkCard\)/);
 console.log('PASS: explicit pilot activation without Test, authenticated callbacks never mutate wallets, admin-only reconciliation, duplicate and reversal handling, history retained.');
