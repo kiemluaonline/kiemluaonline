@@ -999,6 +999,7 @@ function syncSidebarSelection(view){
 let adminNoticeTimer=null;
 function renderShell(){
  stopRaceAutoRefresh();
+ stopPartnerCooldownTimer();
  clearGmailTaskContext();
  if(adminNoticeTimer!==null){clearInterval(adminNoticeTimer);adminNoticeTimer=null;}
  document.body.classList.remove('task-result-open');
@@ -1211,7 +1212,7 @@ async function navigate(view,{checkedMe=false}={}){
   const balance=document.getElementById('topBalance'),balanceText='🌾 '+fmt(fresh.balance)+' Lúa';if(balance&&balance.textContent!==balanceText)balance.textContent=balanceText;
   const html=await page(view);if(!current())return;
   const notices=sameView?[...root.querySelectorAll('.tl-inline-notice:not(.bad):not([data-nav-carried])')].slice(-1):[];
-  root.innerHTML=html;root.dataset.renderedView=view;if(top&&top.textContent!==nextTitle)top.textContent=nextTitle;if(view==='race-link'){startRaceClock(root);startRaceAutoRefresh(root,html,current);}if(view==='tasks')startTaskResetTimer();
+  root.innerHTML=html;root.dataset.renderedView=view;if(top&&top.textContent!==nextTitle)top.textContent=nextTitle;if(view==='race-link'){startRaceClock(root);startRaceAutoRefresh(root,html,current);}if(view==='tasks'){startTaskResetTimer();startPartnerCooldownTimer(root,current);}
   if(user.role==='admin'){
    prepareAdminPage(root,view);
    if(sameView){
@@ -1608,11 +1609,67 @@ function startTaskResetTimer(){
  update();
  const timer=setInterval(()=>{if(el.isConnected)update();else clearInterval(timer);},1000);
 }
+// Cooldown seconds are painted locally. Only an expired, provider-reported
+// cooldown triggers a fresh catalog read; zero seconds never grants a task.
+let stopPartnerCooldown=null;
+function stopPartnerCooldownTimer(){stopPartnerCooldown?.();stopPartnerCooldown=null;}
+function startPartnerCooldownTimer(root,current){
+ stopPartnerCooldownTimer();
+ if(state.taskFilter!=='link'||!root.querySelector('[data-partner-cooldown]'))return;
+ let stopped=false,busy=false,lastRequest=-Infinity;
+ const active=()=>!stopped&&current()&&state.view==='tasks'&&state.taskFilter==='link'&&state.me?.user?.role==='member';
+ const stop=()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
+ async function tick(){
+  if(!active()){stop();return;}
+  if(document.hidden)return;
+  const nodes=[...root.querySelectorAll('[data-partner-cooldown]')];
+  if(!nodes.length){stop();return;}
+  const at=Date.now();
+  let expired=false;
+  for(const node of nodes){
+   const seconds=Math.max(0,Math.ceil((Number(node.dataset.partnerCooldown)-at)/1000));
+   const text=seconds?'Vui lòng đợi '+fmt(seconds)+' giây':'Đang kiểm tra lượt…';
+   if(node.textContent!==text)node.textContent=text;
+   if(!seconds)expired=true;
+  }
+  if(!expired||busy||at-lastRequest<10000)return;
+  busy=true;lastRequest=at;
+  try{
+   const result=await api('/api/pubcrypto/list');
+   if(!active())return;
+   if(!result||typeof result.enabled!=='boolean'||result.enabled&&!Array.isArray(result.tasks))throw Error('Invalid catalog');
+   const fresh=new Map((result.enabled?result.tasks:[]).map(t=>{const card=partnerLinkCard(t);return [card.id,card];}));
+   const replacements=new Map();
+   for(const el of root.querySelectorAll('[data-partner-task]')){
+    const id=el.dataset.partnerTask,old=state.memberTasks.find(t=>t.partner_link&&t.id===id);
+    if(!old)continue;
+    // If disabled or absent, keep the existing card locked, never grant access.
+    const next=fresh.get(id)||{...old,partner_remaining:null,partner_cooldown:0,partner_cooldown_until:0,link_blocked:'partner_unavailable'};
+    replacements.set(id,next);
+    el.outerHTML=renderMemberTaskCard(next);
+   }
+   state.memberTasks=state.memberTasks.map(t=>t.partner_link&&replacements.has(t.id)?replacements.get(t.id):t);
+   if(!root.querySelector('[data-partner-cooldown]'))stop();
+  }catch{
+   if(active()){
+    for(const node of root.querySelectorAll('[data-partner-cooldown]')){
+     node.textContent='Chưa cập nhật được lượt. Vui lòng thử tải lại.';
+    }
+    stop(); // No background retry storm on rate limits or network failures.
+   }
+  }finally{busy=false;}
+ }
+ const timer=setInterval(tick,1000);
+ stopPartnerCooldown=stop;
+ document.addEventListener('visibilitychange',tick);
+ tick();
+}
 function renderMemberTaskCard(t){
  const isLink=t.category==='link';
  const partner=isLink&&t.partner_link===true;
  const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&Number.isSafeInteger(t.partner_remaining)&&t.partner_remaining>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
  const partnerExhausted=partner&&t.partner_remaining===0;
+ const cooldownUntil=partner&&!partnerExhausted&&t.partner_cooldown>0&&Number.isFinite(t.partner_cooldown_until)?t.partner_cooldown_until:0;
  const exhausted=partnerExhausted||!partner&&t.link_blocked==='link_task_limit'&&!t.link_needs_confirmation&&!(t.coming_soon&&!t.is_active);
  const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
  const maxUses=partner&&knownQuota?t.link_24h_limit:isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
@@ -1659,7 +1716,7 @@ function renderMemberTaskCard(t){
   t.my_status?
    `<div class="task-card-modern-completed">${chip(t.my_status)}<span>Trạng thái được cập nhật từ hệ thống.</span></div>`:
    `<button class="btn task-card-modern-action" type="button" data-action="start-task" data-id="${esc(t.id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> ${t.category==='app'?'Bắt đầu / Tiếp tục xác nhận':'Làm nhiệm vụ'} <span aria-hidden="true">›</span></button>`;
- return `<article class="card task-card task-card-modern${isLink?' task-card-link-premium':t.category==='gmail'?' task-card-gmail':''}">
+ return `<article class="card task-card task-card-modern${isLink?' task-card-link-premium':t.category==='gmail'?' task-card-gmail':''}"${partner?' data-partner-task="'+esc(t.id)+'"':''}>
   <div class="task-card-modern-head">
    <span class="task-card-modern-icon" aria-hidden="true">${t.category==='app'&&/^data:image\/(?:webp|jpeg|png);base64,/.test(t.app_logo||'')?`<img src="${esc(t.app_logo)}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:14px">`:isLink?linkIcon:symbol}</span>
    <div class="task-card-modern-identity">
@@ -1673,7 +1730,7 @@ function renderMemberTaskCard(t){
   ${duration||partner?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
   ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Lúa khi Admin duyệt.</p>`:''}
   <div class="task-card-modern-bottom">
-   <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span>${esc(countText)}</span></div>
+   <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span${cooldownUntil?' data-partner-cooldown="'+cooldownUntil+'"':''}>${esc(countText)}</span></div>
    ${knownQuota?`<div class="task-card-modern-track${progressLocked?' is-unavailable':''}" role="progressbar" aria-label="Lượt đã thực hiện" aria-valuemin="0" aria-valuemax="${maxUses}" aria-valuenow="${used}"${progressLocked?` aria-valuetext="${used}/${maxUses} · Không khả dụng"`:''}><span style="width:${progressWidth}%;background-size:${gradientScale}% 100%"></span></div>`:''}
    ${blockNote?`<p class="task-link-blocked">⛔ ${esc(blockNote)}</p>`:''}
    ${button}
@@ -1683,7 +1740,7 @@ function renderMemberTaskCard(t){
 function partnerLinkCard(t){
  return {id:'pubcrypto:'+t.id,partner_id:t.id,partner_link:true,category:'link',title:t.name,reward:t.reward,
   description:'',review_mode:'manual',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
-  partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.remaining===0?'partner_exhausted':t.cooldown>0?'partner_cooldown':t.available?'':'partner_unavailable'};
+  partner_remaining:t.remaining,partner_cooldown:t.cooldown,partner_cooldown_until:Number.isSafeInteger(t.cooldown)&&t.cooldown>0?Date.now()+t.cooldown*1000:0,link_blocked:t.remaining===0?'partner_exhausted':t.cooldown>0?'partner_cooldown':t.available?'':'partner_unavailable'};
 }
 function compareMemberTasks(a,b){
  return Number(a.partner_link===true)-Number(b.partner_link===true)||(Number(b.reward)||0)-(Number(a.reward)||0);
