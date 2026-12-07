@@ -1,5 +1,6 @@
 // Isolated PubCrypto Link pilot. Private callback capability + provider signature.
-// No launch on page load; no member launch or real wallet mutation before explicit activation.
+// Pilot: explicit activation opens genuine tasks; callback records reported status only.
+// Administrator independently reconciles each transaction before changing any wallet.
 import {catalog,draftSelection,taskSummary} from './pubcrypto.js';
 const ROOT='https://nhiemvu.click', ORIGIN='https://pub.cryptolinkforearn.com';
 const ENABLED='pubcrypto_live_enabled', VERIFIED='pubcrypto_test_verified';
@@ -50,7 +51,7 @@ const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,
 export async function pubcryptoEnabled(env){
  const ks=secrets(env);
  if(!validSecrets(ks)||await read(env,ENABLED)!=='1')return false;
- return await read(env,VERIFIED)===await hash(await privateToken(ks));
+ return true;
 }
 export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.now,fetcher=fetch,checkStart=async()=>{}}){
  const path=new URL(req.url).pathname,admin=path.startsWith('/api/admin/');
@@ -58,27 +59,53 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  if(!validSecrets(ks))fail(409,'Chưa cấu hình đủ PubCrypto.');
  if(path==='/api/admin/pubcrypto/config'){
   const token=await privateToken(ks),verified=await read(env,VERIFIED)===await hash(token);
-  if(req.method==='GET')return json({enabled:verified&&await read(env,ENABLED)==='1',verified,postback_url:ROOT+'/api/postback/pubcrypto/'+token});
+  if(req.method==='GET')return json({enabled:await read(env,ENABLED)==='1',verified,mode:'manual_review',postback_url:ROOT+'/api/postback/pubcrypto/'+token});
   if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
   const b=await readBody(req);
   if(!['0','1'].includes(b.enabled))fail(400,'Chọn bật hoặc tắt.');
-  if(b.enabled==='1'&&(!verified||!(await draftSelection(env)).length||b.confirm!=='OPEN_VERIFIED'))fail(409,'Cần kiểm thử Postback thành công, chọn nhiệm vụ và xác nhận trước khi mở.');
+  if(b.enabled==='1'&&(!(await draftSelection(env)).length||b.confirm!=='OPEN_PILOT'))fail(409,'Cần chọn nhiệm vụ và xác nhận mở thử nghiệm trước.');
   await put(env,ENABLED,b.enabled).run();
   return json({ok:true,enabled:b.enabled==='1'});
  }
+ if(path==='/api/admin/pubcrypto/transactions'){
+  if(req.method!=='GET')fail(405,'Phương thức không hỗ trợ.');
+  const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 ORDER BY CASE WHEN COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status'))<>json_extract(value,'$.status') THEN 0 ELSE 1 END,CAST(json_extract(value,'$.at') AS INTEGER) DESC LIMIT 100").bind().all();
+  return json({transactions:results.map(r=>{const x=parse(r.value);return x?{id:r.key.slice('pubcrypto_tx:'.length),sub:x.sub,user:x.user,name:x.name,amount:x.amount,status:x.status,reported_status:x.reported_status??x.status,at:x.at}:null;}).filter(Boolean)});
+ }
+ if(path==='/api/admin/pubcrypto/reconcile'){
+  if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
+  const b=await readBody(req);
+  if(typeof b.id!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(b.id)||![1,2].includes(b.status)||b.confirm!=='PROVIDER_DASHBOARD_VERIFIED')fail(400,'Cần xác nhận giao dịch trực tiếp bên PubCrypto.');
+  const key='pubcrypto_tx:'+b.id,x=parse(await read(env,key));
+  if(!x||x.test!==0||typeof x.user!=='string'||typeof x.sub!=='string'||amount(x.amount)!==x.amount)fail(404,'Không tìm thấy giao dịch.');
+  if(x.status===b.status)return json({ok:true,status:x.status,duplicate:true});
+  if((x.reported_status??x.status)!==b.status||!(x.status===0||(x.status===1&&b.status===2)))fail(409,'Trạng thái đã thay đổi hoặc chưa đủ điều kiện đối soát.');
+  const same="key=? AND json_extract(value,'$.sub')=? AND json_extract(value,'$.user')=? AND json_extract(value,'$.amount')=? AND json_extract(value,'$.test')=0 AND json_extract(value,'$.status')=? AND COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status'))=?";
+  const args=[key,x.sub,x.user,x.amount,x.status,b.status],writes=[];
+  if(b.status===1&&x.amount>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,?,?,'Admin đối soát PubCrypto','pubcrypto_task',? FROM settings WHERE "+same+" ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-credit:'+b.id,x.user,x.amount,b.id,...args));
+  if(b.status===2&&x.status===1&&x.amount>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,w.user_id,-w.amount,'Thu hồi thưởng PubCrypto đã đối soát','pubcrypto_chargeback',? FROM wallet_entries w WHERE w.id=? AND w.user_id=? AND w.amount=? AND EXISTS(SELECT 1 FROM settings WHERE "+same+") ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-chargeback:'+b.id,b.id,'pubcrypto-credit:'+b.id,x.user,x.amount,...args));
+  const ledgerRequired=x.amount>0&&(b.status===1||x.status===1);
+  const ledgerId=(b.status===1?'pubcrypto-credit:':'pubcrypto-chargeback:')+b.id;
+  writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.status',?,'$.reconciled_by',?,'$.reconciled_at',?) WHERE "+same+(ledgerRequired?" AND EXISTS(SELECT 1 FROM wallet_entries WHERE id=? AND user_id=? AND amount=?)":"")).bind(b.status,user.id,now(),...args,...(ledgerRequired?[ledgerId,x.user,b.status===1?x.amount:-x.amount]:[])));
+  await env.DB.batch(writes);
+  const final=parse(await read(env,key));
+  if(final?.status!==b.status)fail(409,'Giao dịch đã thay đổi hoặc không thể ghi sổ; kiểm tra lại.');
+  return json({ok:true,status:final.status});
+ }
  const test=path==='/api/admin/pubcrypto/test';
  const start=test||path==='/api/pubcrypto/start';
- if(!test&&!await pubcryptoEnabled(env))return start?fail(409,'PubCrypto chưa mở.'):json({enabled:false,tasks:[],history:[]});
+ const enabled=test?false:await pubcryptoEnabled(env);
+ if(start&&!test&&!enabled)fail(409,'PubCrypto chưa mở.');
  if(req.method!==(start?'POST':'GET'))fail(405,'Phương thức không hỗ trợ.');
  if(start&&!test)await checkStart(req,env,user);
  const selected=new Set(await draftSelection(env));
  const sub=await subject(env,user,test);
  await budget(env,user,fail,now());
- const tasks=await getLinks(env,ks,sub,fail,fetcher);
+ const tasks=enabled||test?await getLinks(env,ks,sub,fail,fetcher):[];
  if(!start){
   const visible=tasks.map(t=>publicTask(t,ks)).filter(t=>selected.has(t.id)&&t.name&&t.reward!==null);
   const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.sub')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC LIMIT 30").bind(sub).all();
-  return json({enabled:true,tasks:visible,history:results.map(r=>parse(r.value)).filter(Boolean).map(x=>({name:x.name,amount:x.amount,status:x.status,at:x.at}))});
+  return json({enabled,tasks:visible,history:results.map(r=>parse(r.value)).filter(Boolean).map(x=>({name:x.name,amount:x.amount,status:x.status,reported_status:x.reported_status??x.status,at:x.at}))});
  }
  const b=test?{}:await readBody(req),t=test?tasks.find(x=>amount(x?.member_reward)===0&&/\btest\b/i.test(x?.task_name||'')&&isAvailable(x)&&safeLink(x.link_dotask)):tasks.find(x=>String(x?.id)===b.id&&selected.has(b.id));
  const summary=t?publicTask(t,ks):null;
@@ -115,17 +142,14 @@ export async function pubcryptoPostback(req,env,{fail,now=Date.now,md5=async s=>
  const key='pubcrypto_tx:'+b.transId,old=parse(await read(env,key));
  if(!old&&!await read(env,'pubcrypto_issued:'+b.subId+':'+n))fail(409,'Reward not issued');
  const who=owner.user,test=owner.test?1:0,at=now(),name=String(b.offer_name||'PubCrypto').slice(0,160);
- const record=JSON.stringify({sub:b.subId,user:who,amount:n,test,status:0,name,at,updated_at:at});
+ const record=JSON.stringify({sub:b.subId,user:who,amount:n,test,status:0,reported_status:0,name,at,updated_at:at});
  const same="key=? AND json_extract(value,'$.sub')=? AND json_extract(value,'$.user')=? AND json_extract(value,'$.amount')=? AND json_extract(value,'$.test')=?";
- const args=[key,b.subId,who,n,test],state="CAST(json_extract(value,'$.status') AS INTEGER)";
- const writes=[insert(env,key,record)];
- // Atomic and globally unique per provider transaction. Pending never changes the wallet.
- if(!test&&n>0&&status===1)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,?,?,'Nhiệm vụ PubCrypto','pubcrypto_task',? FROM settings WHERE "+same+" AND "+state+"=0 ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-credit:'+b.transId,who,n,b.transId,...args));
- if(!test&&n>0&&status===2)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,w.user_id,-w.amount,'Thu hồi thưởng PubCrypto','pubcrypto_chargeback',? FROM wallet_entries w WHERE w.id=? AND w.user_id=? AND w.amount=? AND EXISTS(SELECT 1 FROM settings WHERE "+same+" AND "+state+"=1) ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-chargeback:'+b.transId,b.transId,'pubcrypto-credit:'+b.transId,who,n,...args));
- writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.status',?,'$.updated_at',?) WHERE "+same+" AND (("+state+"=0 AND ? IN (1,2)) OR ("+state+"=1 AND ?=2))").bind(status,at,...args,status,status));
+ const args=[key,b.subId,who,n,test],state="CAST(COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status')) AS INTEGER)";
+ // The provider signature does not bind status. Store reported states only.
+ const writes=[insert(env,key,record),env.DB.prepare("UPDATE settings SET value=json_set(value,'$.reported_status',?,'$.updated_at',?) WHERE "+same+" AND (("+state+"=0 AND ? IN (1,2)) OR ("+state+"=1 AND ?=2))").bind(status,at,...args,status,status)];
  await env.DB.batch(writes);
  const final=parse(await read(env,key));
  if(!final||final.sub!==b.subId||final.user!==who||final.amount!==n||final.test!==test)fail(409,'Conflicting transaction');
- if(test&&status===1&&final.status===1)await put(env,VERIFIED,await hash(token)).run();
+ if(test&&status===1&&(final.reported_status??final.status)===1)await put(env,VERIFIED,await hash(token)).run();
  return new Response('ok',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
 }
