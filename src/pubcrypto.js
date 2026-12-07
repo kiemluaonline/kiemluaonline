@@ -1,0 +1,38 @@
+// Phase 1: admin-only connection preview. No task launch, wallet writes or callback processing.
+const ORIGIN='https://pub.cryptolinkforearn.com';
+const PREVIEW_ID='tram-lua-connection-preview';
+const secret=(env,k)=>typeof env[k]==='string'?env[k].trim():'';
+const cleanText=(v,secrets)=>typeof v==='string'&&!secrets.some(k=>k&&v.includes(k))&&!/(?:https?:\/\/|(?:pub|site|owd|owe)_)/i.test(v)?v.slice(0,160):'';
+const decimal=v=>typeof v==='string'&&/^\d{1,12}(?:\.\d{1,8})?$/.test(v)?v:typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e12?v:null;
+async function catalog(path,query,key,fetcher){
+ const url=new URL(path,ORIGIN);
+ for(const [k,v] of Object.entries(query))url.searchParams.set(k,v);
+ let response;
+ try{response=await fetcher(url.href,{method:'GET',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+key,Accept:'application/json'},signal:AbortSignal.timeout(8000)});}
+ catch{throw Error('Không kết nối được PubCrypto.');}
+ if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('PubCrypto trả HTTP '+response.status+'.');}
+ const reader=response.body?.getReader();
+ if(!reader)throw Error('PubCrypto không trả dữ liệu.');
+ let raw='',n=0;const decoder=new TextDecoder();
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>262144)throw Error('Dữ liệu PubCrypto vượt giới hạn.');raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}
+ finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ try{return JSON.parse(raw);}catch{throw Error('PubCrypto trả JSON không hợp lệ.');}
+}
+export async function pubcryptoPreview(req,env,{auth,fail,json,fetcher=fetch}){
+ await auth(req,env,'admin');
+ if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
+ const apiKey=secret(env,'PUBCRYPTO_API_KEY'),siteKey=secret(env,'PUBCRYPTO_SITE_KEY'),forward=secret(env,'PUBCRYPTO_FORWARD_SECRET');
+ if(!apiKey.startsWith('pub_')||!siteKey.startsWith('site_')||!forward)fail(409,'Kiểm tra đủ 3 biến PubCrypto trong Cloudflare.');
+ const secrets=[apiKey,siteKey,forward];
+ let links,offers;
+ try{
+  offers=await catalog('/api/publisher/active-offerwalls',{},apiKey,fetcher);
+  links=await catalog('/api/publisher/pubcrypto-links',{site_key:siteKey,sub_id:PREVIEW_ID},apiKey,fetcher);
+ }catch(e){fail(502,e.message);}
+ if(!Array.isArray(links?.tasks)||!Array.isArray(offers?.offerwalls)||links.site?.site_key!==siteKey)fail(502,'Phản hồi PubCrypto không đúng ứng dụng hoặc cấu trúc tài liệu.');
+ const rate=await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first();
+ return json({ok:true,mode:'preview_only',lua_per_vnd:decimal(rate?.value),currency_name:cleanText(links.currency_name,secrets),
+  provider_count:offers.offerwalls.length,task_count:links.tasks.length,
+  providers:offers.offerwalls.slice(0,50).map(x=>cleanText(x?.name,secrets)),
+  tasks:links.tasks.slice(0,100).map(x=>({name:cleanText(x?.task_name,secrets),reward_usd:decimal(x?.reward_usd),member_reward:decimal(x?.member_reward),publisher_reward_usd:decimal(x?.publisher_reward_usd)}))});
+}

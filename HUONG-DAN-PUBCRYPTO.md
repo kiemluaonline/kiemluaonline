@@ -1,0 +1,6 @@
+# PubCrypto — giai đoạn kiểm tra kết nối
+- Ba biến Cloudflare: PUBCRYPTO_API_KEY, PUBCRYPTO_SITE_KEY, PUBCRYPTO_FORWARD_SECRET. Không lưu giá trị vào GitHub.
+- Admin > Cài đặt hệ thống > PubCrypto > Kiểm tra kết nối. Chỉ GET catalog từ đối tác, dùng mã kiểm thử riêng; không mở link được trả về, không cộng thưởng, không sửa D1.
+- Tài liệu: https://pub.cryptolinkforearn.com/documentations/
+- Đối chiếu tỷ giá Lúa/VNĐ với tỷ giá Lúa/USD và các trường reward_usd, member_reward, publisher_reward_usd thực tế. Ví dụ trong tài liệu chưa thống nhất với diễn giải doanh thu publisher; không dùng để quyết toán.
+- Trước khi mở nhiệm vụ: đổi Forward Secret từng bị lộ, xác minh cách xác thực trạng thái callback (công thức chữ ký tài liệu không bao gồm status), xác minh quy tắc pending/approved/chargeback và đối soát trùng nguồn. Chưa xử lý postback hay kích hoạt nhiệm vụ thật.
