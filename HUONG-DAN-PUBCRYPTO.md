@@ -40,3 +40,6 @@
 
 ## Popup chờ duyệt thành viên
 - Dùng chung renderTaskResultModal hiện có. Khi lịch sử máy chủ có hồ sơ PubCrypto pending, hiện màu vàng, phần thưởng dự kiến, Chờ duyệt; không báo đã cộng Lúa. Dùng dấu đã xem riêng cho trạng thái pending theo tài khoản/trình duyệt, nên khi chuyển approved vẫn hiện popup nhận Lúa. Hồ sơ chờ cũ chưa từng hiện có thể được thông báo một lần. Dùng lại lần đọc lịch sử và các sự kiện mở/quay về/đóng popup hiện có; không thêm timer, API, migration hoặc đổi ví/quota/duyệt. Dữ liệu thật chưa dùng để kiểm thử.
+
+## Cooldown trên thẻ Link
+- Khi API trả cooldown dương, đếm ngược tại trình duyệt bằng deadline; không gửi yêu cầu mỗi giây. Khi về 0, đọc danh sách PubCrypto một lần cho tất cả thẻ đang hiển thị; chỉ mở nút theo trạng thái mới của API. Nếu còn cooldown thì đếm tiếp, tối thiểu 10 giây giữa các lần đọc tự động; không chạy khi tab ẩn, dừng khi chuyển menu hoặc không còn cooldown. Lỗi API giữ khóa và yêu cầu tải lại, không retry liên tục. Không thay quota, reset, ví, lịch sử, Postback hoặc nguồn trực tiếp.
