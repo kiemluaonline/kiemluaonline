@@ -31,4 +31,12 @@ await assert.rejects(pubcryptoPreview(draftReq,env,{...deps,readBody:async()=>({
 assert.deepEqual(saved,['12']);
 await assert.rejects(pubcryptoPreview(draftReq,env,{...deps,readBody:async()=>({ids:[12]})}),/không hợp lệ/);
 assert.equal((await pubcryptoPreview(req,env,deps)).tasks[0].selectable,true);
+const allTasks=[{id:21,task_name:'Test',member_reward:'0.00'},{id:22,task_name:'Review',member_reward:'2400.00'},{id:23,task_name:'Maps Report',member_reward:'40.00'},{id:24,task_name:'Google Maps',member_reward:'40.00'},{id:25,task_name:'Invalid reward',member_reward:'-1'},{id:'bad',task_name:'Invalid ID',member_reward:'1'}];
+const allDeps={...deps,fetcher:async raw=>new URL(raw).pathname.endsWith('/active-offerwalls')?Response.json({offerwalls:[]}):Response.json({site:{site_key:'site_fixture'},tasks:allTasks})};
+const all=await pubcryptoPreview(req,env,allDeps);
+assert.deepEqual(all.tasks.map(t=>t.selectable),[true,true,true,true,false,false]);
+const allDraft=await pubcryptoPreview(draftReq,env,{...allDeps,readBody:async()=>({ids:['21','22','23','24']})});
+assert.deepEqual(allDraft.selected,['21','22','23','24']);
+await assert.rejects(pubcryptoPreview(draftReq,env,{...allDeps,readBody:async()=>({ids:['25']})}),/không đủ điều kiện/);
+assert.deepEqual(saved,['21','22','23','24']);
 console.log('PASS: PubCrypto admin-only read preview, synthetic identity, no wallet changes, sanitized response, fail closed.');

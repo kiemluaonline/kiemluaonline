@@ -26,7 +26,7 @@ const DRAFT_KEY='pubcrypto_draft_selection';
 const taskId=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9]\d{0,14}$/.test(v)?v:'';
 function taskSummary(x,secrets){
  const id=taskId(x?.id),name=cleanText(x?.task_name,secrets),reward=decimal(x?.member_reward);
- const selectable=Boolean(id&&name&&reward!==null&&Number(reward)>0&&!/\b(test|review|report|maps?)\b/i.test(name));
+ const selectable=Boolean(id&&name&&reward!==null);
  return {id,name,selectable,reward_usd:decimal(x?.reward_usd),member_reward:reward,publisher_reward_usd:decimal(x?.publisher_reward_usd)};
 }
 async function draftSelection(env){
