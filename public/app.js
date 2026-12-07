@@ -1603,6 +1603,7 @@ function renderMemberTaskCard(t){
  const isLink=t.category==='link';
  const partner=isLink&&t.partner_link===true;
  const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
+ const partnerExhausted=partner&&t.partner_remaining===0;
  const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
  const maxUses=partner&&knownQuota?t.link_24h_limit:isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
  const count=isLink?Math.max(0,Math.floor(Number(t.link_24h_count)||0)):(t.my_status?1:0);
@@ -1625,8 +1626,8 @@ function renderMemberTaskCard(t){
      <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa${comingSoon?' · Dự kiến':''}</span>
     </div>`;
  const usedLabel=isLink&&maxUses>1?`${used}/${maxUses}`:null;
- const badge=knownQuota?(usedLabel||`${used}/${maxUses}`):String(t.partner_remaining);
- const countText=partner?(t.partner_cooldown?'Vui lòng đợi '+fmt(t.partner_cooldown)+' giây':!t.partner_remaining?'Đã hết lượt theo nguồn':t.link_blocked?'Nhiệm vụ hiện không khả dụng':`Còn ${t.partner_remaining}${knownQuota?'/'+maxUses:''} lượt`):comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
+ const badge=knownQuota?(usedLabel||`${used}/${maxUses}`):String(t.partner_remaining??'—');
+ const countText=partner?(partnerExhausted?(knownQuota?`Đã sử dụng ${used}/${maxUses} lượt`:'Đã hết lượt'):t.partner_cooldown?'Vui lòng đợi '+fmt(t.partner_cooldown)+' giây':t.link_blocked?'Nhiệm vụ hiện không khả dụng':`Còn ${t.partner_remaining}${knownQuota?'/'+maxUses:''} lượt`):comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
    t.link_blocked?'Nhiệm vụ hiện không khả dụng':
    t.my_status==='pending'?'Đã gửi, đang chờ Admin đối soát':
    t.my_status==='approved'?'Nhiệm vụ đã được duyệt':
@@ -1634,10 +1635,10 @@ function renderMemberTaskCard(t){
    daily?`Còn ${left}/${maxUses} lượt hôm nay`:
    `Còn ${left}/${maxUses} lượt cho nhiệm vụ này`;
  const progress=Number((used/maxUses*100).toFixed(2));
- const progressLocked=!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
+ const progressLocked=partner?partnerExhausted:!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
  const progressWidth=progressLocked?100:progress;
  const gradientScale=progressWidth>0?Number((10000/progressWidth).toFixed(4)):100;
- const blockNote=partner?'':comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
+ const blockNote=partner?(partnerExhausted?'Đã hết lượt. Lượt mới mở theo thời gian quy định của đối tác.':t.partner_cooldown?'Chưa đến thời gian làm lượt tiếp theo.':''):comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
   t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
  const button=comingSoon?
   `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled><span aria-hidden="true">◷</span> <span>Sắp mở</span></button>`:
@@ -1657,7 +1658,7 @@ function renderMemberTaskCard(t){
     <h3>${esc(t.title)}</h3>
     ${isLink?'':chips}
    </div>
-   <div class="task-card-modern-count" aria-label="${knownQuota?`Đã làm ${used} trong ${maxUses} lượt`:`Còn ${t.partner_remaining} lượt`}"><strong>${badge}</strong><small>${knownQuota?'lượt':'lượt còn'}</small></div>
+   <div class="task-card-modern-count" aria-label="${knownQuota?`Đã làm ${used} trong ${maxUses} lượt`:t.partner_remaining===null?'Chưa xác định số lượt':`Còn ${t.partner_remaining} lượt`}"><strong>${badge}</strong><small>${knownQuota?'lượt':'lượt còn'}</small></div>
   </div>
   ${isLink?chips:''}
   ${duration||partner?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
@@ -1673,7 +1674,7 @@ function renderMemberTaskCard(t){
 function partnerLinkCard(t){
  return {id:'pubcrypto:'+t.id,partner_id:t.id,partner_link:true,category:'link',title:t.name,reward:t.reward,
   description:'',review_mode:'manual',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
-  partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.available?'':'partner_unavailable'};
+  partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.remaining===0?'partner_exhausted':t.cooldown>0?'partner_cooldown':t.available?'':'partner_unavailable'};
 }
 function compareMemberTasks(a,b){
  return Number(a.partner_link===true)-Number(b.partner_link===true)||(Number(b.reward)||0)-(Number(a.reward)||0);
