@@ -1,5 +1,6 @@
 import {linkRaceAPI} from './link-race.js';
 import {pubcryptoPreview} from './pubcrypto.js';
+import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled} from './pubcrypto-live.js';
 import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
@@ -1305,6 +1306,7 @@ const isPath = (p, prefix) => p.startsWith(prefix);
 async function handler(req, env) {
   const u = new URL(req.url), p = u.pathname, m = req.method;
   if (!env.DB) fail(500, 'Chưa kết nối cơ sở dữ liệu D1.');
+  if(p.startsWith('/api/postback/pubcrypto'))return pubcryptoPostback(req,env,{fail,now});
   if(p==='/api/telegram/card-webhook')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) requireSameOrigin(req);
   if(p==='/api/telegram/cards'||p==='/api/admin/telegram/cards')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
@@ -1324,6 +1326,15 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
+  if(['/api/admin/pubcrypto/config','/api/admin/pubcrypto/test','/api/pubcrypto/list','/api/pubcrypto/start'].includes(p))return pubcryptoLive(req,env,{auth,readBody,fail,json,now,checkStart:async(req,env,user)=>{
+    const settings=await getSettings(env);
+    if(!browserDeviceId(req)||['unknown','local'].includes(clientIP(req)))fail(429,'Chưa xác minh được trình duyệt hoặc IP.');
+    await linkBrowserQuota(env,req,user.id,{category:'link',id:'pubcrypto'},settings,'start');
+    if(settings.link_proxy_enabled==='1'){
+      const check=await checkLinkProxy(env.IPAPI_API_KEY,clientIP(req));
+      if(check.status!=='clear')fail(check.status==='blocked'?403:503,'Chưa đủ điều kiện kiểm tra mạng. Vui lòng thử lại.');
+    }
+  }});
   if(p==='/api/admin/pubcrypto/preview'||p==='/api/admin/pubcrypto/draft')return pubcryptoPreview(req,env,{auth,fail,json,readBody});
   if(p==='/api/link-race'||p==='/api/admin/link-race'||p==='/api/admin/link-race/settle')return linkRaceAPI(req,env,{auth,readBody,fail,json,id,now});
   if(m==='GET'&&p==='/api/member-rules'){
@@ -1339,7 +1350,7 @@ async function handler(req, env) {
       checkin_reward: int(settings.checkin_reward), referral_reward: int(settings.referral_reward),
       withdrawals_enabled: settings.withdrawals_enabled === '1' && int(settings.lua_per_vnd) > 0,
       min_withdraw_lua: withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd),
-      lua_per_vnd: int(settings.lua_per_vnd),
+      lua_per_vnd: int(settings.lua_per_vnd),pubcrypto_enabled:await pubcryptoEnabled(env),
       withdrawal_fee_lua: 0, // Chỉ để tương thích client cũ; phí thực tế tính theo số tiền rút.
       withdrawal_min_vnd: withdrawalMinimumVnd(settings), withdrawal_free_from_vnd: int(settings.payout_free_from_vnd),
       withdrawal_fee_vnd: int(settings.withdrawal_fee_vnd), withdrawal_rules: settings.withdrawal_rules,

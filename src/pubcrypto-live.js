@@ -1,0 +1,131 @@
+// Isolated PubCrypto Link pilot. Private callback capability + provider signature.
+// No launch on page load; no member launch or real wallet mutation before explicit activation.
+import {catalog,draftSelection,taskSummary} from './pubcrypto.js';
+const ROOT='https://nhiemvu.click', ORIGIN='https://pub.cryptolinkforearn.com';
+const ENABLED='pubcrypto_live_enabled', VERIFIED='pubcrypto_test_verified';
+const encoder=new TextEncoder();
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const hash=async s=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(s)));
+const read=async(env,k)=>(await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(k).first())?.value;
+const put=(env,k,v)=>env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k,v);
+const insert=(env,k,v)=>env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING').bind(k,v);
+const parse=s=>{try{return JSON.parse(s)}catch{return null}};
+const secrets=env=>['PUBCRYPTO_API_KEY','PUBCRYPTO_SITE_KEY','PUBCRYPTO_FORWARD_SECRET'].map(k=>String(env[k]||'').trim());
+const validSecrets=ks=>ks[0].startsWith('pub_')&&ks[1].startsWith('site_')&&ks[2].length>0;
+const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;};
+async function privateToken(ks){
+ const k=await crypto.subtle.importKey('raw',encoder.encode(ks[0]),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return hex(await crypto.subtle.sign('HMAC',k,encoder.encode('tram-lua/pubcrypto/postback/v1/'+ks[1])));
+}
+const unit=v=>typeof v==='string'&&v.normalize('NFC').trim().toLowerCase()==='lúa';
+function amount(v){
+ const s=String(v??'');
+ if(!/^\d{1,8}(?:\.\d{1,8})?$/.test(s))return null;
+ const n=Number(s);return Number.isSafeInteger(n)&&n>=0&&n<=10000000?n:null;
+}
+async function subject(env,user,test){
+ const key='pubcrypto_user:'+(test?'test:':'live:')+user.id;
+ let s=await read(env,key);
+ if(!s){await insert(env,key,'pc_'+crypto.randomUUID().replace(/-/g,'')).run();s=await read(env,key);}
+ if(!/^pc_[a-f0-9]{32}$/.test(s||''))throw Error('Invalid PubCrypto subject');
+ return s;
+}
+async function budget(env,user,fail,at){
+ const key='pubcrypto_budget:'+user.id;
+ const r=await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,json_object('n',1,'until',?)) ON CONFLICT(key) DO UPDATE SET value=CASE WHEN CAST(json_extract(settings.value,'$.until') AS INTEGER)<=? THEN excluded.value ELSE json_set(settings.value,'$.n',CAST(json_extract(settings.value,'$.n') AS INTEGER)+1) END WHERE CAST(json_extract(settings.value,'$.until') AS INTEGER)<=? OR CAST(json_extract(settings.value,'$.n') AS INTEGER)<10").bind(key,at+60000,at,at).run();
+ if(!r.meta?.changes)fail(429,'Bạn thao tác quá nhanh. Vui lòng thử lại sau.');
+}
+const isAvailable=t=>t?.available===true&&Number.isInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>0&&Number(t.cooldown_remaining||0)===0;
+function safeLink(raw){
+ try{const u=new URL(raw);return u.origin===ORIGIN&&!u.username&&!u.password&&u.pathname==='/link-task/direct/'&&!u.search&&/^#token=owd_[A-Za-z0-9._~-]{8,4096}$/.test(u.hash)?u.href:'';}catch{return '';}
+}
+async function getLinks(env,ks,sub,fail,fetcher){
+ let data;
+ try{data=await catalog('/api/publisher/pubcrypto-links',{site_key:ks[1],sub_id:sub},ks[0],fetcher);}
+ catch(e){fail(502,e.message);}
+ if(data?.site?.site_key!==ks[1]||!Array.isArray(data.tasks)||!unit(data.currency_name))fail(502,'PubCrypto: ứng dụng, đơn vị Lúa hoặc dữ liệu nhiệm vụ không hợp lệ.');
+ return data.tasks.slice(0,100);
+}
+const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,reward:amount(s.member_reward),available:isAvailable(t)&&Boolean(safeLink(t.link_dotask)),remaining:Number.isSafeInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>=0?t.remaining_in_cycle:0,cooldown:Number.isSafeInteger(t.cooldown_remaining)&&t.cooldown_remaining>=0?t.cooldown_remaining:0};};
+export async function pubcryptoEnabled(env){
+ const ks=secrets(env);
+ if(!validSecrets(ks)||await read(env,ENABLED)!=='1')return false;
+ return await read(env,VERIFIED)===await hash(await privateToken(ks));
+}
+export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.now,fetcher=fetch,checkStart=async()=>{}}){
+ const path=new URL(req.url).pathname,admin=path.startsWith('/api/admin/');
+ const user=await auth(req,env,admin?'admin':'member'),ks=secrets(env);
+ if(!validSecrets(ks))fail(409,'Chưa cấu hình đủ PubCrypto.');
+ if(path==='/api/admin/pubcrypto/config'){
+  const token=await privateToken(ks),verified=await read(env,VERIFIED)===await hash(token);
+  if(req.method==='GET')return json({enabled:verified&&await read(env,ENABLED)==='1',verified,postback_url:ROOT+'/api/postback/pubcrypto/'+token});
+  if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
+  const b=await readBody(req);
+  if(!['0','1'].includes(b.enabled))fail(400,'Chọn bật hoặc tắt.');
+  if(b.enabled==='1'&&(!verified||!(await draftSelection(env)).length||b.confirm!=='OPEN_VERIFIED'))fail(409,'Cần kiểm thử Postback thành công, chọn nhiệm vụ và xác nhận trước khi mở.');
+  await put(env,ENABLED,b.enabled).run();
+  return json({ok:true,enabled:b.enabled==='1'});
+ }
+ const test=path==='/api/admin/pubcrypto/test';
+ const start=test||path==='/api/pubcrypto/start';
+ if(!test&&!await pubcryptoEnabled(env))return start?fail(409,'PubCrypto chưa mở.'):json({enabled:false,tasks:[],history:[]});
+ if(req.method!==(start?'POST':'GET'))fail(405,'Phương thức không hỗ trợ.');
+ if(start&&!test)await checkStart(req,env,user);
+ const selected=new Set(await draftSelection(env));
+ const sub=await subject(env,user,test);
+ await budget(env,user,fail,now());
+ const tasks=await getLinks(env,ks,sub,fail,fetcher);
+ if(!start){
+  const visible=tasks.map(t=>publicTask(t,ks)).filter(t=>selected.has(t.id)&&t.name&&t.reward!==null);
+  const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.sub')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC LIMIT 30").bind(sub).all();
+  return json({enabled:true,tasks:visible,history:results.map(r=>parse(r.value)).filter(Boolean).map(x=>({name:x.name,amount:x.amount,status:x.status,at:x.at}))});
+ }
+ const b=test?{}:await readBody(req),t=test?tasks.find(x=>amount(x?.member_reward)===0&&/\btest\b/i.test(x?.task_name||'')&&isAvailable(x)&&safeLink(x.link_dotask)):tasks.find(x=>String(x?.id)===b.id&&selected.has(b.id));
+ const summary=t?publicTask(t,ks):null;
+ if(!summary||!summary.available||!summary.name||summary.reward===null)fail(409,test?'Chưa có nhiệm vụ Test 0 Lúa khả dụng.':'Nhiệm vụ không còn lượt hoặc chưa được mở.');
+ if(!test&&!await pubcryptoEnabled(env))fail(409,'PubCrypto vừa được tắt.');
+ // Record a subject only when a real person explicitly launches a validated provider link.
+ const mapping=JSON.stringify({user:user.id,test});
+ const ref='pubcrypto_subject:'+sub;
+ await env.DB.batch([insert(env,ref,mapping),put(env,'pubcrypto_issued:'+sub+':'+summary.reward,JSON.stringify({at:now(),task:summary.id}))]);
+ if(await read(env,ref)!==mapping)fail(409,'Mã thành viên không hợp lệ.');
+ return json({ok:true,url:safeLink(t.link_dotask),test,reward:summary.reward});
+}
+async function boundedForm(req,fail){
+ if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')fail(415,'Form required');
+ const reader=req.body?.getReader();if(!reader)fail(400,'Missing form');
+ let n=0,s='';const d=new TextDecoder();
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>8192)fail(413,'Form too large');s+=d.decode(value,{stream:true});}s+=d.decode();}
+ finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ const q=new URLSearchParams(s),out={};
+ for(const k of ['subId','transId','reward_pb','reward_name','status','signature','offer_name']){
+  if(q.getAll(k).length>1)fail(400,'Duplicate field');
+  out[k]=q.get(k)||'';
+ }
+ return out;
+}
+export async function pubcryptoPostback(req,env,{fail,now=Date.now,md5=async s=>hex(await crypto.subtle.digest('MD5',encoder.encode(s)))}){
+ const ks=secrets(env),u=new URL(req.url),token=validSecrets(ks)?await privateToken(ks):'';
+ if(req.method!=='POST'||!token||u.search||!equal(u.pathname,'/api/postback/pubcrypto/'+token))fail(403,'Invalid callback');
+ const b=await boundedForm(req,fail),n=amount(b.reward_pb),status=Number(b.status);
+ if(!/^pc_[a-f0-9]{32}$/.test(b.subId)||!/^[A-Za-z0-9_.:-]{1,128}$/.test(b.transId)||!['0','1','2'].includes(b.status)||n===null||!unit(b.reward_name)||!/^[a-f0-9]{32}$/i.test(b.signature))fail(400,'Invalid fields');
+ if(!equal(await md5(b.subId+b.transId+b.reward_pb+ks[2]),b.signature.toLowerCase()))fail(403,'Invalid signature');
+ const owner=parse(await read(env,'pubcrypto_subject:'+b.subId));
+ if(!owner||typeof owner.user!=='string'||typeof owner.test!=='boolean'||(owner.test&&n!==0))fail(409,'Unknown subject');
+ const key='pubcrypto_tx:'+b.transId,old=parse(await read(env,key));
+ if(!old&&!await read(env,'pubcrypto_issued:'+b.subId+':'+n))fail(409,'Reward not issued');
+ const who=owner.user,test=owner.test?1:0,at=now(),name=String(b.offer_name||'PubCrypto').slice(0,160);
+ const record=JSON.stringify({sub:b.subId,user:who,amount:n,test,status:0,name,at,updated_at:at});
+ const same="key=? AND json_extract(value,'$.sub')=? AND json_extract(value,'$.user')=? AND json_extract(value,'$.amount')=? AND json_extract(value,'$.test')=?";
+ const args=[key,b.subId,who,n,test],state="CAST(json_extract(value,'$.status') AS INTEGER)";
+ const writes=[insert(env,key,record)];
+ // Atomic and globally unique per provider transaction. Pending never changes the wallet.
+ if(!test&&n>0&&status===1)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,?,?,'Nhiệm vụ PubCrypto','pubcrypto_task',? FROM settings WHERE "+same+" AND "+state+"=0 ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-credit:'+b.transId,who,n,b.transId,...args));
+ if(!test&&n>0&&status===2)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,w.user_id,-w.amount,'Thu hồi thưởng PubCrypto','pubcrypto_chargeback',? FROM wallet_entries w WHERE w.id=? AND w.user_id=? AND w.amount=? AND EXISTS(SELECT 1 FROM settings WHERE "+same+" AND "+state+"=1) ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-chargeback:'+b.transId,b.transId,'pubcrypto-credit:'+b.transId,who,n,...args));
+ writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.status',?,'$.updated_at',?) WHERE "+same+" AND (("+state+"=0 AND ? IN (1,2)) OR ("+state+"=1 AND ?=2))").bind(status,at,...args,status,status));
+ await env.DB.batch(writes);
+ const final=parse(await read(env,key));
+ if(!final||final.sub!==b.subId||final.user!==who||final.amount!==n||final.test!==test)fail(409,'Conflicting transaction');
+ if(test&&status===1&&final.status===1)await put(env,VERIFIED,await hash(token)).run();
+ return new Response('ok',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+}
