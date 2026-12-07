@@ -1653,14 +1653,14 @@ function renderMemberTaskCard(t){
   <div class="task-card-modern-head">
    <span class="task-card-modern-icon" aria-hidden="true">${t.category==='app'&&/^data:image\/(?:webp|jpeg|png);base64,/.test(t.app_logo||'')?`<img src="${esc(t.app_logo)}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:14px">`:isLink?linkIcon:symbol}</span>
    <div class="task-card-modern-identity">
-    <span class="task-card-modern-type">${name}</span>
+    <span class="task-card-modern-type${partner?' task-card-offerwall-label':''}">${partner?'OFFERWALL':name}</span>
     <h3>${esc(t.title)}</h3>
     ${isLink?'':chips}
    </div>
    <div class="task-card-modern-count" aria-label="${knownQuota?`Đã làm ${used} trong ${maxUses} lượt`:`Còn ${t.partner_remaining} lượt`}"><strong>${badge}</strong><small>${knownQuota?'lượt':'lượt còn'}</small></div>
   </div>
   ${isLink?chips:''}
-  ${duration?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
+  ${duration||partner?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
   ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Lúa khi Admin duyệt.</p>`:''}
   <div class="task-card-modern-bottom">
    <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span>${esc(countText)}</span></div>
@@ -1672,8 +1672,11 @@ function renderMemberTaskCard(t){
 }
 function partnerLinkCard(t){
  return {id:'pubcrypto:'+t.id,partner_id:t.id,partner_link:true,category:'link',title:t.name,reward:t.reward,
-  description:'Làm theo hướng dẫn. Lúa chờ xác minh.',review_mode:'manual',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
+  description:'',review_mode:'manual',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
   partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.available?'':'partner_unavailable'};
+}
+function compareMemberTasks(a,b){
+ return Number(a.partner_link===true)-Number(b.partner_link===true)||(Number(b.reward)||0)-(Number(a.reward)||0);
 }
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
@@ -1683,7 +1686,7 @@ async function tasks(){
  state.memberTasks=[...data.tasks,...partnerTasks];
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
   .concat(partnerTasks)
-  .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
+  .sort(compareMemberTasks);
 
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
