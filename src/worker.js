@@ -1324,7 +1324,7 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
-  if(p==='/api/admin/pubcrypto/preview')return pubcryptoPreview(req,env,{auth,fail,json});
+  if(p==='/api/admin/pubcrypto/preview'||p==='/api/admin/pubcrypto/draft')return pubcryptoPreview(req,env,{auth,fail,json,readBody});
   if(p==='/api/link-race'||p==='/api/admin/link-race'||p==='/api/admin/link-race/settle')return linkRaceAPI(req,env,{auth,readBody,fail,json,id,now});
   if(m==='GET'&&p==='/api/member-rules'){
     await auth(req,env);

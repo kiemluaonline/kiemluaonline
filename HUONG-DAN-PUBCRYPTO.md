@@ -4,3 +4,6 @@
 - Tài liệu: https://pub.cryptolinkforearn.com/documentations/
 - Đối chiếu tỷ giá Lúa/VNĐ với tỷ giá Lúa/USD và các trường reward_usd, member_reward, publisher_reward_usd thực tế. Ví dụ trong tài liệu chưa thống nhất với diễn giải doanh thu publisher; không dùng để quyết toán.
 - Trước khi mở nhiệm vụ: đổi Forward Secret từng bị lộ, xác minh cách xác thực trạng thái callback (công thức chữ ký tài liệu không bao gồm status), xác minh quy tắc pending/approved/chargeback và đối soát trùng nguồn. Chưa xử lý postback hay kích hoạt nhiệm vụ thật.
+
+## Giai đoạn 2 — danh sách nháp
+- Admin đọc danh sách gọn, chọn ID nhiệm vụ thật, lưu danh sách nháp vào riêng key pubcrypto_draft_selection. Lưu không bật nhiệm vụ, không phát link, không sửa ví. Mặc định không chọn gì. Đối chiếu nguồn trùng thủ công; tạm loại Test/Review/Report/Maps và giá 0 khỏi lựa chọn. Khi lưu kiểm tra lại catalog hiện hành. Chưa mở trang thành viên hoặc callback.

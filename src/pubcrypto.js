@@ -22,21 +22,43 @@ async function catalog(path,query,key,fetcher){
  finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
  try{return JSON.parse(raw);}catch{throw Error('PubCrypto trả JSON không hợp lệ.');}
 }
-export async function pubcryptoPreview(req,env,{auth,fail,json,fetcher=fetch}){
+const DRAFT_KEY='pubcrypto_draft_selection';
+const taskId=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9]\d{0,14}$/.test(v)?v:'';
+function taskSummary(x,secrets){
+ const id=taskId(x?.id),name=cleanText(x?.task_name,secrets),reward=decimal(x?.member_reward);
+ const selectable=Boolean(id&&name&&reward!==null&&Number(reward)>0&&!/\b(test|review|report|maps?)\b/i.test(name));
+ return {id,name,selectable,reward_usd:decimal(x?.reward_usd),member_reward:reward,publisher_reward_usd:decimal(x?.publisher_reward_usd)};
+}
+async function draftSelection(env){
+ const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(DRAFT_KEY).first();
+ try{const ids=JSON.parse(row?.value||'[]');return Array.isArray(ids)?ids.filter(x=>typeof x==='string'&&taskId(x)===x).slice(0,100):[];}catch{return [];}
+}
+export async function pubcryptoPreview(req,env,{auth,fail,json,readBody,fetcher=fetch}){
  await auth(req,env,'admin');
  if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
  const apiKey=secret(env,'PUBCRYPTO_API_KEY'),siteKey=secret(env,'PUBCRYPTO_SITE_KEY'),forward=secret(env,'PUBCRYPTO_FORWARD_SECRET');
  if(!apiKey.startsWith('pub_')||!siteKey.startsWith('site_')||!forward)fail(409,'Kiểm tra đủ 3 biến PubCrypto trong Cloudflare.');
  const secrets=[apiKey,siteKey,forward];
+ const saving=new URL(req.url).pathname==='/api/admin/pubcrypto/draft';
+ const body=saving?await readBody(req):null;
+ if(saving&&(!Array.isArray(body?.ids)||body.ids.length>100||body.ids.some(x=>typeof x!=='string'||taskId(x)!==x)))fail(400,'Danh sách nhiệm vụ không hợp lệ.');
  let links,offers;
  try{
-  offers=await catalog('/api/publisher/active-offerwalls',{},apiKey,fetcher);
+  offers=saving?{offerwalls:[]}:await catalog('/api/publisher/active-offerwalls',{},apiKey,fetcher);
   links=await catalog('/api/publisher/pubcrypto-links',{site_key:siteKey,sub_id:PREVIEW_ID},apiKey,fetcher);
  }catch(e){fail(502,e.message);}
  if(!Array.isArray(links?.tasks)||!Array.isArray(offers?.offerwalls)||links.site?.site_key!==siteKey)fail(502,'Phản hồi PubCrypto không đúng ứng dụng hoặc cấu trúc tài liệu.');
+ const tasks=links.tasks.slice(0,100).map(x=>taskSummary(x,secrets));
+ if(saving){
+  const allowed=new Set(tasks.filter(t=>t.selectable).map(t=>t.id)),ids=[...new Set(body.ids)];
+  if(ids.some(x=>!allowed.has(x)))fail(409,'Danh sách đối tác đã thay đổi hoặc có nhiệm vụ không đủ điều kiện. Hãy kiểm tra lại.');
+  await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(DRAFT_KEY,JSON.stringify(ids)).run();
+  return json({ok:true,selected:ids,mode:'draft_only'});
+ }
+ const selected=await draftSelection(env);
  const rate=await env.DB.prepare("SELECT value FROM settings WHERE key='lua_per_vnd'").first();
  return json({ok:true,mode:'preview_only',lua_per_vnd:decimal(rate?.value),currency_name:cleanText(links.currency_name,secrets),
   provider_count:offers.offerwalls.length,task_count:links.tasks.length,
   providers:offers.offerwalls.slice(0,50).map(x=>cleanText(x?.name,secrets)),
-  tasks:links.tasks.slice(0,100).map(x=>({name:cleanText(x?.task_name,secrets),reward_usd:decimal(x?.reward_usd),member_reward:decimal(x?.member_reward),publisher_reward_usd:decimal(x?.publisher_reward_usd)}))});
+  selected,tasks});
 }
