@@ -1,9 +1,9 @@
 // Isolated PubCrypto Link pilot. Private callback capability + provider signature.
-// Pilot: explicit activation opens genuine tasks; callback records reported status only.
-// Administrator independently reconciles each transaction before changing any wallet.
+// Old callback URL remains manual-only; fresh private capability authenticates automatic settlement.
+// Provider MD5 does not bind status. Never expose the new URL to members or logs.
 import {catalog,draftSelection,taskSummary} from './pubcrypto.js';
 const ROOT='https://nhiemvu.click', ORIGIN='https://pub.cryptolinkforearn.com';
-const ENABLED='pubcrypto_live_enabled', VERIFIED='pubcrypto_test_verified';
+const ENABLED='pubcrypto_live_enabled', VERIFIED='pubcrypto_test_verified', AUTO_CONNECTED='pubcrypto_auto_connected';
 const encoder=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(s)));
@@ -14,9 +14,9 @@ const parse=s=>{try{return JSON.parse(s)}catch{return null}};
 const secrets=env=>['PUBCRYPTO_API_KEY','PUBCRYPTO_SITE_KEY','PUBCRYPTO_FORWARD_SECRET'].map(k=>String(env[k]||'').trim());
 const validSecrets=ks=>ks[0].startsWith('pub_')&&ks[1].startsWith('site_')&&ks[2].length>0;
 const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;};
-async function privateToken(ks){
+async function privateToken(ks,version='v1'){
  const k=await crypto.subtle.importKey('raw',encoder.encode(ks[0]),{name:'HMAC',hash:'SHA-256'},false,['sign']);
- return hex(await crypto.subtle.sign('HMAC',k,encoder.encode('tram-lua/pubcrypto/postback/v1/'+ks[1])));
+ return hex(await crypto.subtle.sign('HMAC',k,encoder.encode('tram-lua/pubcrypto/postback/'+version+'/'+ks[1])));
 }
 const unit=v=>typeof v==='string'&&v.normalize('NFC').trim().toLowerCase()==='lúa';
 function amount(v){
@@ -83,8 +83,8 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  const user=await auth(req,env,admin?'admin':'member'),ks=secrets(env);
  if(!validSecrets(ks))fail(409,'Chưa cấu hình đủ PubCrypto.');
  if(path==='/api/admin/pubcrypto/config'){
-  const token=await privateToken(ks),verified=await read(env,VERIFIED)===await hash(token);
-  if(req.method==='GET')return json({enabled:await read(env,ENABLED)==='1',verified,mode:'manual_review',postback_url:ROOT+'/api/postback/pubcrypto/'+token});
+  const token=await privateToken(ks),autoToken=await privateToken(ks,'v2'),verified=await read(env,VERIFIED)===await hash(token);
+  if(req.method==='GET')return json({enabled:await read(env,ENABLED)==='1',verified,auto_connected:await read(env,AUTO_CONNECTED)===await hash(autoToken),mode:'auto_postback',postback_url:ROOT+'/api/postback/pubcrypto/'+token,auto_postback_url:ROOT+'/api/postback/pubcrypto/v2/'+autoToken});
   if(req.method!=='POST')fail(405,'Phương thức không hỗ trợ.');
   const b=await readBody(req);
   if(!['0','1'].includes(b.enabled))fail(400,'Chọn bật hoặc tắt.');
@@ -160,8 +160,8 @@ async function boundedForm(req,fail){
  return out;
 }
 export async function pubcryptoPostback(req,env,{fail,now=Date.now,md5=async s=>hex(await crypto.subtle.digest('MD5',encoder.encode(s)))}){
- const ks=secrets(env),u=new URL(req.url),token=validSecrets(ks)?await privateToken(ks):'';
- if(req.method!=='POST'||!token||u.search||!equal(u.pathname,'/api/postback/pubcrypto/'+token))fail(403,'Invalid callback');
+ const ks=secrets(env),u=new URL(req.url),automatic=u.pathname.startsWith('/api/postback/pubcrypto/v2/'),token=validSecrets(ks)?await privateToken(ks,automatic?'v2':'v1'):'';
+ if(req.method!=='POST'||!token||u.search||!equal(u.pathname,'/api/postback/pubcrypto/'+(automatic?'v2/':'')+token))fail(403,'Invalid callback');
  const b=await boundedForm(req,fail),n=amount(b.reward_pb),status=Number(b.status);
  if(!/^pc_[a-f0-9]{32}$/.test(b.subId)||!/^[A-Za-z0-9_.:-]{1,128}$/.test(b.transId)||!['0','1','2'].includes(b.status)||n===null||!unit(b.reward_name)||!/^[a-f0-9]{32}$/i.test(b.signature))fail(400,'Invalid fields');
  if(!equal(await md5(b.subId+b.transId+b.reward_pb+ks[2]),b.signature.toLowerCase()))fail(403,'Invalid signature');
@@ -173,11 +173,35 @@ export async function pubcryptoPostback(req,env,{fail,now=Date.now,md5=async s=>
  const record=JSON.stringify({sub:b.subId,user:who,amount:n,test,status:0,reported_status:0,name,at,updated_at:at});
  const same="key=? AND json_extract(value,'$.sub')=? AND json_extract(value,'$.user')=? AND json_extract(value,'$.amount')=? AND json_extract(value,'$.test')=?";
  const args=[key,b.subId,who,n,test],state="CAST(COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status')) AS INTEGER)";
- // The provider signature does not bind status. Store reported states only.
- const writes=[insert(env,key,record),env.DB.prepare("UPDATE settings SET value=json_set(value,'$.reported_status',?,'$.updated_at',?) WHERE "+same+" AND (("+state+"=0 AND ? IN (1,2)) OR ("+state+"=1 AND ?=2))").bind(status,at,...args,status,status)];
+ // The old capability may have been exposed. It is never authorized to mutate wallets.
+ // New URL is a separate bearer capability derived from the server-only API key.
+ // Test callbacks remain non-financial. No replay/backfill of old reported statuses.
+ const writes=[insert(env,key,record)];
+ if(!automatic||test){
+  writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.reported_status',?,'$.updated_at',?) WHERE "+same+" AND COALESCE(json_extract(value,'$.auto_verified'),0)=0 AND (("+state+"=0 AND ? IN (1,2)) OR ("+state+"=1 AND ?=2))").bind(status,at,...args,status,status));
+ }else{
+  const actual="CAST(json_extract(value,'$.status') AS INTEGER)";
+  const eligible=same+" AND "+actual+"<=?";
+  // A fresh authenticated callback supersedes any untrusted report from the old URL.
+  // A delayed lower status cannot undo a final decision.
+  writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.reported_status',?,'$.updated_at',?,'$.auto_verified',1) WHERE "+eligible).bind(status,at,...args,status));
+  const id=b.transId,credit='pubcrypto-credit:'+id,debit='pubcrypto-chargeback:'+id;
+  const pending=same+" AND "+actual+"=0";
+  const approved=same+" AND "+actual+"=1";
+  if(status===1){
+   if(n>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,?,?,'Thưởng nhiệm vụ PubCrypto','pubcrypto_task',? FROM settings WHERE "+pending+" ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind(credit,who,n,id,...args));
+   writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.status',1,'$.reconciled_by','postback','$.reconciled_at',?) WHERE "+pending+(n>0?" AND EXISTS(SELECT 1 FROM wallet_entries WHERE id=? AND user_id=? AND amount=? AND reference_type='pubcrypto_task' AND reference_id=?)":"")).bind(at,...args,...(n>0?[credit,who,n,id]:[])));
+  }
+  if(status===2){
+   if(n>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,w.user_id,-w.amount,'Thu hồi thưởng PubCrypto','pubcrypto_chargeback',? FROM wallet_entries w WHERE w.id=? AND w.user_id=? AND w.amount=? AND w.reference_type='pubcrypto_task' AND w.reference_id=? AND EXISTS(SELECT 1 FROM settings WHERE "+approved+") ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind(debit,id,credit,who,n,id,...args));
+   writes.push(env.DB.prepare("UPDATE settings SET value=json_set(value,'$.status',2,'$.reconciled_by','postback','$.reconciled_at',?) WHERE "+same+" AND ("+actual+"=0 OR ("+actual+"=1"+(n>0?" AND EXISTS(SELECT 1 FROM wallet_entries WHERE id=? AND user_id=? AND amount=? AND reference_type='pubcrypto_chargeback' AND reference_id=?)":"")+"))").bind(at,...args,...(n>0?[debit,who,-n,id]:[])));
+  }
+ }
  await env.DB.batch(writes);
  const final=parse(await read(env,key));
  if(!final||final.sub!==b.subId||final.user!==who||final.amount!==n||final.test!==test)fail(409,'Conflicting transaction');
- if(test&&status===1&&(final.reported_status??final.status)===1)await put(env,VERIFIED,await hash(token)).run();
+ if(automatic&&!test&&final.status<status)fail(409,'Settlement incomplete');
+ if(automatic)await put(env,AUTO_CONNECTED,await hash(token)).run();
+ if(test&&!automatic&&status===1&&(final.reported_status??final.status)===1)await put(env,VERIFIED,await hash(token)).run();
  return new Response('ok',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
 }
