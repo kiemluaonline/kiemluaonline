@@ -247,16 +247,16 @@ function inlineToast(anchor,msg,bad=false){
 function toast(msg,bad=false){inlineToast(null,msg,bad);}
 
 // Popup kết quả nhiệm vụ: chỉ tin trạng thái server, tuyệt đối không tự cộng Lúa ở giao diện.
-function closeTaskResultModal(){
+function closeTaskResultModal(onClosed){
  const root=document.getElementById('modal-root');
  const cover=root?.querySelector('.task-result-cover');
- const finish=()=>{if(cover&&root?.querySelector('.task-result-cover')!==cover)return;if(cover)root.innerHTML='';document.body.classList.remove('task-result-open');showOverviewNotice();};
+ const finish=()=>{if(cover&&root?.querySelector('.task-result-cover')!==cover)return;if(cover)root.innerHTML='';document.body.classList.remove('task-result-open');showOverviewNotice();onClosed?.();};
  if(!cover||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
  if(cover.classList.contains('tl-result-closing'))return;
  cover.classList.add('tl-result-closing');
  setTimeout(finish,240);
 }
-function renderTaskResultModal(result,{linkReturn=false}={}){
+function renderTaskResultModal(result,{linkReturn=false,partnerPending=false}={}){
  const root=document.getElementById('modal-root');
  if(!root)return;
  const approved=result?.status==='approved';
@@ -267,9 +267,10 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-pending-clock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v7l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
  const heading=approved?'Hoàn thành nhiệm vụ!':'Đang chờ duyệt!';
  const description=approved?'Lúa đã được cộng vào ví của bạn.':
+  partnerPending?'Nhiệm vụ của bạn đang chờ xác minh.':
   linkReturn?'Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.':
   'Nhiệm vụ của bạn đang chờ Admin duyệt.';
- const statusLabel=approved?'Đã cộng Lúa':'Chờ Admin duyệt';
+ const statusLabel=approved?'Đã cộng Lúa':partnerPending?'Chờ duyệt':'Chờ Admin duyệt';
  const rewardLabel=approved?'Bạn vừa nhận được':'Phần thưởng dự kiến';
  root.innerHTML=`<div class="modal-cover task-result-cover ${approved?'task-result-success':'task-result-pending'}">
   <section class="modal task-result-modal" role="dialog" aria-modal="true" aria-labelledby="task-result-title" aria-describedby="task-result-description">
@@ -284,6 +285,7 @@ function renderTaskResultModal(result,{linkReturn=false}={}){
     <span class="task-result-status"><span class="task-result-status-dot"></span>${statusLabel}</span>
    </div>
    ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Lúa trong ví hoặc lịch sử nhận thưởng.</p>':
+    partnerPending?'<p class="task-result-note">Lúa sẽ được cộng khi nhiệm vụ được duyệt.</p>':
     '<p class="task-result-note">Lúa chỉ được cộng sau khi Admin xác nhận nhiệm vụ hợp lệ.</p>'}
    <button type="button" class="btn task-result-primary" data-action="close-task-result">${approved?'Tuyệt vời!':'Đã hiểu'}</button>
    <div class="task-result-accent" aria-hidden="true"></div>
@@ -831,7 +833,7 @@ async function collectHeaderNotices(){
  items.sort((a,b)=>Number(Boolean(b.priority))-Number(Boolean(a.priority))||noticeDate(b.at)-noticeDate(a.at));
  return items.slice(0,30);
 }
-// Chỉ hiển thị kết quả Admin đã duyệt từ lịch sử máy chủ, không tự ghi thưởng.
+// Dùng lịch sử máy chủ cho popup đã duyệt và PubCrypto chờ duyệt; không tự ghi thưởng.
 const TASK_APPROVAL_SEEN_PREFIX='tramco-lua.approval-popups.v1.';
 let approvalPopupChecking=false;
 function approvalPopupStoreKey(){return TASK_APPROVAL_SEEN_PREFIX+String(state.me?.user?.id||'guest');}
@@ -850,7 +852,7 @@ async function checkApprovedTaskPopups(){
  const userId=state.me.user.id;
  try{
   const history=await sharedNoticeRead('/api/history');
-  if(state.me?.user?.id!==userId||document.getElementById('modal-root')?.children.length)return;
+  if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||document.getElementById('modal-root')?.children.length)return;
   const seen=approvalPopupSeen();
   const approved=(history.completions||[]).filter(c=>c.status==='approved'&&c.reviewed_at)
    .sort((a,b)=>noticeDate(a.reviewed_at)-noticeDate(b.reviewed_at));
@@ -860,6 +862,13 @@ async function checkApprovedTaskPopups(){
    renderTaskResultModal({status:'approved',reward:next.reward});
    if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen(next.id);
    refreshMe().catch(()=>{});
+  }else{
+   const pending=(history.completions||[]).filter(c=>c.status==='pending'&&String(c.id).startsWith('pubcrypto:')&&!seen.has('pending:'+c.id))
+    .sort((a,b)=>noticeDate(a.created_at)-noticeDate(b.created_at))[0];
+   if(pending){
+    renderTaskResultModal({status:'pending',reward:pending.reward},{partnerPending:true});
+    if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen('pending:'+pending.id);
+   }
   }
  }catch{/* Mất mạng không làm gián đoạn trang; thử lại lần sau. */}
  finally{approvalPopupChecking=false;}
@@ -3404,7 +3413,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    openCommunityNotice({title:b.announcement_popup_title,body:b.announcement,tone:b.announcement_popup_tone,share:b.announcement_popup_share==='1',shareLabel:b.announcement_popup_share_label,ack:b.announcement_popup_ack});return;
   }
   if(act==='ack-overview-notice'){closeOverviewNotice();checkApprovedTaskPopups().catch(()=>{});return;}
-  if(act==='close-task-result'){closeTaskResultModal();setTimeout(()=>checkApprovedTaskPopups().catch(()=>{}),0);return;}
+  if(act==='close-task-result'){closeTaskResultModal(()=>checkApprovedTaskPopups().catch(()=>{}));return;}
   if(act==='close-modal'){clearGmailTaskContext();state.attempt=null;document.getElementById('modal-root').innerHTML='';return;}
   if(act==='copy-gmail'){
    if(state.me?.user?.role!=='admin'||state.view!=='admin-reviews'||el.disabled)return;
