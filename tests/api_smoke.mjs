@@ -2195,8 +2195,8 @@ console.log('PASS: unique counted destination returns, 0/2 -> 1/2 -> 2/2, long g
 
 const outcomeClient=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const outcomeCode=outcomeClient.slice(
- outcomeClient.indexOf('function closeTaskResultModal(){'),
- outcomeClient.indexOf('async function api(',outcomeClient.indexOf('function closeTaskResultModal(){'))
+ outcomeClient.indexOf('function closeTaskResultModal(onClosed){'),
+ outcomeClient.indexOf('async function api(',outcomeClient.indexOf('function closeTaskResultModal(onClosed){'))
 );
 assert.ok(outcomeCode.length>1500,'Task result modal renderer must exist');
 const outcomeCover={};
@@ -2242,6 +2242,12 @@ assert.doesNotMatch(outcomeRoot.innerHTML,/Bạn vừa nhận được|Đã cộ
 outcomeFns.renderTaskResultModal({status:'pending',reward:400},{linkReturn:true});
 assert.match(outcomeRoot.innerHTML,/Nhiệm vụ đang chờ Admin đối soát/);
 assert.doesNotMatch(outcomeRoot.innerHTML,/task-result-success|Đã cộng Lúa/);
+outcomeFns.renderTaskResultModal({status:'pending',reward:400},{partnerPending:true});
+assert.match(outcomeRoot.innerHTML,/task-result-pending|Đang chờ duyệt!/);
+assert.match(outcomeRoot.innerHTML,/Phần thưởng dự kiến/);
+assert.match(outcomeRoot.innerHTML,/Lúa sẽ được cộng khi nhiệm vụ được duyệt/);
+assert.doesNotMatch(outcomeRoot.innerHTML,/Đã cộng Lúa|Chờ Admin|tl-reward-check/);
+let closed=0;outcomeFns.closeTaskResultModal(()=>{closed++;assert.equal(outcomeRoot.innerHTML,'');});assert.equal(closed,1);
 outcomeFns.renderTaskResultModal({status:'rejected',reward:0});
 assert.doesNotMatch(outcomeRoot.innerHTML,/task-result-success|Bạn vừa nhận được/);
 assert.match(outcomeRoot.innerHTML,/task-result-pending/);
