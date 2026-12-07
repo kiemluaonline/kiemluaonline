@@ -1645,7 +1645,7 @@ function renderMemberTaskCard(t){
   `<button class="btn task-card-modern-action" type="button" data-action="resume-link-confirmation" data-id="${esc(t.id)}">Tiếp tục xác minh</button>`:
   t.link_blocked?
   `<button class="btn task-card-modern-action is-disabled" type="button" disabled><span aria-hidden="true">🔒</span> Không khả dụng</button>`:
-  partner&&!t.link_blocked?`<button class="btn task-card-modern-action" type="button" data-action="pubcrypto-start" data-id="${esc(t.partner_id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> Làm nhiệm vụ <span aria-hidden="true">›</span></button>`:
+  partner&&!t.link_blocked?`<button class="btn task-card-modern-action" type="button" data-action="start-task" data-id="${esc(t.id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> Làm nhiệm vụ <span aria-hidden="true">›</span></button>`:
   t.my_status?
    `<div class="task-card-modern-completed">${chip(t.my_status)}<span>Trạng thái được cập nhật từ hệ thống.</span></div>`:
    `<button class="btn task-card-modern-action" type="button" data-action="start-task" data-id="${esc(t.id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> ${t.category==='app'?'Bắt đầu / Tiếp tục xác nhận':'Làm nhiệm vụ'} <span aria-hidden="true">›</span></button>`;
@@ -1672,16 +1672,17 @@ function renderMemberTaskCard(t){
 }
 function partnerLinkCard(t){
  return {id:'pubcrypto:'+t.id,partner_id:t.id,partner_link:true,category:'link',title:t.name,reward:t.reward,
-  description:'Làm theo hướng dẫn. Lúa chờ xác minh.',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
+  description:'Làm theo hướng dẫn. Lúa chờ xác minh.',review_mode:'manual',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
   partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.available?'':'partner_unavailable'};
 }
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
  const [data,stats,partner]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null),isLinkView?api('/api/pubcrypto/list').catch(()=>null):Promise.resolve(null)]);
- state.memberTasks=data.tasks;
+ const partnerTasks=isLinkView&&partner?.enabled?partner.tasks.map(partnerLinkCard):[];
+ state.memberTasks=[...data.tasks,...partnerTasks];
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
-  .concat(isLinkView&&partner?.enabled?partner.tasks.map(partnerLinkCard):[])
+  .concat(partnerTasks)
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
 
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
@@ -2299,18 +2300,19 @@ async function adminReviews(){
  <details class="card section review-guidance"><summary>⚠️ Hướng dẫn đối soát · ${fmt(fastReturns)} lượt quay về nhanh</summary><div class="callout section">🔗 <strong>${fmt(pendingReturns)} lượt quay về đang chờ đối soát</strong> trong danh sách đang tải. <strong>${fmt(fastReturns)} lượt bị đánh dấu quay về quá nhanh.</strong> Đây là tín hiệu cần kiểm tra, không phải bằng chứng gian lận. Khách chưa được cộng Lúa; chỉ duyệt khi có đối soát nguồn thu hợp lệ.</div>
  <div class="callout section"><strong>Đối chiếu với Lentopone / nhà cung cấp khác:</strong> so cùng nhiệm vụ, IP và mốc giờ Việt Nam; tham khảo loại máy và trình duyệt. Có thể sao chép từng IP. Loại thiết bị lấy từ User-Agent (có thể giả), còn IP chung mạng không chứng minh cùng một người. <strong>Không tự duyệt</strong> chỉ dựa trên các dấu hiệu này hoặc việc quay về trang đích.</div>
  <div class="callout section"><strong>Link tự quay về:</strong> “Đã truy cập trang đích” chỉ là tín hiệu kỹ thuật. Không đọc được mã đã nhập trên dịch vụ rút gọn và không có xác nhận doanh thu. Phải kiểm tra nguồn tiền hợp lệ trước khi duyệt Lúa.</div></details>`:''}${status==='pending'?'<div class="callout section">🔒 Hồ sơ chờ duyệt được bảo vệ, không thể xóa.</div>':retryOnly?'<div class="callout section">Chỉ hiển thị bản ghi tối thiểu để cho phép làm lại App. Ảnh và nội dung bằng chứng đã bị xóa vĩnh viễn.</div>':`<div class="callout section"><strong>Dọn hồ sơ ${statusLabels[status]} · ${scopeLabel}</strong><p class="small">Xóa vĩnh viễn ảnh và nội dung bằng chứng, bỏ hồ sơ khỏi danh sách này. Giữ dữ liệu tối thiểu phục vụ số Lúa, lịch sử và chống trùng lượt. Không xóa mục khác.</p>
- ${taskId?'<p class="note">Bỏ lọc nhiệm vụ để sử dụng chức năng dọn toàn bộ loại hồ sơ.</p>':total>0?`<button type="button" class="btn danger sm proof-delete-all" data-action="erase-all-processed-evidence" data-status="${status}" data-category="${category}" data-count="${total}">🗑 Xóa tất cả ${statusLabels[status]} (${fmt(total)})</button>`:'<p class="note">Không có hồ sơ cần dọn trong mục này.</p>'}</div>`}
+ ${taskId?'<p class="note">Bỏ lọc nhiệm vụ để sử dụng chức năng dọn toàn bộ loại hồ sơ.</p>':Number(d.processed_evidence_count)>0?`<button type="button" class="btn danger sm proof-delete-all" data-action="erase-all-processed-evidence" data-status="${status}" data-category="${category}" data-count="${Number(d.processed_evidence_count)}">🗑 Dọn bằng chứng trực tiếp (${fmt(d.processed_evidence_count)})</button>`:'<p class="note">Không có hồ sơ cần dọn trong mục này.</p>'}</div>`}
  ${category==='app'&&status==='rejected'?`<div class="section"><button class="btn alt sm" data-action="admin-review-retry-only">${retryOnly?'‹ Trở lại danh sách Từ chối':'Quản lý lượt App đã khóa sau khi dọn'}</button></div>`:''}
  <section class="card section admin-reviews-panel"><form data-form="review-task-filter" class="review-task-filter"><label for="review-task-id">Lọc theo nhiệm vụ (toàn bộ dữ liệu)</label><select id="review-task-id" name="task_id"><option value="">Tất cả nhiệm vụ</option>${(d.task_options||[]).map(t=>`<option value="${esc(t.id)}" ${taskId===t.id?'selected':''}>${esc(t.title)} (${fmt(t.n)})</option>`).join('')}</select><button type="submit" class="btn alt sm">Lọc</button></form><div class="admin-review-search-wrap"><label for="admin-review-search">🔎 Tìm nhanh trong danh sách đã tải</label><input id="admin-review-search" type="search" placeholder="Tên, email, nhiệm vụ, IP, loại thiết bị…" autocomplete="off"><p class="small muted">${statusLabels[status]}: ${fmt(total)} hồ sơ • Trang ${fmt(page)}/${fmt(pages)} • Tìm trong trang hiện tại.</p></div>
  ${filtered.length?`<div class="review-compact-list">${filtered.map(c=>`<article class="review-compact-item">
  <div class="review-compact-top"><div class="review-person"><strong>${esc(c.name)}</strong><small>${esc(c.email)}</small></div><div class="review-reward"><strong>${fmt(c.reward)} Lúa</strong>${chip(c.status)}</div></div>
  <div class="review-compact-meta"><strong>${esc(c.title)}</strong><span>${dt(c.created_at)}</span></div>
  ${c.category==='gmail'?gmailReviewCredentials(c):''}
+ ${c.partner_link?`<div class="review-return-line"><strong>PubCrypto · ${esc(['Chờ xác nhận','Đối tác xác nhận','Đối tác từ chối'][c.reported_status]||'Chưa rõ')}</strong><small>Giao dịch: ${esc(c.trans_id)} · Sub ID: ${esc(c.sub)}</small></div>`:''}
  ${c.evidence_removed?'<span class="small muted">🗑 Bằng chứng đã được xóa</span>':c.has_photo?`<div class="review-photo-line"><span>📷 Đã gửi ảnh</span><button class="btn alt sm" data-action="view-photo" data-id="${esc(c.id)}" data-note="${esc(c.evidence||'')}">Xem ảnh</button></div>`:String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?`<div class="review-return-line"><strong class="green">🔗 Đã quay về và giải phép tính</strong>${c.status==='pending'?'<small>Chưa xác nhận doanh thu</small>':''}</div>${renderLinkReviewStatus(c)}${renderReviewCheckView(c)}`:''}
  ${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?`<p class="review-fast-warning admin-link-risk-warning">⚠️ Quay về quá nhanh · cần đối soát riêng</p>`:''}
  ${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'<p class="review-fast-warning">⚠️ Ưu tiên đối soát · tạm giữ tự động cộng Lúa</p>':''}
  <details class="review-more"><summary>Chi tiết IP, thiết bị & bằng chứng</summary>
- ${c.category==='link'?`<div class="admin-task-audit">
+ ${c.category==='link'&&!c.partner_link?`<div class="admin-task-audit">
   <div><strong>📱 Mở:</strong> ${esc(c.started_device)}</div>
   <div><strong>📱 Gửi:</strong> ${esc(c.submitted_device)}</div>
   <div><strong>🕒 Bắt đầu:</strong> ${dt(c.started_at)}</div>
@@ -2328,7 +2330,7 @@ async function adminReviews(){
  </div>`:''}
  <div class="review-proof-full"><strong>Bằng chứng / ghi nhận phiên</strong><p>${esc(c.evidence_removed?'Đã xóa bằng chứng':c.evidence||'(không có)')}</p></div>
  </details>
- <div class="review-compact-actions">${c.status==='pending'?`<div class="btn-row section"><button class="btn sm" data-action="review" data-colorsort="${c.evidence==='COLOR_SORT_NO_PHOTO_V1'?'1':'0'}" data-id="${esc(c.id)}" data-status="approved" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-fast-return="${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?'1':'0'}" data-risk-hold="${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'1':'0'}">${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'Duyệt sau đối soát':'Duyệt'}</button><button class="btn danger sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-app="${c.category==='app'?'1':'0'}">${c.category==='app'?'Từ chối · Khóa lượt':'Từ chối'}</button>${c.category==='app'?`<button class="btn alt sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-app="1" data-retry="1">Từ chối · Cho làm lại</button>`:''}</div>`:`<div class="btn-row section">${c.status==='rejected'&&c.category==='app'&&!String(c.period_key||'').startsWith('app_retry_rejected:')?`<button class="btn alt sm" data-action="allow-app-retry" data-id="${esc(c.id)}">↻ Cho làm lại</button>`:''}${!retryOnly?`<button class="btn danger sm" data-action="erase-review-record" data-id="${esc(c.id)}" data-status="${status}" data-category="${category}">🗑 Xóa hồ sơ</button>`:''}</div>`}</div>
+ <div class="review-compact-actions">${c.partner_link?((c.status==='pending'&&[1,2].includes(c.reported_status))||(c.status==='approved'&&c.reported_status===2)?`<button class="btn sm ${c.reported_status===2?'danger':''}" data-action="pubcrypto-reconcile" data-id="${esc(c.trans_id)}" data-status="${c.reported_status}" data-amount="${esc(c.reward)}">${c.reported_status===1?'Duyệt sau đối soát':'Xác nhận từ chối / thu hồi'}</button>`:'<p class="note">Hồ sơ đối tác được lưu để đối soát.</p>'):c.status==='pending'?`<div class="btn-row section"><button class="btn sm" data-action="review" data-colorsort="${c.evidence==='COLOR_SORT_NO_PHOTO_V1'?'1':'0'}" data-id="${esc(c.id)}" data-status="approved" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-fast-return="${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?'1':'0'}" data-risk-hold="${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'1':'0'}">${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'Duyệt sau đối soát':'Duyệt'}</button><button class="btn danger sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-app="${c.category==='app'?'1':'0'}">${c.category==='app'?'Từ chối · Khóa lượt':'Từ chối'}</button>${c.category==='app'?`<button class="btn alt sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-app="1" data-retry="1">Từ chối · Cho làm lại</button>`:''}</div>`:`<div class="btn-row section">${c.status==='rejected'&&c.category==='app'&&!String(c.period_key||'').startsWith('app_retry_rejected:')?`<button class="btn alt sm" data-action="allow-app-retry" data-id="${esc(c.id)}">↻ Cho làm lại</button>`:''}${!retryOnly?`<button class="btn danger sm" data-action="erase-review-record" data-id="${esc(c.id)}" data-status="${status}" data-category="${category}">🗑 Xóa hồ sơ</button>`:''}</div>`}</div>
  </article>`).join('')}</div>`:empty('Không có nhiệm vụ '+statusLabels[status].toLowerCase(),'Chọn trạng thái khác hoặc tải lại danh sách.')}
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page-1}" ${page<=1?'disabled':''}>‹ Trang trước</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page+1}" ${page>=pages?'disabled':''}>Trang sau ›</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page}">↻ Tải lại</button></div></section>`;
 }
@@ -2738,7 +2740,7 @@ function showTaskRules(taskId){
    <li><span class="task-rules-rule-icon" aria-hidden="true">♧</span><span>Không tạo nhiều tài khoản trên cùng một thiết bị để nhận thưởng.</span></li>
    <li><span class="task-rules-rule-icon" aria-hidden="true">≋</span><span>Không hoàn thành cùng một nhiệm vụ trên website kiếm thưởng khác rồi quay lại Trạm Có Lúa để làm lại hoặc nhận Lúa. Muốn nhận Lúa, phải bắt đầu nhiệm vụ tại Trạm Có Lúa.</span></li>
   </ul>
-  <p class="task-rules-note">${task.review_mode==='manual'?'Lượt quay về và phép tính không xác nhận doanh thu. Chỉ cộng Lúa sau khi Admin kiểm tra và duyệt nhiệm vụ hợp lệ theo điều kiện đối tác.':'Thưởng chỉ được ghi nhận khi nhiệm vụ vượt qua các bước xác minh của hệ thống và đáp ứng điều kiện áp dụng.'}</p>
+  <p class="task-rules-note">${task.partner_link?'Chỉ cộng Lúa sau khi hoàn thành đúng hướng dẫn đối tác và Admin đối soát giao dịch hợp lệ.':task.review_mode==='manual'?'Lượt quay về và phép tính không xác nhận doanh thu. Chỉ cộng Lúa sau khi Admin kiểm tra và duyệt nhiệm vụ hợp lệ theo điều kiện đối tác.':'Thưởng chỉ được ghi nhận khi nhiệm vụ vượt qua các bước xác minh của hệ thống và đáp ứng điều kiện áp dụng.'}</p>
   </div>
   <div class="task-rules-actions">
    <button type="button" class="btn task-rules-cancel" data-action="cancel-task-rules">Hủy</button>
@@ -2816,6 +2818,15 @@ async function startTask(taskId,restartUnreturned=false){
     const signals=inspectBrowserSignals();
     linkSignals=[signals.automation,signals.emulator,signals.virtualGraphics].map(v=>v===true?'1':v===false?'0':'?').join('');
    }catch{}
+  }
+  const partner=state.memberTasks.find(t=>t.id===taskId&&t.partner_link);
+  if(partner){
+   const account=state.me?.user?.id;
+   const result=await api('/api/pubcrypto/start','POST',{id:partner.partner_id,expected_reward:partner.reward},linkSignals);
+   if(state.me?.user?.id!==account||state.pendingTaskRules!==taskId)return;
+   let url;try{url=new URL(result?.url);}catch{}
+   if(!result?.ok||!url||url.origin!=='https://pub.cryptolinkforearn.com'||url.pathname!=='/link-task/direct/'||!url.hash.startsWith('#token=owd_'))throw Error('Chưa nhận được liên kết nhiệm vụ hợp lệ.');
+   state.attempt=null;location.assign(url.href);return;
   }
   const path=`/api/tasks/${encodeURIComponent(taskId)}/start`,body=restartUnreturned?{restart_unreturned:true}:{};
   let data;
@@ -3344,13 +3355,12 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const status=Number(el.dataset.status);
    if(![1,2].includes(status)||!await localizedConfirm('Bạn đã trực tiếp kiểm tra bên PubCrypto đúng mã giao dịch '+el.dataset.id+', đúng Sub ID, số Lúa và trạng thái? '+(status===1?'Xác nhận cộng '+fmt(el.dataset.amount)+' Lúa.':'Xác nhận từ chối hoặc thu hồi số thưởng đã cộng.')))return;
    await api('/api/admin/pubcrypto/reconcile','POST',{id:el.dataset.id,status,confirm:'PROVIDER_DASHBOARD_VERIFIED'});
-   toast('Đã đối soát giao dịch.');el.disabled=true;el.textContent='Đã xử lý';return;
+   toast('Đã đối soát giao dịch.');if(state.view==='admin-reviews'){await navigate('admin-reviews');}else{el.disabled=true;el.textContent='Đã xử lý';}return;
   }
-  if(act==='pubcrypto-test'||act==='pubcrypto-start'){
-   const test=act==='pubcrypto-test';
-   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ Link? Thưởng chờ Admin đối soát giao dịch hợp lệ.'))return;
+  if(act==='pubcrypto-test'){
+   if(!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'))return;
    const account=state.me?.user?.id;
-   const result=await api(test?'/api/admin/pubcrypto/test':'/api/pubcrypto/start','POST',test?{}:{id:el.dataset.id});
+   const result=await api('/api/admin/pubcrypto/test','POST',{});
    if(!el.isConnected||state.me?.user?.id!==account)return;
    location.assign(result.url);return;
   }

@@ -1,6 +1,6 @@
 import {linkRaceAPI} from './link-race.js';
 import {pubcryptoPreview} from './pubcrypto.js';
-import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled,pubcryptoMemberHistory,mergeMemberTaskHistory} from './pubcrypto-live.js';
+import {pubcryptoLive,pubcryptoPostback,pubcryptoEnabled,pubcryptoMemberHistory,mergeMemberTaskHistory,PUBCRYPTO_REVIEW_SQL} from './pubcrypto-live.js';
 import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
@@ -1587,7 +1587,7 @@ async function handler(req, env) {
   if (m === 'GET' && p === '/api/me') {
     const me = await auth(req, env);
     const result = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by=?').bind(me.id).first();
-    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'referral\',\'checkin\',\'shop_order\',\'link_race\')').bind(me.id).first();
+    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'pubcrypto_task\',\'referral\',\'checkin\',\'shop_order\',\'link_race\')').bind(me.id).first();
     const code=await deviceCode(req,env),ip=clientIP(req);
     // Bổ sung nhật ký IP hiện tại một lần/ngày theo tài khoản, IP và mã.
     const seen=await env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND device_code=? AND ip=? AND event_type='device_seen' AND created_at>=datetime('now','-1 day') LIMIT 1").bind(me.id,code,ip).first();
@@ -1706,34 +1706,37 @@ async function handler(req, env) {
     const me=await auth(req,env);
     const at=now(),today=vnDay(at),first=vnDay(at-6*DAY);
     const active="consumed_by IS NULL AND ((available_at<0 AND expires_at<>0) OR expires_at>?)";
-    const [counts,ongoing,earnings,recent,settings]=await Promise.all([
+    const [counts,ongoing,earnings,recent,settings,partnerCounts,partnerRecent]=await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END),0) AS approved,COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending FROM task_completions WHERE user_id=?").bind(me.id).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND "+active).bind(me.id,at).first(),
-      env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','referral','checkin','shop_order','link_race') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
+      env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','pubcrypto_task','referral','checkin','shop_order','link_race') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
       env.DB.prepare(`SELECT title,status,created_at,category FROM (
         SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
         UNION ALL
         SELECT t.title,'in_progress',a.created_at,t.category FROM task_attempts a JOIN tasks t ON t.id=a.task_id WHERE a.user_id=? AND ${active}
-      ) ORDER BY created_at DESC LIMIT 5`).bind(me.id,me.id,at).all(),getSettings(env)
+      ) ORDER BY created_at DESC LIMIT 5`).bind(me.id,me.id,at).all(),getSettings(env),
+      env.DB.prepare(`SELECT COUNT(*) total,COUNT(CASE WHEN status='approved' THEN 1 END) approved,COUNT(CASE WHEN status='pending' THEN 1 END) pending FROM (${PUBCRYPTO_REVIEW_SQL}) WHERE user_id=?`).bind(me.id).first(),
+      env.DB.prepare(`SELECT title,status,created_at,'link' category FROM (${PUBCRYPTO_REVIEW_SQL}) WHERE user_id=? ORDER BY created_at DESC LIMIT 5`).bind(me.id).all()
     ]);
     const byDay=new Map(earnings.results.map(r=>[r.day,Number(r.lua)||0]));
     const days=Array.from({length:7},(_,i)=>{const day=vnDay(at-(6-i)*DAY);return {day,lua:byDay.get(day)||0};});
-    return json({total:Number(counts.total)+Number(ongoing.n),approved:Number(counts.approved),pending:Number(counts.pending),in_progress:Number(ongoing.n),days,recent:recent.results,telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings),min_withdraw_lua:withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd)});
+    return json({total:Number(counts.total)+Number(ongoing.n)+Number(partnerCounts.total),approved:Number(counts.approved)+Number(partnerCounts.approved),pending:Number(counts.pending)+Number(partnerCounts.pending),in_progress:Number(ongoing.n),days,recent:mergeMemberTaskHistory(recent.results,partnerRecent.results).slice(0,5),telegram_group_url:telegramCommunity(settings),announcement:settings.announcement,announcement_popup:announcementPopup(settings),min_withdraw_lua:withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd)});
   }
   if (m === 'GET' && p === '/api/task-dashboard') {
     const me=await auth(req,env),at=now(),today=vnDay(at),weekStart=vnWeekStart(at);
     const weekStartUtc=new Date(Date.parse(weekStart+'T00:00:00+07:00')).toISOString().slice(0,19).replace('T',' ');
     const weekEndUtc=new Date(Date.parse(weekStart+'T00:00:00+07:00')+7*DAY).toISOString().slice(0,19).replace('T',' ');
-    const [todayLua,linkLua,submittedToday,submittedWeek,paidAnnouncements,settings] = await Promise.all([
-      env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type='task' AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
+    const [todayLua,linkLua,submittedToday,submittedWeek,paidAnnouncements,settings,partnerStats] = await Promise.all([
+      env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','pubcrypto_task') AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
       env.DB.prepare("SELECT COALESCE(SUM(w.amount),0) AS n FROM wallet_entries w JOIN task_completions c ON c.id=w.reference_id AND c.user_id=w.user_id JOIN tasks t ON t.id=c.task_id WHERE w.user_id=? AND w.reference_type='task' AND w.amount>0 AND c.status='approved' AND t.category='link'").bind(me.id).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_completions WHERE user_id=? AND status IN ('pending','approved') AND date(created_at,'+7 hours')=?").bind(me.id,today).first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND c.status IN ('pending','approved') AND t.category='link' AND c.created_at>=? AND c.created_at<?").bind(me.id,weekStartUtc,weekEndUtc).first(),
-      publicPaidAnnouncements(env),getSettings(env)
+      publicPaidAnnouncements(env),getSettings(env),
+      env.DB.prepare(`WITH partner AS (${PUBCRYPTO_REVIEW_SQL}) SELECT (SELECT COALESCE(SUM(w.amount),0) FROM wallet_entries w JOIN partner p ON p.trans_id=w.reference_id AND p.user_id=w.user_id WHERE w.user_id=? AND w.reference_type='pubcrypto_task' AND w.amount>0 AND p.status='approved') AS lua,COUNT(CASE WHEN status IN ('pending','approved') AND date(created_at,'+7 hours')=? THEN 1 END) AS today,COUNT(CASE WHEN status IN ('pending','approved') AND created_at>=? AND created_at<? THEN 1 END) AS week FROM partner WHERE user_id=?`).bind(me.id,today,weekStartUtc,weekEndUtc,me.id).first()
     ]);
     return json({
       task_security_notice_vi:settings.task_security_notice_vi,task_security_notice_hmn:settings.task_security_notice_hmn,
-      today_lua:todayLua.n,link_lua:linkLua.n,submitted_today:submittedToday.n,submitted_week:submittedWeek.n,week_start:weekStart,server_now:at,
+      today_lua:todayLua.n,link_lua:Number(linkLua.n)+Number(partnerStats.lua),submitted_today:Number(submittedToday.n)+Number(partnerStats.today),submitted_week:Number(submittedWeek.n)+Number(partnerStats.week),week_start:weekStart,server_now:at,
       next_reset_at:Date.parse(today+'T00:00:00+07:00')+DAY,
       ip:clientIP(req),device_code:await deviceCode(req,env),device_registered:Boolean(browserDeviceId(req)),
       // Thẻ thanh toán chỉ công khai khoản đã chi từ 5.000đ trở lên theo ngưỡng công khai cố định, độc lập với mức rút mới.
@@ -2393,21 +2396,22 @@ async function handler(req, env) {
           COUNT(CASE WHEN category='gmail' THEN 1 END) gmail,
           COUNT(CASE WHEN category NOT IN ('link','app','gmail') THEN 1 END) archive FROM pending`,
         "SELECT COUNT(*) n FROM withdrawals WHERE status='pending' AND admin_note NOT LIKE '[TL_WITHDRAWAL_APPROVED] %'",
-        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0 AND reference_type IN ('task','referral','checkin','shop_order','link_race')",
+        "SELECT COALESCE(SUM(amount),0) n FROM wallet_entries WHERE amount>0 AND reference_type IN ('task','pubcrypto_task','referral','checkin','shop_order','link_race')",
         "SELECT COUNT(*) n FROM risk_events WHERE date(created_at,'+7 hours')=date('now','+7 hours')"
       ];
       const r = await Promise.all(queries.map((q,i) => workOnly&&[0,1,3,4,5].includes(i)?{n:null}:env.DB.prepare(q).first()));
-      const [withdrawWork,shopWork,cardWork,shopRequestWork]=await Promise.all([
+      const [withdrawWork,shopWork,cardWork,shopRequestWork,partnerWork]=await Promise.all([
         env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM withdrawals WHERE status='pending'").first(),
         env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM shop_orders WHERE status IN ('pending','provisional')").first().catch(()=>null),
         env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM card_redemptions WHERE status IN ('pending','approved')").first().catch(()=>null),
-        env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM shop_requests WHERE status='pending'").first().catch(()=>null)
+        env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(rowid),0) notice_revision FROM shop_requests WHERE status='pending'").first().catch(()=>null),
+        env.DB.prepare(`SELECT COUNT(*) n,COALESCE(MAX(s.rowid),0) notice_revision FROM settings s JOIN users u ON u.id=json_extract(s.value,'$.user') WHERE s.key>='pubcrypto_tx:' AND s.key<'pubcrypto_tx;' AND json_extract(s.value,'$.test')=0 AND json_extract(s.value,'$.status')=0`).first()
       ]);
-      return json({ members: r[0].n, tasks: r[1].n, pending_evidence: r[2].n,
+      return json({ members: r[0].n, tasks: r[1].n, pending_evidence: Number(r[2].n)+Number(partnerWork.n),
         pending_withdrawals: r[3].n, total_issued_lua: r[4].n, risk_events_today: r[5].n,
-        pending_evidence_by_category:{link:r[2].link,app:r[2].app,gmail:r[2].gmail,archive:r[2].archive},
+        pending_evidence_by_category:{link:Number(r[2].link)+Number(partnerWork.n),app:r[2].app,gmail:r[2].gmail,archive:r[2].archive},
         withdrawals_to_process:withdrawWork.n,shop_orders_to_process:shopWork?.n??null,shop_requests_to_process:shopRequestWork?.n??null,cards_to_process:cardWork?.n??null,
-        work_notice_revisions:{reviews:r[2].notice_revision,withdrawals:withdrawWork.notice_revision,shop:shopWork?.notice_revision??null,shop_requests:shopRequestWork?.notice_revision??null,cards:cardWork?.notice_revision??null} });
+        work_notice_revisions:{reviews:Number(r[2].notice_revision)+Number(partnerWork.notice_revision),withdrawals:withdrawWork.notice_revision,shop:shopWork?.notice_revision??null,shop_requests:shopRequestWork?.notice_revision??null,cards:cardWork?.notice_revision??null} });
     }
     if(m==='GET'&&p==='/api/admin/link-sources'){
       const rows=await env.DB.prepare("SELECT value FROM settings WHERE key LIKE 'link_source_config:%' ORDER BY key LIMIT 100").all();
@@ -2692,7 +2696,7 @@ async function handler(req, env) {
       const categoryWhere=reviewCategory==='archive'?`(${effectiveCategory}) NOT IN ('link','app','gmail')`:`(${effectiveCategory})=?`;
       const categoryArgs=reviewCategory==='archive'?[]:[reviewCategory];
       const taskId=u.searchParams.get('task_id')||'';
-      if(taskId&&(!scoped||taskId.length>100))fail(400,'Bộ lọc nhiệm vụ không hợp lệ.');
+      if(taskId&&(!scoped||taskId.length>(taskId.startsWith('pc-title:')?180:100)))fail(400,'Bộ lọc nhiệm vụ không hợp lệ.');
       const taskWhere=taskId?' AND c.task_id=?':'';
       const scopeArgs=taskId?[...categoryArgs,taskId]:categoryArgs;
       const statusCounts={pending:0,approved:0,rejected:0};
@@ -2702,6 +2706,27 @@ async function handler(req, env) {
         taskOptions=options.results;
         const grouped=await env.DB.prepare(`SELECT c.status,COUNT(*) AS n FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id WHERE ${categoryWhere} AND ${visibleWhere}${taskWhere} GROUP BY c.status`).bind(...scopeArgs).all();
         for(const row of grouped.results)if(Object.hasOwn(statusCounts,row.status))statusCounts[row.status]=Number(row.n)||0;
+      }
+      const nativeProcessedCount=scoped&&!taskId&&!retryOnly&&reviewStatus!=='pending'?statusCounts[reviewStatus]:0;
+      const includePartner=scoped&&reviewCategory==='link'&&!retryOnly;
+      let partnerRows=[],selectedIds=null;
+      if(includePartner){
+        const partWhere=taskId?' AND p.task_id=?':'',partArgs=taskId?[taskId]:[];
+        const [options,grouped]=await Promise.all([
+          env.DB.prepare(`SELECT p.task_id id,p.title,COUNT(*) n FROM (${PUBCRYPTO_REVIEW_SQL}) p JOIN users u ON u.id=p.user_id GROUP BY p.task_id,p.title ORDER BY p.title`).bind().all(),
+          env.DB.prepare(`SELECT p.status,COUNT(*) n FROM (${PUBCRYPTO_REVIEW_SQL}) p JOIN users u ON u.id=p.user_id WHERE 1=1${partWhere} GROUP BY p.status`).bind(...partArgs).all()
+        ]);
+        taskOptions=[...taskOptions,...options.results].sort((a,b)=>a.title.localeCompare(b.title,'vi'));
+        for(const row of grouped.results)if(Object.hasOwn(statusCounts,row.status))statusCounts[row.status]+=Number(row.n)||0;
+        const chosenPage=Math.min(page,Math.max(1,Math.ceil(statusCounts[reviewStatus]/pageSize)));
+        const candidates=await env.DB.prepare(`WITH partner AS (${PUBCRYPTO_REVIEW_SQL}), candidates AS (
+          SELECT c.id,0 partner,CASE WHEN c.status='pending' AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')>0 THEN 0 ELSE 1 END priority,${reviewStatus==='pending'?'c.created_at':'COALESCE(c.reviewed_at,c.created_at)'} stamp
+          FROM task_completions c JOIN tasks t ON t.id=c.task_id JOIN users u ON u.id=c.user_id WHERE ${visibleWhere} AND ${categoryWhere}${taskWhere} AND c.status=?
+          UNION ALL SELECT p.id,1 partner,1 priority,${reviewStatus==='pending'?'p.created_at':'COALESCE(p.reviewed_at,p.created_at)'} stamp FROM partner p JOIN users u ON u.id=p.user_id WHERE p.status=?${partWhere}
+        ) SELECT id,partner FROM candidates ORDER BY priority,stamp DESC,id DESC LIMIT ? OFFSET ?`).bind(...scopeArgs,reviewStatus,reviewStatus,...partArgs,pageSize,(chosenPage-1)*pageSize).all();
+        selectedIds=candidates.results;
+        const ids=selectedIds.filter(x=>x.partner===1).map(x=>x.id);
+        if(ids.length)partnerRows=(await env.DB.prepare(`SELECT p.*,u.name,u.email,'link' category,1 partner_link,0 has_photo,0 evidence_removed,'Giao dịch PubCrypto – cần kiểm tra bên đối tác' evidence FROM (${PUBCRYPTO_REVIEW_SQL}) p JOIN users u ON u.id=p.user_id WHERE p.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all()).results;
       }
       const safePage=scoped?Math.min(page,Math.max(1,Math.ceil(statusCounts[reviewStatus]/pageSize))):1;
       const rowsQuery = await env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.period_key,c.status,c.reward,
@@ -2729,9 +2754,9 @@ async function handler(req, env) {
         LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id
         LEFT JOIN settings rv ON rv.key='link_view_retry:'||c.id AND c.status='pending' AND t.category='link'
         LEFT JOIN settings snap ON snap.key='link_source_attempt:'||a.id AND t.category='link'
-        WHERE ${visibleWhere}${scoped?` AND ${categoryWhere}${taskWhere} AND c.status=?`:''}
+        WHERE ${visibleWhere}${scoped?` AND ${categoryWhere}${taskWhere} AND c.status=?`:''}${includePartner?' AND c.id IN (SELECT value FROM json_each(?))':''}
         ORDER BY CASE WHEN c.status='pending' THEN 0 ELSE 1 END, CASE WHEN c.status='pending' AND instr(c.evidence,'[LINK_RISK_HOLD_V1]')>0 THEN 0 ELSE 1 END, ${scoped&&reviewStatus!=='pending'?'COALESCE(c.reviewed_at,c.created_at)':'c.created_at'} DESC,c.id DESC LIMIT 150${scoped?' OFFSET ?':''}`);
-      const rows=await (scoped?rowsQuery.bind(...scopeArgs,reviewStatus,(safePage-1)*pageSize):rowsQuery).all();
+      const rows=await (scoped?rowsQuery.bind(...scopeArgs,reviewStatus,...(includePartner?[JSON.stringify(selectedIds.filter(x=>x.partner===0).map(x=>x.id)),0]:[(safePage-1)*pageSize])):rowsQuery).all();
       // Query only the attempts visible in this Admin page; older records without
       // User-Agent events remain 'Chưa ghi nhận' instead of being guessed.
       const attemptIds=[...new Set(rows.results.map(c=>c.attempt_id).filter(Boolean))];
@@ -2777,9 +2802,11 @@ async function handler(req, env) {
         const o=isPublicIPv4(s.ip)?{ip:s.ip,at:s.at,source:'cloudflare'}:observations.get(s.id+':'+s.stage)||null;
         const row=audited.find(c=>c.id===s.id);row[s.stage+'_ipv4']=o;
       }
+      const nativeRows=audited.map(c=>({...c,evidence:c.has_photo?decodeURIComponent(c.evidence):c.evidence}));
+      const byId=new Map([...nativeRows,...partnerRows].map(c=>[c.id,c]));
       return json({
-        reviews: audited.map(c=>({...c,evidence:c.has_photo?decodeURIComponent(c.evidence):c.evidence})),
-        processed_evidence_count: scoped&&!taskId&&!retryOnly&&reviewStatus!=='pending'?statusCounts[reviewStatus]:0,
+        reviews: includePartner?selectedIds.map(x=>byId.get(x.id)).filter(Boolean):nativeRows,
+        processed_evidence_count: nativeProcessedCount,
         ...(scoped?{status_counts:statusCounts,task_options:taskOptions,page:safePage,page_size:pageSize,total:statusCounts[reviewStatus]}:{})
       });
     }
