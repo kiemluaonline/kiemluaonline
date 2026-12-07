@@ -90,7 +90,7 @@ assert.match(unknown,/Còn 1 lượt/);assert.doesNotMatch(unknown,/role="progre
 const locked=ui.renderMemberTaskCard(ui.partnerLinkCard({...l.tasks[0],available:false,cooldown:20}));
 assert.match(locked,/đợi 20 giây/);assert.doesNotMatch(locked,/data-action="start-task"/);assert.doesNotMatch(locked,/track is-unavailable/);
 const exhausted=ui.renderMemberTaskCard(ui.partnerLinkCard({...l.tasks[0],remaining:0,used:2,available:false}));
-assert.match(exhausted,/Đã sử dụng 2\/2 lượt/);assert.match(exhausted,/Đã hết lượt\. Lượt mới mở theo thời gian quy định của đối tác/);assert.match(exhausted,/task-card-modern-track is-unavailable/);assert.match(exhausted,/width:100%/);assert.match(exhausted,/disabled.*Không khả dụng/);assert.doesNotMatch(exhausted,/data-action="start-task"|00:00/);
+assert.match(exhausted,/Đã sử dụng 2\/2 lượt/);assert.match(exhausted,/Đã hết lượt\. Vui lòng quay lại sau/);assert.match(exhausted,/task-card-modern-track is-unavailable/);assert.match(exhausted,/width:100%/);assert.match(exhausted,/disabled.*Không khả dụng/);assert.doesNotMatch(exhausted,/data-action="start-task"|00:00|đối tác/);
 const missing=ui.renderMemberTaskCard(ui.partnerLinkCard({...l.tasks[0],remaining:null,used:2,total:2,available:false}));assert.doesNotMatch(missing,/Đã hết lượt|progressbar|data-action="start-task"/);
 assert.doesNotMatch(client,/\['pubcrypto','🌾 PubCrypto'\]/);
 assert.match(client,/partner\.tasks\.map\(partnerLinkCard\)/);assert.match(client,/state\.memberTasks=\[\.\.\.data\.tasks,\.\.\.partnerTasks\]/);assert.match(client,/expected_reward:partner.reward/);
