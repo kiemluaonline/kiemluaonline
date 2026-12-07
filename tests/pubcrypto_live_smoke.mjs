@@ -97,7 +97,7 @@ assert.equal((await pubcryptoLive(req(config),env,deps)).auto_connected,true);
 assert.equal((await pubcryptoMemberHistory(env,'member1')).some(x=>x.id==='pubcrypto:TESTNEW'),false);
 const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const cardCode=client.slice(client.indexOf('function renderMemberTaskCard('),client.indexOf('async function tasks(){'));
-const ui=new Function('esc','fmt','chip',cardCode+'\nreturn {renderMemberTaskCard,partnerLinkCard,compareMemberTasks};')(String,String,String);
+const ui=new Function('esc','fmt','chip',cardCode+'\nreturn {renderMemberTaskCard,partnerLinkCard,compareMemberTasks,availableLinkTaskLabel};')(String,String,String);
 assert.equal(l.tasks[0].total,2);assert.equal(l.tasks[0].used,1);
 const card=ui.renderMemberTaskCard(ui.partnerLinkCard(l.tasks[0]));
 assert.match(card,/task-card-link-premium/);assert.match(card,/Còn 1\/2 lượt/);assert.match(card,/data-action="start-task" data-id="pubcrypto:12"/);assert.match(card,/width:50%/);
@@ -191,3 +191,14 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
 assert.match(client,/checkApprovedTaskPopups\(history\)/);
 assert.match(client,/rememberPartnerReturn\(account\)/);
 console.log('PASS: delayed partner result reuses existing history, return checks are bounded and scoped.');
+
+// The count uses displayed new-start cards, not remaining attempts or unavailable tasks.
+{
+ const cases=[{...direct,is_active:1}, {...direct,id:'soon',coming_soon:1,is_active:0}, {...direct,id:'blocked',link_blocked:'link_task_limit'}, {...direct,id:'resume',link_needs_confirmation:true}, {...direct,id:'submitted',my_status:'pending'}, {...direct,id:'app',category:'app'},ui.partnerLinkCard({...l.tasks[0],id:'pc-open',available:true,remaining:2,total:3,used:1,cooldown:0}),ui.partnerLinkCard({...l.tasks[0],id:'pc-cooldown',available:false,cooldown:8}),ui.partnerLinkCard({...l.tasks[0],id:'pc-exhausted',remaining:0,available:false,cooldown:0})];
+ assert.equal(ui.availableLinkTaskLabel(cases),'2 nhiệm vụ có sẵn');
+ assert.equal(ui.availableLinkTaskLabel([]),'0 nhiệm vụ có sẵn');
+ assert.equal(cases.filter(t=>t.category==='link'&&ui.renderMemberTaskCard(t).includes('data-action="start-task"')).length,2);
+ assert.match(client,/id="linkAvailableTaskCount" role="status"/);
+ assert.match(client,/countNode.textContent=availableLinkTaskLabel\(state.memberTasks\)/);
+}
+console.log('PASS: available Link task count matches new-start cards and updates on cooldown refresh.');

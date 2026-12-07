@@ -1472,6 +1472,14 @@ html[lang="hmn"] .language-legal-notice{display:block}
 .layout .content .task-card-modern-section-head>span{
  color:#678c69;font-size:12px;font-weight:700
 }
+.layout .content .task-available-count{
+ display:flex;align-items:center;gap:7px;margin:-7px 0 14px;
+ font-size:13px;font-weight:650;color:#17684a;line-height:1.4
+}
+.layout .content .task-available-dot{
+ display:inline-block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#22b76b
+}
+html[data-theme="dark"] .layout .content .task-available-count{color:#a9e4c0}
 .layout .content .task-card-modern-grid .task-card-modern:focus-within{
  outline:2px solid #2d9670;outline-offset:2px
 }
