@@ -1638,7 +1638,7 @@ function renderMemberTaskCard(t){
  const progressLocked=partner?partnerExhausted:!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
  const progressWidth=progressLocked?100:progress;
  const gradientScale=progressWidth>0?Number((10000/progressWidth).toFixed(4)):100;
- const blockNote=partner?(partnerExhausted?'Đã hết lượt. Lượt mới mở theo thời gian quy định của đối tác.':t.partner_cooldown?'Chưa đến thời gian làm lượt tiếp theo.':''):comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
+ const blockNote=partner?(partnerExhausted?'Đã hết lượt. Vui lòng quay lại sau.':t.partner_cooldown?'Chưa đến thời gian làm lượt tiếp theo.':''):comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
   t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
  const button=comingSoon?
   `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled><span aria-hidden="true">◷</span> <span>Sắp mở</span></button>`:
