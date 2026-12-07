@@ -26,3 +26,6 @@
 
 ## Ưu tiên nguồn trực tiếp
 - Danh sách Link hiển thị nguồn trực tiếp trước, nguồn trung gian PubCrypto sau; mỗi nhóm sắp xếp thưởng giảm dần. Chỉ thẻ đối tác có nhãn OFFERWALL màu vàng nhỏ, bỏ mô tả cố định trên thẻ đối tác, giữ cảnh báo đối soát trong popup xác nhận và mọi dữ liệu/luồng xử lý. Không thay mức thưởng hay quota.
+
+## Trạng thái hết lượt OFFERWALL
+- Khi API báo còn 0 lượt: dùng chung thanh đỏ, nút Không khả dụng và cảnh báo hết lượt như nguồn trực tiếp; chỉ hiển thị tổng nếu có dữ liệu nhất quán. Không gán giờ reset 00:00 cho đối tác. Cooldown hiển thị thời gian đối tác báo và khóa nút, không giả thanh tiến độ đã đầy. Thiếu dữ liệu lượt thì không suy diễn đã hết. Kiểm tra lại ở server khi bấm Bắt đầu, không cấp link khi hết lượt/cooldown. Không sửa giới hạn, ví, dữ liệu hoặc cơ chế duyệt.
