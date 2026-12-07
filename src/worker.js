@@ -2726,7 +2726,7 @@ async function handler(req, env) {
         ) SELECT id,partner FROM candidates ORDER BY priority,stamp DESC,id DESC LIMIT ? OFFSET ?`).bind(...scopeArgs,reviewStatus,reviewStatus,...partArgs,pageSize,(chosenPage-1)*pageSize).all();
         selectedIds=candidates.results;
         const ids=selectedIds.filter(x=>x.partner===1).map(x=>x.id);
-        if(ids.length)partnerRows=(await env.DB.prepare(`SELECT p.*,u.name,u.email,'link' category,1 partner_link,0 has_photo,0 evidence_removed,'Giao dịch PubCrypto – cần kiểm tra bên đối tác' evidence FROM (${PUBCRYPTO_REVIEW_SQL}) p JOIN users u ON u.id=p.user_id WHERE p.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all()).results;
+        if(ids.length)partnerRows=(await env.DB.prepare(`SELECT p.*,u.name,u.email,'link' category,1 partner_link,0 has_photo,0 evidence_removed,'Giao dịch PubCrypto' evidence FROM (${PUBCRYPTO_REVIEW_SQL}) p JOIN users u ON u.id=p.user_id WHERE p.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all()).results;
       }
       const safePage=scoped?Math.min(page,Math.max(1,Math.ceil(statusCounts[reviewStatus]/pageSize))):1;
       const rowsQuery = await env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.period_key,c.status,c.reward,
