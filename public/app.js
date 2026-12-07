@@ -2639,6 +2639,7 @@ async function adminSettings(){
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
+ <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>Kiểm tra kết nối · Chưa mở nhiệm vụ</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Đọc danh sách nhiệm vụ bằng mã kiểm thử riêng. Không mở link, không cộng Lúa. Các giá trị thưởng là dữ liệu đối tác trả về, chưa dùng thanh toán.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><pre data-pubcrypto-result style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre></form></details>
  ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký',`
  ${field('site_name','Tên website',s.site_name,'required')}
@@ -3676,6 +3677,14 @@ app.addEventListener('submit',async e=>{
   if(kind==='link-source-save'){
     await api('/api/admin/link-sources','POST',b);toast('Đã lưu cấu hình '+b.name+'.');await navigate('admin-sources');reopenSource(String(b.id||'').trim().toLowerCase(),b.profile_method);return;
   }
+   if(kind==='pubcrypto-preview'){
+    const output=form.querySelector('[data-pubcrypto-result]');
+    output.textContent='Đang kiểm tra...';
+    try{
+     const r=await api('/api/admin/pubcrypto/preview','POST',{});
+     output.textContent=['Kết nối thành công (chỉ kiểm tra)', 'Tỷ giá hiện tại: '+(r.lua_per_vnd??'Chưa rõ')+' Lúa/VNĐ','Offerwall: '+r.provider_count,'Nhiệm vụ Link: '+r.task_count,'Đơn vị đối tác: '+r.currency_name,...r.tasks.map(t=>t.name+' · USD gốc: '+(t.reward_usd??'—')+' · Thành viên: '+(t.member_reward??'—')+' · Publisher USD: '+(t.publisher_reward_usd??'—'))].join('\n');
+    }catch(e){output.textContent=e.message||'Kiểm tra thất bại';}return;
+   }
    if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
     const chosen=JSON.parse(form.dataset.testApis||'[]').find(x=>x.method===(b.profile_method||''));

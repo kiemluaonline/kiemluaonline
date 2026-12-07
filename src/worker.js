@@ -1,4 +1,5 @@
 import {linkRaceAPI} from './link-race.js';
+import {pubcryptoPreview} from './pubcrypto.js';
 import {attachPayoutReferences,payoutReference} from './payout-references.js';
 import { GMAIL_TASK_PREFIX, gmailPairClaimKey, prepareGmailProof, openGmailProof, isGmailProof } from './gmail-tasks.js';
 import { operationsStatus,recordLinkRun } from './admin-operations.js';
@@ -1323,6 +1324,7 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
+  if(p==='/api/admin/pubcrypto/preview')return pubcryptoPreview(req,env,{auth,fail,json});
   if(p==='/api/link-race'||p==='/api/admin/link-race'||p==='/api/admin/link-race/settle')return linkRaceAPI(req,env,{auth,readBody,fail,json,id,now});
   if(m==='GET'&&p==='/api/member-rules'){
     await auth(req,env);

@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {pubcryptoPreview} from '../src/pubcrypto.js';
+const env={PUBCRYPTO_API_KEY:'pub_fixture',PUBCRYPTO_SITE_KEY:'site_fixture',PUBCRYPTO_FORWARD_SECRET:'fixture-secret',DB:{prepare(sql){assert.equal(sql,"SELECT value FROM settings WHERE key='lua_per_vnd'");return {first:async()=>({value:'1'})};}}};
+const req=new Request('https://nhiemvu.click/api/admin/pubcrypto/preview',{method:'POST'});
+let calls=[];
+const fetcher=async (raw,opt)=>{
+ const u=new URL(raw);calls.push(u.pathname);assert.equal(u.origin,'https://pub.cryptolinkforearn.com');assert.equal(opt.method,'GET');assert.equal(opt.headers.Authorization,'Bearer pub_fixture');assert.equal(opt.redirect,'error');
+ if(u.pathname.endsWith('/active-offerwalls'))return Response.json({offerwalls:[{name:'Fixture'}]});
+ assert.equal(u.searchParams.get('site_key'),'site_fixture');assert.equal(u.searchParams.get('sub_id'),'tram-lua-connection-preview');
+ return Response.json({site:{site_key:'site_fixture'},currency_name:'Lúa',tasks:[{task_name:'Example',reward_usd:'0.01000000',member_reward:'200',publisher_reward_usd:'0.00500000',link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_fixture'}]});
+};
+const deps={auth:async(req,env,role)=>assert.equal(role,'admin'),fail:(status,message)=>{throw Object.assign(new Error(message),{status});},json:x=>x,fetcher};
+const d=await pubcryptoPreview(req,env,deps);
+assert.equal(d.task_count,1);assert.equal(d.tasks[0].member_reward,'200');assert.equal(d.provider_count,1);assert.equal(d.lua_per_vnd,'1');assert.equal(calls.length,2);
+assert.doesNotMatch(JSON.stringify(d),/pub_fixture|site_fixture|fixture-secret|owd_fixture|link_dotask/);
+await assert.rejects(pubcryptoPreview(req,env,{...deps,auth:async()=>{throw Error('forbidden');}}),/forbidden/);
+assert.equal(calls.length,2);
+await assert.rejects(pubcryptoPreview(req,{...env,PUBCRYPTO_API_KEY:''},deps),/3 biến/);
+await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>new Response('pub_fixture',{status:401})}),/HTTP 401/);
+await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>Response.json({offerwalls:[],tasks:[],site:{site_key:'wrong'}})}),/không đúng ứng dụng/);
+console.log('PASS: PubCrypto admin-only read preview, synthetic identity, no wallet changes, sanitized response, fail closed.');
