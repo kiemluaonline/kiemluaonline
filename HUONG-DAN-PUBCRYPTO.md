@@ -43,3 +43,5 @@
 
 ## Cooldown trên thẻ Link
 - Khi API trả cooldown dương, đếm ngược tại trình duyệt bằng deadline; không gửi yêu cầu mỗi giây. Khi về 0, đọc danh sách PubCrypto một lần cho tất cả thẻ đang hiển thị; chỉ mở nút theo trạng thái mới của API. Nếu còn cooldown thì đếm tiếp, tối thiểu 10 giây giữa các lần đọc tự động; không chạy khi tab ẩn, dừng khi chuyển menu hoặc không còn cooldown. Lỗi API giữ khóa và yêu cầu tải lại, không retry liên tục. Không thay quota, reset, ví, lịch sử, Postback hoặc nguồn trực tiếp.
+
+- Khắc phục race khi quay về trước lúc Postback đến: dùng lại dữ liệu /api/history mà chuông đã đọc (không gọi API thêm cho bước này), ưu tiên hồ sơ PubCrypto pending chưa xem. Sau khi thực sự cấp link và quay về menu Link, tối đa hai lần đọc bổ sung sau 1,8 và 6,5 giây, chỉ nếu tab hiện, đúng tài khoản/menu và không có popup khác. Không poll liên tục. Không suy ra hoàn thành từ việc quay về, không đổi giao dịch hoặc ví. Popup cũ đóng bằng nút, Escape hay bấm ngoài đều kiểm tra tiếp.

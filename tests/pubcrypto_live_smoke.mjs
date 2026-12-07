@@ -165,3 +165,29 @@ console.log('PASS: shared pending popup only for actual PubCrypto pending histor
  assert.ok(stopped>0);
 }
 console.log('PASS: local cooldown countdown, one catalog read at expiry, authoritative unlock, hidden and stale-view guards.');
+
+// A delayed callback can surface through existing header history without a new
+// request. A genuine task return schedules only two bounded checks.
+{
+ const code=client.slice(client.indexOf("const TASK_APPROVAL_SEEN_PREFIX="),client.indexOf("let adminBellSequence="));
+ const state={me:{user:{id:'u',role:'member'}},view:'tasks',taskFilter:'link'};
+ const store=new Map(),sessionStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k)};
+ const localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null};
+ let shown=[],reads=0,cover=false,visible=true;
+ const doc={visibilityState:'visible',hidden:false,getElementById:()=>({children:cover?[{}]:[],querySelector:()=>cover?{}:null})};
+ const timers=[];
+ let history={completions:[]};
+ const x=new Function('state','document','localStorage','sessionStorage','location','sharedNoticeRead','noticeDate','renderTaskResultModal','refreshMe','setTimeout',code+'\nreturn {checkApprovedTaskPopups,rememberPartnerReturn,checkPartnerReturnAfterRender};')(state,doc,localStorage,sessionStorage,{search:''},async()=>{reads++;return history},Date.parse,(r,o)=>{shown.push({r,o});cover=true},async()=>{},(fn,ms)=>timers.push({fn,ms}));
+ await x.checkApprovedTaskPopups();assert.equal(shown.length,0);
+ history={completions:[{id:'pubcrypto:late',status:'pending',reward:400,created_at:'2026-12-08T00:00:00Z'}]};
+ await x.checkApprovedTaskPopups(history);assert.equal(shown.length,1);assert.equal(reads,1);
+ cover=false;await x.checkApprovedTaskPopups(history);assert.equal(shown.length,1);
+ x.checkPartnerReturnAfterRender(()=>visible);assert.equal(timers.length,0);
+ x.rememberPartnerReturn('u');x.checkPartnerReturnAfterRender(()=>visible);assert.deepEqual(timers.map(t=>t.ms),[1800,6500]);
+ x.checkPartnerReturnAfterRender(()=>visible);assert.equal(timers.length,2);
+ visible=false;timers[0].fn();assert.equal(reads,1);
+ visible=true;doc.hidden=true;timers[1].fn();assert.equal(reads,1);
+}
+assert.match(client,/checkApprovedTaskPopups\(history\)/);
+assert.match(client,/rememberPartnerReturn\(account\)/);
+console.log('PASS: delayed partner result reuses existing history, return checks are bounded and scoped.');
