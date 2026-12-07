@@ -803,12 +803,15 @@ function noticeDate(s){
  return Number.isFinite(d)?d:0;
 }
 async function collectHeaderNotices(){
+ const userId=state.me?.user?.id;
  const items=[];
  {
   const [history,shop,orders]=await Promise.all([
    sharedNoticeRead('/api/history'),sharedNoticeRead('/api/shop/alerts').catch(()=>({unread:0})),
    sharedNoticeRead('/api/shop/orders/alerts').catch(()=>({unread:0}))
   ]);
+  // Reuse this already-requested history so delayed postbacks are not missed.
+  if(state.me?.user?.id===userId)checkApprovedTaskPopups(history).catch(()=>{});
   for(const w of (history.withdrawals||[]).filter(w=>['paid','approved','rejected','invalid_account'].includes(w.status)).slice(0,30)){
    const title=({paid:'Yêu cầu rút đã thanh toán',approved:'Yêu cầu rút đã được duyệt',
     rejected:'Yêu cầu rút bị từ chối',invalid_account:'Số tài khoản nhận tiền không đúng'})[w.status];
@@ -844,16 +847,23 @@ function markApprovalPopupSeen(id){
  const seen=approvalPopupSeen();seen.add(String(id));
  try{localStorage.setItem(approvalPopupStoreKey(),JSON.stringify([...seen].slice(-250)));}catch{}
 }
-async function checkApprovedTaskPopups(){
+async function checkApprovedTaskPopups(historySnapshot=null){
  if(new URLSearchParams(location.search).has('link_return'))return;
  if(approvalPopupChecking||state.me?.user?.role!=='member'||document.visibilityState==='hidden')return;
  if(document.getElementById('modal-root')?.children.length)return;
  approvalPopupChecking=true;
  const userId=state.me.user.id;
  try{
-  const history=await sharedNoticeRead('/api/history');
+  const history=historySnapshot??await sharedNoticeRead('/api/history');
   if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||document.getElementById('modal-root')?.children.length)return;
   const seen=approvalPopupSeen();
+  const pending=(history.completions||[]).filter(c=>c.status==='pending'&&String(c.id).startsWith('pubcrypto:')&&!seen.has('pending:'+c.id))
+   .sort((a,b)=>noticeDate(b.created_at)-noticeDate(a.created_at))[0];
+  if(pending){
+   renderTaskResultModal({status:'pending',reward:pending.reward},{partnerPending:true});
+   if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen('pending:'+pending.id);
+   return;
+  }
   const approved=(history.completions||[]).filter(c=>c.status==='approved'&&c.reviewed_at)
    .sort((a,b)=>noticeDate(a.reviewed_at)-noticeDate(b.reviewed_at));
   const next=approved.find(c=>!seen.has(String(c.id)));
@@ -862,16 +872,26 @@ async function checkApprovedTaskPopups(){
    renderTaskResultModal({status:'approved',reward:next.reward});
    if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen(next.id);
    refreshMe().catch(()=>{});
-  }else{
-   const pending=(history.completions||[]).filter(c=>c.status==='pending'&&String(c.id).startsWith('pubcrypto:')&&!seen.has('pending:'+c.id))
-    .sort((a,b)=>noticeDate(a.created_at)-noticeDate(b.created_at))[0];
-   if(pending){
-    renderTaskResultModal({status:'pending',reward:pending.reward},{partnerPending:true});
-    if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen('pending:'+pending.id);
-   }
   }
  }catch{/* Mất mạng không làm gián đoạn trang; thử lại lần sau. */}
  finally{approvalPopupChecking=false;}
+}
+// Only an explicitly launched partner task can trigger a short return check.
+const PARTNER_RETURN_KEY='tram-lua.pubcrypto-return.v1.';
+function rememberPartnerReturn(userId){
+ try{sessionStorage.setItem(PARTNER_RETURN_KEY+userId,String(Date.now()));}catch{}
+}
+function checkPartnerReturnAfterRender(current){
+ const user=state.me?.user;
+ if(user?.role!=='member'||state.view!=='tasks'||state.taskFilter!=='link')return;
+ let started=0;
+ try{const key=PARTNER_RETURN_KEY+user.id;started=Number(sessionStorage.getItem(key));sessionStorage.removeItem(key);}catch{}
+ if(!started||Date.now()-started>2*60*60*1000||started>Date.now())return;
+ const live=()=>current()&&state.me?.user?.id===user.id&&state.view==='tasks'&&state.taskFilter==='link'&&!document.hidden;
+ // At most two delayed checks, only for this return. No permanent polling.
+ for(const delay of [1800,6500])setTimeout(()=>{
+  if(live()&&!document.getElementById('modal-root')?.children.length)checkApprovedTaskPopups().catch(()=>{});
+ },delay);
 }
 let adminBellSequence=0;
 async function refreshHeaderNotifications(openPanel=false){
@@ -1226,6 +1246,7 @@ async function navigate(view,{checkedMe=false}={}){
   root.inert=false;root.removeAttribute('aria-busy');
   if(status){status.hidden=true;status.textContent='';}
   if(view==='overview'&&user.role==='member'){overviewNoticePending=true;showOverviewNotice();}
+  if(view==='tasks'&&user.role==='member')checkPartnerReturnAfterRender(current);
  }catch(e){
   if(!current())return;
   if(e.status===401){state.me=null;state.accountHold=null;rememberStartupRole(null);renderHome();return;}
@@ -2896,6 +2917,7 @@ async function startTask(taskId,restartUnreturned=false){
    if(state.me?.user?.id!==account||state.pendingTaskRules!==taskId)return;
    let url;try{url=new URL(result?.url);}catch{}
    if(!result?.ok||!url||url.origin!=='https://pub.cryptolinkforearn.com'||url.pathname!=='/link-task/direct/'||!url.hash.startsWith('#token=owd_'))throw Error('Chưa nhận được liên kết nhiệm vụ hợp lệ.');
+   rememberPartnerReturn(account);
    state.attempt=null;location.assign(url.href);return;
   }
   const path=`/api/tasks/${encodeURIComponent(taskId)}/start`,body=restartUnreturned?{restart_unreturned:true}:{};
@@ -3295,7 +3317,7 @@ window.addEventListener('resize',()=>{
 });
 app.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&document.querySelector('#modal-root .task-result-cover')){
-  e.preventDefault();closeTaskResultModal();return;
+  e.preventDefault();closeTaskResultModal(()=>checkApprovedTaskPopups().catch(()=>{}));return;
  }
  if(!app.querySelector('.layout.menu-open'))return;
  if(e.key==='Escape'){e.preventDefault();setMenuOpen(false,true);return;}
@@ -3312,7 +3334,7 @@ app.addEventListener('click',e=>{const summary=e.target.closest('[data-source-en
 // Reveal required inputs in collapsed sections when native validation rejects a save.
 app.addEventListener('invalid',e=>{if(e.target.closest('[data-source-entry],.admin-panel-fold,.admin-record-detail'))for(let p=e.target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;},true);
 app.addEventListener('click',async e=>{
- if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
+ if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal(()=>checkApprovedTaskPopups().catch(()=>{}));return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
  if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
