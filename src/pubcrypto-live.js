@@ -47,7 +47,7 @@ async function getLinks(env,ks,sub,fail,fetcher){
  if(data?.site?.site_key!==ks[1]||!Array.isArray(data.tasks)||!unit(data.currency_name))fail(502,'PubCrypto: ứng dụng, đơn vị Lúa hoặc dữ liệu nhiệm vụ không hợp lệ.');
  return data.tasks.slice(0,100);
 }
-const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,reward:amount(s.member_reward),available:isAvailable(t)&&Boolean(safeLink(t.link_dotask)),remaining:Number.isSafeInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>=0?t.remaining_in_cycle:0,cooldown:Number.isSafeInteger(t.cooldown_remaining)&&t.cooldown_remaining>=0?t.cooldown_remaining:0};};
+const publicTask=(t,ks)=>{const s=taskSummary(t,ks);return {id:s.id,name:s.name,reward:amount(s.member_reward),available:isAvailable(t)&&Boolean(safeLink(t.link_dotask)),remaining:Number.isSafeInteger(t.remaining_in_cycle)&&t.remaining_in_cycle>=0?t.remaining_in_cycle:0,total:Number.isSafeInteger(t.total_max)&&t.total_max>0?t.total_max:null,used:Number.isSafeInteger(t.used_in_cycle)&&t.used_in_cycle>=0?t.used_in_cycle:null,cooldown:Number.isSafeInteger(t.cooldown_remaining)&&t.cooldown_remaining>=0?t.cooldown_remaining:0};};
 export async function pubcryptoEnabled(env){
  const ks=secrets(env);
  if(!validSecrets(ks)||await read(env,ENABLED)!=='1')return false;

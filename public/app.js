@@ -945,7 +945,7 @@ function renderSidebarNav(nav,user){
   if(user.role!=='member'||key!=='tasks')return `<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${symbol}</span>${esc(name)}</button>`;
   const open=state.view==='tasks';
   return `<div class="task-nav-group"><button type="button" id="task-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-task-nav" aria-expanded="${open}" aria-controls="task-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
-   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail'],['pubcrypto','🌾 PubCrypto']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
+   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
  }).join('');
 }
 function setTaskNavOpen(open){
@@ -1053,7 +1053,8 @@ function restoreMenu(){
   const saved=JSON.parse(sessionStorage.getItem(menuKey(user))||'null');
   if(user.role==='member'&&menuAwayTooLong(saved)){sessionStorage.removeItem(menuKey(user));state.taskFilter='link';return 'overview';}
   if(user.role==='member'&&(saved?.view==='cards'||saved?.payoutMethod==='card'))state.payoutMethod='card';
-  if(['app','link','gmail','pubcrypto'].includes(saved?.filter))state.taskFilter=saved.filter;
+  if(saved?.filter==='pubcrypto')state.taskFilter='link';
+  else if(['app','link','gmail'].includes(saved?.filter))state.taskFilter=saved.filter;
   return validMenu(user,saved?.view);
  }catch{return validMenu(user,null);}
 }
@@ -1600,8 +1601,10 @@ function startTaskResetTimer(){
 }
 function renderMemberTaskCard(t){
  const isLink=t.category==='link';
+ const partner=isLink&&t.partner_link===true;
+ const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
  const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
- const maxUses=isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
+ const maxUses=partner&&knownQuota?t.link_24h_limit:isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
  const count=isLink?Math.max(0,Math.floor(Number(t.link_24h_count)||0)):(t.my_status?1:0);
  const used=Math.min(maxUses,count);
  const left=Math.max(0,maxUses-used);
@@ -1622,8 +1625,8 @@ function renderMemberTaskCard(t){
      <span class="task-card-modern-reward">🌾 +${fmt(t.reward)} Lúa${comingSoon?' · Dự kiến':''}</span>
     </div>`;
  const usedLabel=isLink&&maxUses>1?`${used}/${maxUses}`:null;
- const badge=usedLabel||`${used}/${maxUses}`;
- const countText=comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
+ const badge=knownQuota?(usedLabel||`${used}/${maxUses}`):String(t.partner_remaining);
+ const countText=partner?(t.partner_cooldown?'Vui lòng đợi '+fmt(t.partner_cooldown)+' giây':!t.partner_remaining?'Đã hết lượt theo nguồn':t.link_blocked?'Nhiệm vụ hiện không khả dụng':`Còn ${t.partner_remaining}${knownQuota?'/'+maxUses:''} lượt`):comingSoon?'Chưa mở – chờ xác nhận nguồn':t.link_needs_confirmation?'Đang chờ xác minh phép tính':t.link_blocked==='link_task_limit'?`Đã sử dụng ${used}/${maxUses} lượt hôm nay`:
    t.link_blocked?'Nhiệm vụ hiện không khả dụng':
    t.my_status==='pending'?'Đã gửi, đang chờ Admin đối soát':
    t.my_status==='approved'?'Nhiệm vụ đã được duyệt':
@@ -1634,7 +1637,7 @@ function renderMemberTaskCard(t){
  const progressLocked=!comingSoon&&Boolean(t.link_blocked&&!t.link_needs_confirmation);
  const progressWidth=progressLocked?100:progress;
  const gradientScale=progressWidth>0?Number((10000/progressWidth).toFixed(4)):100;
- const blockNote=comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
+ const blockNote=partner?'':comingSoon?'':t.link_needs_confirmation?'Hoàn tất xác minh lượt cũ trước khi làm lượt mới.':
   t.link_blocked==='link_task_limit'?'Đã hết lượt hôm nay. Lượt mới mở lúc 00:00 (giờ Việt Nam).':'';
  const button=comingSoon?
   `<button class="btn task-card-modern-action is-disabled is-coming-soon" type="button" disabled><span aria-hidden="true">◷</span> <span>Sắp mở</span></button>`:
@@ -1642,6 +1645,7 @@ function renderMemberTaskCard(t){
   `<button class="btn task-card-modern-action" type="button" data-action="resume-link-confirmation" data-id="${esc(t.id)}">Tiếp tục xác minh</button>`:
   t.link_blocked?
   `<button class="btn task-card-modern-action is-disabled" type="button" disabled><span aria-hidden="true">🔒</span> Không khả dụng</button>`:
+  partner&&!t.link_blocked?`<button class="btn task-card-modern-action" type="button" data-action="pubcrypto-start" data-id="${esc(t.partner_id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> Làm nhiệm vụ <span aria-hidden="true">›</span></button>`:
   t.my_status?
    `<div class="task-card-modern-completed">${chip(t.my_status)}<span>Trạng thái được cập nhật từ hệ thống.</span></div>`:
    `<button class="btn task-card-modern-action" type="button" data-action="start-task" data-id="${esc(t.id)}"><span aria-hidden="true" class="task-card-modern-play">▶</span> ${t.category==='app'?'Bắt đầu / Tiếp tục xác nhận':'Làm nhiệm vụ'} <span aria-hidden="true">›</span></button>`;
@@ -1653,41 +1657,44 @@ function renderMemberTaskCard(t){
     <h3>${esc(t.title)}</h3>
     ${isLink?'':chips}
    </div>
-   <div class="task-card-modern-count" aria-label="Đã làm ${used} trong ${maxUses} lượt"><strong>${badge}</strong><small>lượt</small></div>
+   <div class="task-card-modern-count" aria-label="${knownQuota?`Đã làm ${used} trong ${maxUses} lượt`:`Còn ${t.partner_remaining} lượt`}"><strong>${badge}</strong><small>${knownQuota?'lượt':'lượt còn'}</small></div>
   </div>
   ${isLink?chips:''}
   ${duration?'':`<p class="task-card-modern-description">${esc(description)}</p>`}
   ${t.category==='app'?`<div class="app-ref-code">Mã giới thiệu: <strong>${esc(t.app_referral_code||'—')}</strong> <button class="btn alt sm" data-action="copy" data-value="${esc(t.app_referral_code||'')}">Sao chép mã</button></div><p class="note">Đăng ký và nhập mã theo hướng dẫn, sau đó gửi xác nhận. Chỉ nhận Lúa khi Admin duyệt.</p>`:''}
   <div class="task-card-modern-bottom">
    <div class="task-card-modern-quota"><span class="task-card-modern-quota-icon" aria-hidden="true">◉</span><span>${esc(countText)}</span></div>
-   <div class="task-card-modern-track${progressLocked?' is-unavailable':''}" role="progressbar" aria-label="Lượt đã thực hiện" aria-valuemin="0" aria-valuemax="${maxUses}" aria-valuenow="${used}"${progressLocked?` aria-valuetext="${used}/${maxUses} · Không khả dụng"`:''}><span style="width:${progressWidth}%;background-size:${gradientScale}% 100%"></span></div>
+   ${knownQuota?`<div class="task-card-modern-track${progressLocked?' is-unavailable':''}" role="progressbar" aria-label="Lượt đã thực hiện" aria-valuemin="0" aria-valuemax="${maxUses}" aria-valuenow="${used}"${progressLocked?` aria-valuetext="${used}/${maxUses} · Không khả dụng"`:''}><span style="width:${progressWidth}%;background-size:${gradientScale}% 100%"></span></div>`:''}
    ${blockNote?`<p class="task-link-blocked">⛔ ${esc(blockNote)}</p>`:''}
    ${button}
   </div>
  </article>`;
 }
-async function pubcryptoMemberPage(){
- const d=await api('/api/pubcrypto/list');
- const tasks=[...d.tasks].sort((a,b)=>b.reward-a.reward);
- return `${heading('🌾 PubCrypto','Chỉ làm nhiệm vụ thật, đúng điều kiện đối tác. Không nạp tiền.')}
- <p class="note">Đang mở thử nghiệm: Admin đối soát giao dịch hợp lệ trước khi cộng Lúa. Không cộng ngay khi vượt link. Nhiệm vụ bị hủy có thể bị thu hồi thưởng. Giới hạn lượt do PubCrypto quản lý.</p>
- ${tasks.length?tasks.map(t=>`<section class="card"><div class="row" style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(t.name)}</strong><strong>${fmt(t.reward)} Lúa</strong></div><p class="note">Còn ${fmt(t.remaining)} lượt${t.cooldown?' · Đợi '+fmt(t.cooldown)+' giây':''}</p><button type="button" class="btn" data-action="pubcrypto-start" data-id="${esc(t.id)}" ${t.available?'':'disabled'}>${t.available?'Bắt đầu':'Chưa khả dụng'}</button></section>`).join(''):empty(d.enabled?'Chưa có nhiệm vụ khả dụng':'PubCrypto chưa mở nhiệm vụ')}
- <section class="card"><h3>Lịch sử PubCrypto</h3>${d.history.length?d.history.map(x=>`<p><strong>${esc(x.name)}</strong> · ${fmt(x.amount)} Lúa · ${x.status===0?(x.reported_status===1?'Chờ Admin đối soát':x.reported_status===2?'Chờ xác minh từ chối':'Chờ duyệt'):x.status===1&&x.reported_status===2?'Đã duyệt · Đang đối soát thu hồi':(['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra')}</p>`).join(''):'<p class="note">Chưa có giao dịch.</p>'}</section>`;
+function partnerLinkCard(t){
+ return {id:'pubcrypto:'+t.id,partner_id:t.id,partner_link:true,category:'link',title:t.name,reward:t.reward,
+  description:'Làm theo hướng dẫn. Lúa chờ xác minh.',is_active:true,link_24h_limit:t.total,link_24h_count:t.used,
+  partner_remaining:t.remaining,partner_cooldown:t.cooldown,link_blocked:t.available?'':'partner_unavailable'};
+}
+function partnerLinkHistory(d){
+ if(!d?.history?.length)return '';
+ return '<section class="card"><h3>Lịch sử Link qua đối tác</h3>'+d.history.map(x=>'<p><strong>'+esc(x.name)+'</strong> · '+fmt(x.amount)+' Lúa · '+(x.status===0?(x.reported_status===1?'Chờ Admin đối soát':x.reported_status===2?'Chờ xác minh từ chối':'Chờ duyệt'):x.status===1&&x.reported_status===2?'Đã duyệt · Đang đối soát thu hồi':(['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra'))+'</p>').join('')+'</section>';
 }
 async function tasks(){
- if(state.taskFilter==='pubcrypto')return pubcryptoMemberPage();
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
- const [data,stats]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null)]);
+ const [data,stats,partner]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null),isLinkView?api('/api/pubcrypto/list').catch(()=>null):Promise.resolve(null)]);
  state.memberTasks=data.tasks;
  const shownTasks=data.tasks.filter(t=>['app','link','gmail'].includes(t.category)&&t.category===state.taskFilter)
+  .concat(isLinkView&&partner?.enabled?partner.tasks.map(partnerLinkCard):[])
   .sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
 
  if(String(stats?.ip||'').includes(':'))setTimeout(()=>{const button=document.querySelector('.task-ip-btn[data-action="check-ipv4"]');if(button&&state.view==='tasks')detectPublicIPv4(button,true);},0);
  return `${heading('Nhiệm vụ','Thông tin thanh toán, Lúa và an toàn lấy trực tiếp từ hệ thống.')}
  ${isLinkView?taskDashboardCard(stats,data):''}
+ ${isLinkView&&!partner&&state.meta?.pubcrypto_enabled?'<p class="note">Một số nhiệm vụ từ đối tác chưa tải được. Hãy thử lại sau.</p>':''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
- ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}`;
+ ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}
+ ${isLinkView?partnerLinkHistory(partner):''}`;
 }
 // Legacy saved race menu opens the Link ranking directly.
 async function racePage(){return raceLinkPage();}
@@ -3230,7 +3237,7 @@ app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
- if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail','pubcrypto'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
+ if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
  if(el.disabled)return;
  // Do not run another command behind an unanswered confirmation. Closing/navigating remains possible.
@@ -3344,7 +3351,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   }
   if(act==='pubcrypto-test'||act==='pubcrypto-start'){
    const test=act==='pubcrypto-test';
-   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ PubCrypto? Thưởng chờ Admin đối soát giao dịch hợp lệ.'))return;
+   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ Link? Thưởng chờ Admin đối soát giao dịch hợp lệ.'))return;
    const account=state.me?.user?.id;
    const result=await api(test?'/api/admin/pubcrypto/test':'/api/pubcrypto/start','POST',test?{}:{id:el.dataset.id});
    if(!el.isConnected||state.me?.user?.id!==account)return;
