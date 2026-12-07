@@ -219,3 +219,7 @@
 @media(prefers-reduced-motion:reduce){
  .layout:not(.admin-workspace) .content .task-card-link-premium .task-card-modern-action{transition:none}
 }
+
+/* Compact source label, only for intermediate Link tasks. */
+.layout:not(.admin-workspace) .content .task-card-modern-type.task-card-offerwall-label{display:inline-flex;align-items:center;width:fit-content;max-width:100%;padding:3px 7px;margin-bottom:4px;border:1px solid #e5d39a;border-radius:999px;background:#fcf2d6;color:#805c14;font-size:10px;font-weight:750;line-height:1.2;letter-spacing:.045em}
+html[data-theme="dark"] .layout:not(.admin-workspace) .content .task-card-modern-type.task-card-offerwall-label{background:var(--night-gold-bg);border-color:var(--night-gold-line);color:var(--night-gold)}

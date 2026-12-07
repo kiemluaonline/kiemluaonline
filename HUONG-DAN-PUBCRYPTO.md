@@ -23,3 +23,6 @@
 
 ## Đồng bộ quy trình Link
 - Dùng chung popup quy tắc, Hủy/Bắt đầu, kiểm tra và lỗi; PubCrypto cấp link thật riêng, không tạo phiên Link trực tiếp giả, không bỏ bước xác nhận của nhà cung cấp. Nếu giá đổi từ lúc hiển thị, yêu cầu tải lại trước khi cấp link. Tổng quan, Lúa hôm nay, tổng Lúa vượt Link, lượt đã gửi và hồ sơ Admin Link gộp dữ liệu đối tác bằng truy vấn đọc, ví không đổi loại giao dịch. Duyệt đối tác vẫn phải kiểm tra dashboard; không xóa hồ sơ đối tác khi dọn bằng chứng trực tiếp. Đua Top đang chạy giữ luật cũ; chưa sửa cơ chế kỳ mới hoặc quota chéo nguồn.
+
+## Ưu tiên nguồn trực tiếp
+- Danh sách Link hiển thị nguồn trực tiếp trước, nguồn trung gian PubCrypto sau; mỗi nhóm sắp xếp thưởng giảm dần. Chỉ thẻ đối tác có nhãn OFFERWALL màu vàng nhỏ, bỏ mô tả cố định trên thẻ đối tác, giữ cảnh báo đối soát trong popup xác nhận và mọi dữ liệu/luồng xử lý. Không thay mức thưởng hay quota.
