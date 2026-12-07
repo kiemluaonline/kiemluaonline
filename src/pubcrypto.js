@@ -7,10 +7,14 @@ const decimal=v=>typeof v==='string'&&/^\d{1,12}(?:\.\d{1,8})?$/.test(v)?v:typeo
 async function catalog(path,query,key,fetcher){
  const url=new URL(path,ORIGIN);
  for(const [k,v] of Object.entries(query))url.searchParams.set(k,v);
+ const stage=path.endsWith('/active-offerwalls')?'Offerwall':'PubCrypto Link';
  let response;
- try{response=await fetcher(url.href,{method:'GET',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+key,Accept:'application/json'},signal:AbortSignal.timeout(8000)});}
- catch{throw Error('Không kết nối được PubCrypto.');}
- if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('PubCrypto trả HTTP '+response.status+'.');}
+ // The deployed Worker uses compatibility_date 2026-11-12. Manual redirects
+ // work on that runtime and prevent bearer credentials from being forwarded.
+ try{response=await fetcher(url.href,{method:'GET',redirect:'manual',cache:'no-store',headers:{Authorization:'Bearer '+key,Accept:'application/json'},signal:AbortSignal.timeout(8000)});}
+ catch(e){throw Error(stage+': '+(['TimeoutError','AbortError'].includes(e?.name)?'API không phản hồi trong 8 giây.':'Không kết nối được API.'));}
+ if(response.status>=300&&response.status<400){await response.body?.cancel().catch(()=>{});throw Error(stage+': API trả chuyển hướng HTTP '+response.status+'. Không chuyển tiếp khóa API.');}
+ if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error(stage+': PubCrypto trả HTTP '+response.status+'.');}
  const reader=response.body?.getReader();
  if(!reader)throw Error('PubCrypto không trả dữ liệu.');
  let raw='',n=0;const decoder=new TextDecoder();

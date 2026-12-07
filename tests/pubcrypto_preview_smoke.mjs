@@ -4,7 +4,7 @@ const env={PUBCRYPTO_API_KEY:'pub_fixture',PUBCRYPTO_SITE_KEY:'site_fixture',PUB
 const req=new Request('https://nhiemvu.click/api/admin/pubcrypto/preview',{method:'POST'});
 let calls=[];
 const fetcher=async (raw,opt)=>{
- const u=new URL(raw);calls.push(u.pathname);assert.equal(u.origin,'https://pub.cryptolinkforearn.com');assert.equal(opt.method,'GET');assert.equal(opt.headers.Authorization,'Bearer pub_fixture');assert.equal(opt.redirect,'error');
+ const u=new URL(raw);calls.push(u.pathname);assert.equal(u.origin,'https://pub.cryptolinkforearn.com');assert.equal(opt.method,'GET');assert.equal(opt.headers.Authorization,'Bearer pub_fixture');assert.equal(opt.redirect,'manual');
  if(u.pathname.endsWith('/active-offerwalls'))return Response.json({offerwalls:[{name:'Fixture'}]});
  assert.equal(u.searchParams.get('site_key'),'site_fixture');assert.equal(u.searchParams.get('sub_id'),'tram-lua-connection-preview');
  return Response.json({site:{site_key:'site_fixture'},currency_name:'Lúa',tasks:[{task_name:'Example',reward_usd:'0.01000000',member_reward:'200',publisher_reward_usd:'0.00500000',link_dotask:'https://pub.cryptolinkforearn.com/link-task/direct/#token=owd_fixture'}]});
@@ -18,4 +18,9 @@ assert.equal(calls.length,2);
 await assert.rejects(pubcryptoPreview(req,{...env,PUBCRYPTO_API_KEY:''},deps),/3 biến/);
 await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>new Response('pub_fixture',{status:401})}),/HTTP 401/);
 await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>Response.json({offerwalls:[],tasks:[],site:{site_key:'wrong'}})}),/không đúng ứng dụng/);
+let redirectCalls=0;
+await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>{redirectCalls++;return new Response(null,{status:302,headers:{Location:'https://example.invalid/pub_fixture'}});}}),e=>/Offerwall: API trả chuyển hướng HTTP 302/.test(e.message)&&!e.message.includes('pub_fixture'));
+assert.equal(redirectCalls,1);
+await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async()=>{throw new DOMException('pub_fixture','TimeoutError');}}),e=>/Offerwall: API không phản hồi/.test(e.message)&&!e.message.includes('pub_fixture'));
+await assert.rejects(pubcryptoPreview(req,env,{...deps,fetcher:async raw=>new URL(raw).pathname.endsWith('/active-offerwalls')?Response.json({offerwalls:[]}):Promise.reject(new Error('pub_fixture'))}),e=>/PubCrypto Link: Không kết nối được API/.test(e.message)&&!e.message.includes('pub_fixture'));
 console.log('PASS: PubCrypto admin-only read preview, synthetic identity, no wallet changes, sanitized response, fail closed.');
