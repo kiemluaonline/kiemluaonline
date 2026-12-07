@@ -1722,6 +1722,8 @@ function startPartnerCooldownTimer(root,current){
     el.outerHTML=renderMemberTaskCard(next);
    }
    state.memberTasks=state.memberTasks.map(t=>t.partner_link&&replacements.has(t.id)?replacements.get(t.id):t);
+   const countNode=root.querySelector('#linkAvailableTaskCount');
+   if(countNode)countNode.textContent=availableLinkTaskLabel(state.memberTasks);
    if(!root.querySelector('[data-partner-cooldown]'))stop();
   }catch{
    if(active()){
@@ -1818,6 +1820,11 @@ function partnerLinkCard(t){
 function compareMemberTasks(a,b){
  return Number(a.partner_link===true)-Number(b.partner_link===true)||(Number(b.reward)||0)-(Number(a.reward)||0);
 }
+// Count task types, not remaining attempts; only cards offering a new start.
+function availableLinkTaskLabel(tasks){
+ const count=tasks.filter(t=>t.category==='link'&&!(t.coming_soon&&!t.is_active)&&!t.link_needs_confirmation&&!t.link_blocked&&(t.partner_link===true||!t.my_status)).length;
+ return fmt(count)+' nhiệm vụ có sẵn';
+}
 async function tasks(){
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
@@ -1833,6 +1840,7 @@ async function tasks(){
  ${isLinkView?taskDashboardCard(stats,data):''}
  ${isLinkView&&!partner&&state.meta?.pubcrypto_enabled?'<p class="note">Một số nhiệm vụ từ đối tác chưa tải được. Hãy thử lại sau.</p>':''}
  <div class="task-card-modern-section-head"><h3>Khám phá nhiệm vụ</h3><span>🌾 Tích Lúa mỗi ngày</span></div>
+ ${isLinkView?`<div class="task-available-count"><span class="task-available-dot" aria-hidden="true"></span><span id="linkAvailableTaskCount" role="status">${esc(availableLinkTaskLabel(shownTasks))}</span></div>`:''}
  ${shownTasks.length?`<div class="grid task-card-modern-grid">${shownTasks.map(renderMemberTaskCard).join('')}</div>`:empty('Hiện chưa có nhiệm vụ','Admin cần tạo và bật nhiệm vụ thật. Website không tự thêm nhiệm vụ hoặc số Lúa giả.')}
  `;
 }
