@@ -945,7 +945,7 @@ function renderSidebarNav(nav,user){
   if(user.role!=='member'||key!=='tasks')return `<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${symbol}</span>${esc(name)}</button>`;
   const open=state.view==='tasks';
   return `<div class="task-nav-group"><button type="button" id="task-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-task-nav" aria-expanded="${open}" aria-controls="task-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
-   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
+   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail'],...(state.meta.pubcrypto_enabled?[['pubcrypto','🌾 PubCrypto']]:[])].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
  }).join('');
 }
 function setTaskNavOpen(open){
@@ -1053,7 +1053,7 @@ function restoreMenu(){
   const saved=JSON.parse(sessionStorage.getItem(menuKey(user))||'null');
   if(user.role==='member'&&menuAwayTooLong(saved)){sessionStorage.removeItem(menuKey(user));state.taskFilter='link';return 'overview';}
   if(user.role==='member'&&(saved?.view==='cards'||saved?.payoutMethod==='card'))state.payoutMethod='card';
-  if(['app','link','gmail'].includes(saved?.filter))state.taskFilter=saved.filter;
+  if(['app','link','gmail',...(state.meta.pubcrypto_enabled?['pubcrypto']:[])].includes(saved?.filter))state.taskFilter=saved.filter;
   return validMenu(user,saved?.view);
  }catch{return validMenu(user,null);}
 }
@@ -1666,7 +1666,17 @@ function renderMemberTaskCard(t){
   </div>
  </article>`;
 }
+async function pubcryptoMemberPage(){
+ const d=await api('/api/pubcrypto/list');
+ if(!d.enabled)return empty('PubCrypto chưa mở');
+ const tasks=[...d.tasks].sort((a,b)=>b.reward-a.reward);
+ return `${heading('🌾 PubCrypto','Chỉ làm nhiệm vụ thật, đúng điều kiện đối tác. Không nạp tiền.')}
+ <p class="note">Lúa chỉ cộng khi đối tác xác nhận hợp lệ. Nhiệm vụ bị hủy có thể bị thu hồi thưởng. Giới hạn lượt do PubCrypto quản lý.</p>
+ ${tasks.length?tasks.map(t=>`<section class="card"><div class="row" style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(t.name)}</strong><strong>${fmt(t.reward)} Lúa</strong></div><p class="note">Còn ${fmt(t.remaining)} lượt${t.cooldown?' · Đợi '+fmt(t.cooldown)+' giây':''}</p><button type="button" class="btn" data-action="pubcrypto-start" data-id="${esc(t.id)}" ${t.available?'':'disabled'}>${t.available?'Bắt đầu':'Chưa khả dụng'}</button></section>`).join(''):empty('Chưa có nhiệm vụ khả dụng')}
+ <section class="card"><h3>Lịch sử PubCrypto</h3>${d.history.length?d.history.map(x=>`<p><strong>${esc(x.name)}</strong> · ${fmt(x.amount)} Lúa · ${['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra'}</p>`).join(''):'<p class="note">Chưa có giao dịch.</p>'}</section>`;
+}
 async function tasks(){
+ if(state.taskFilter==='pubcrypto')return pubcryptoMemberPage();
  if(state.taskFilter==='gmail')return gmailTasksPage();
  const isLinkView=state.taskFilter==='link';
  const [data,stats]=await Promise.all([api('/api/tasks'),isLinkView?api('/api/task-dashboard'):Promise.resolve(null)]);
@@ -2635,11 +2645,11 @@ async function adminRulesPage(){
  <details class="rule-preview"><summary>Xem nội dung đã lưu</summary><div class="member-rules-card" lang="${lang}" data-rules-content>${rulesMarkup(d.rules[lang].content)}</div></details></details>`).join('')}`;
 }
 async function adminSettings(){
- const [d,race]=await Promise.all([api('/api/admin/settings'),api('/api/admin/link-race').catch(()=>null)]),s=d.settings;
+ const [d,race,pc]=await Promise.all([api('/api/admin/settings'),api('/api/admin/link-race').catch(()=>null),api('/api/admin/pubcrypto/config').catch(()=>null)]),s=d.settings;
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
- <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>Kiểm tra kết nối · Chưa mở nhiệm vụ</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Danh sách trực tiếp từ đối tác. Chọn nhiệm vụ để lưu nháp trước khi mở. Chưa cấp link hoặc cộng Lúa.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><div data-pubcrypto-result aria-live="polite"></div></form><form data-form="pubcrypto-draft" class="admin-setting-fields" hidden><div data-pubcrypto-tasks></div><button type="submit" class="btn">Lưu nhiệm vụ nháp</button></form></details>
+ <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>${pc?.enabled?'Đang mở nhiệm vụ':pc?.verified?'Đã xác minh Postback':'Chưa mở nhiệm vụ'}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><div class="admin-setting-fields">${pc?`<p class="note">Sao chép địa chỉ Postback riêng và dán vào cấu hình PubCrypto. Không gửi ảnh hoặc chia sẻ địa chỉ này.</p><button type="button" class="btn alt" data-action="copy" data-value="${esc(pc.postback_url)}">Sao chép Postback bảo mật</button><p class="note">${pc.verified?'✓ Đã nhận Postback Test hợp lệ':'Chưa nhận Postback Test hợp lệ'}</p><button type="button" class="btn alt" data-action="pubcrypto-test">Bắt đầu Test (0 Lúa)</button><form data-form="pubcrypto-config">${adminToggle('enabled','Mở nhiệm vụ PubCrypto',pc.enabled?'1':'0',esc,'Bật','Tắt',pc.verified)}<button type="submit" class="btn">Lưu trạng thái</button></form>`:'<p class="note">Chưa tải được cấu hình PubCrypto.</p>'}</div><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Chọn nhiệm vụ muốn mở. Nếu công tắc đang tắt, danh sách chỉ lưu nháp.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><div data-pubcrypto-result aria-live="polite"></div></form><form data-form="pubcrypto-draft" class="admin-setting-fields" hidden><div data-pubcrypto-tasks></div><button type="submit" class="btn">Lưu danh sách nhiệm vụ</button></form></details>
  ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký',`
  ${field('site_name','Tên website',s.site_name,'required')}
@@ -3221,7 +3231,7 @@ app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
- if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
+ if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail',...(state.meta.pubcrypto_enabled?['pubcrypto']:[])].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
  if(el.disabled)return;
  // Do not run another command behind an unanswered confirmation. Closing/navigating remains possible.
@@ -3317,6 +3327,14 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
   if(act==='toggle-race-nav'){if(state.me?.user?.role==='member')setRaceNavOpen(el.getAttribute('aria-expanded')!=='true',true);return;}
   if(act==='refresh-race-nav'){await refreshRaceNav();return;}
+  if(act==='pubcrypto-test'||act==='pubcrypto-start'){
+   const test=act==='pubcrypto-test';
+   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ PubCrypto? Chỉ nhận thưởng khi đối tác xác nhận.'))return;
+   const account=state.me?.user?.id;
+   const result=await api(test?'/api/admin/pubcrypto/test':'/api/pubcrypto/start','POST',test?{}:{id:el.dataset.id});
+   if(!el.isConnected||state.me?.user?.id!==account)return;
+   location.assign(result.url);return;
+  }
   if(act==='resume-link-confirmation'){await startTask(el.dataset.id);return;}
   if(act==='gmail-history-page'){await refreshGmailTaskHistory(Number(el.dataset.page)||1);return;}
   if(act==='start-task'){const t=state.memberTasks.find(x=>x.id===el.dataset.id);if(t?.category==='app'){await startTask(el.dataset.id);return;}showTaskRules(el.dataset.id);return;}
@@ -3686,14 +3704,19 @@ app.addEventListener('submit',async e=>{
      const draft=form.parentElement.querySelector('form[data-form="pubcrypto-draft"]');
     const selected=new Set(r.selected||[]);
     output.innerHTML='<p class="chip approved">✓ Kết nối thành công</p><p class="note">'+fmt(r.task_count)+' nhiệm vụ Link · '+fmt(r.provider_count)+' nguồn Offerwall · '+esc(String(r.lua_per_vnd??'—'))+' Lúa/VNĐ</p>';
-    draft.querySelector('[data-pubcrypto-tasks]').innerHTML='<p class="note">Chọn nhiệm vụ dự kiến mở. Giá thưởng lấy trực tiếp từ đối tác, chưa cam kết thanh toán. Không chọn nhiệm vụ trùng với nguồn trực tiếp. Bạn có thể chọn mọi nhiệm vụ có dữ liệu hợp lệ, kể cả Test 0 Lúa. Lưu nháp không mở nhiệm vụ thật.</p>'+[...r.tasks].sort((a,b)=>Number(b.member_reward||0)-Number(a.member_reward||0)).map(t=>`<label style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#ddd)"><input type="checkbox" name="task_id" value="${esc(t.id)}" ${t.selectable&&selected.has(t.id)?'checked':''} ${t.selectable?'':'disabled'} style="width:20px;flex-shrink:0"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong>${esc(t.name||'Nhiệm vụ chưa rõ tên')}</strong><small class="muted" style="display:block">${t.selectable?'Lưu nháp':'Chưa đủ điều kiện chọn'} · USD: ${esc(String(t.publisher_reward_usd??'—'))}</small></span><strong style="white-space:nowrap">${t.member_reward==null?'—':esc(String(Number(t.member_reward)))} Lúa</strong></label>`).join('');
+    draft.querySelector('[data-pubcrypto-tasks]').innerHTML='<p class="note">Chọn nhiệm vụ dự kiến mở. Giá thưởng từ đối tác. Chọn nguồn không trùng nhiệm vụ trực tiếp. Test 0 Lúa cũng có thể chọn. Nếu đang mở, danh sách lưu sẽ áp dụng cho thành viên.</p>'+[...r.tasks].sort((a,b)=>Number(b.member_reward||0)-Number(a.member_reward||0)).map(t=>`<label style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#ddd)"><input type="checkbox" name="task_id" value="${esc(t.id)}" ${t.selectable&&selected.has(t.id)?'checked':''} ${t.selectable?'':'disabled'} style="width:20px;flex-shrink:0"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong>${esc(t.name||'Nhiệm vụ chưa rõ tên')}</strong><small class="muted" style="display:block">${t.selectable?'Lưu nháp':'Chưa đủ điều kiện chọn'} · USD: ${esc(String(t.publisher_reward_usd??'—'))}</small></span><strong style="white-space:nowrap">${t.member_reward==null?'—':esc(String(Number(t.member_reward)))} Lúa</strong></label>`).join('');
     draft.hidden=false;
     }catch(e){output.textContent=e.message||'Kiểm tra thất bại';}return;
+   }
+   if(kind==='pubcrypto-config'){
+    if(b.enabled==='1'&&!await localizedConfirm('Mở nhiệm vụ PubCrypto cho thành viên và cho phép tự cộng/thu hồi Lúa theo giao dịch đã xác thực? Đã đối chiếu tỷ giá và danh sách nguồn?'))return;
+    await api('/api/admin/pubcrypto/config','POST',{enabled:b.enabled,confirm:b.enabled==='1'?'OPEN_VERIFIED':''});
+    toast('Đã lưu trạng thái PubCrypto.');await navigate('admin-settings');return;
    }
    if(kind==='pubcrypto-draft'){
     const ids=Array.from(form.querySelectorAll('input[name="task_id"]:checked:not(:disabled)'),el=>el.value);
     const result=await api('/api/admin/pubcrypto/draft','POST',{ids});
-    toast('Đã lưu '+result.selected.length+' nhiệm vụ nháp. Chưa mở cho thành viên.');return;
+    toast('Đã lưu '+result.selected.length+' nhiệm vụ PubCrypto. Trạng thái mở do công tắc quản lý.');return;
    }
    if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');

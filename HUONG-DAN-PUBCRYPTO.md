@@ -7,3 +7,7 @@
 
 ## Giai đoạn 2 — danh sách nháp
 - Admin đọc danh sách gọn, chọn ID nhiệm vụ thật, lưu danh sách nháp vào riêng key pubcrypto_draft_selection. Lưu không bật nhiệm vụ, không phát link, không sửa ví. Mặc định không chọn gì. Đối chiếu nguồn trùng thủ công; không lọc theo tên hoặc mức thưởng 0 khi lưu nháp; chỉ yêu cầu ID, tên và dữ liệu thưởng hợp lệ. Khi lưu kiểm tra lại catalog hiện hành. Chưa mở trang thành viên hoặc callback.
+
+## Giai đoạn 3 — kiểm thử và mở Link
+- Admin sao chép URL Postback riêng mới vào PubCrypto; mã riêng dẫn xuất từ API Key máy chủ, không dựa riêng vào Forward Secret cũ. Không chia sẻ URL. Test 0 Lúa chỉ dành cho Admin; nhận callback hợp lệ mới cho bật. Nếu không có Test 0 Lúa hoặc không nhận callback, vẫn tắt. Chỉ bật khi đã đối chiếu tỷ giá và điều kiện nhiệm vụ.
+- Link theo mã thành viên ổn định riêng, token dùng một lần lấy khi bấm, kiểm tra quota/cooldown của đối tác. Chỉ cộng Lúa nguyên theo callback có cả URL bí mật và chữ ký MD5, số tiền khớp mức đã cấp; các chuyển trạng thái và sổ ví ghi nguyên tử. Không chạy click tự động. Lịch sử PubCrypto riêng, chưa gộp Đua Top/thu nhập Link cũ. Tắt công tắc không chặn callback cho các lượt đã mở. Offerwall chưa triển khai.

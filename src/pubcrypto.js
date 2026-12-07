@@ -4,7 +4,7 @@ const PREVIEW_ID='tram-lua-connection-preview';
 const secret=(env,k)=>typeof env[k]==='string'?env[k].trim():'';
 const cleanText=(v,secrets)=>typeof v==='string'&&!secrets.some(k=>k&&v.includes(k))&&!/(?:https?:\/\/|(?:pub|site|owd|owe)_)/i.test(v)?v.slice(0,160):'';
 const decimal=v=>typeof v==='string'&&/^\d{1,12}(?:\.\d{1,8})?$/.test(v)?v:typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e12?v:null;
-async function catalog(path,query,key,fetcher){
+export async function catalog(path,query,key,fetcher){
  const url=new URL(path,ORIGIN);
  for(const [k,v] of Object.entries(query))url.searchParams.set(k,v);
  const stage=path.endsWith('/active-offerwalls')?'Offerwall':'PubCrypto Link';
@@ -24,12 +24,12 @@ async function catalog(path,query,key,fetcher){
 }
 const DRAFT_KEY='pubcrypto_draft_selection';
 const taskId=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?String(v):typeof v==='string'&&/^[1-9]\d{0,14}$/.test(v)?v:'';
-function taskSummary(x,secrets){
+export function taskSummary(x,secrets){
  const id=taskId(x?.id),name=cleanText(x?.task_name,secrets),reward=decimal(x?.member_reward);
  const selectable=Boolean(id&&name&&reward!==null);
  return {id,name,selectable,reward_usd:decimal(x?.reward_usd),member_reward:reward,publisher_reward_usd:decimal(x?.publisher_reward_usd)};
 }
-async function draftSelection(env){
+export async function draftSelection(env){
  const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(DRAFT_KEY).first();
  try{const ids=JSON.parse(row?.value||'[]');return Array.isArray(ids)?ids.filter(x=>typeof x==='string'&&taskId(x)===x).slice(0,100):[];}catch{return [];}
 }
