@@ -144,7 +144,7 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  const ref='pubcrypto_subject:'+sub;
  await env.DB.batch([insert(env,ref,mapping),put(env,'pubcrypto_issued:'+sub+':'+summary.reward,JSON.stringify({at:now(),task:summary.id}))]);
  if(await read(env,ref)!==mapping)fail(409,'Mã thành viên không hợp lệ.');
- return json({ok:true,url:safeLink(t.link_dotask),test,reward:summary.reward});
+ return json({ok:true,url:safeLink(t.link_dotask),test,reward:summary.reward,issued_at:now()});
 }
 async function boundedForm(req,fail){
  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')fail(415,'Form required');
