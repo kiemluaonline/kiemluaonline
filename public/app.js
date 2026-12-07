@@ -2639,7 +2639,7 @@ async function adminSettings(){
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
- <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>Kiểm tra kết nối · Chưa mở nhiệm vụ</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Đọc danh sách nhiệm vụ bằng mã kiểm thử riêng. Không mở link, không cộng Lúa. Các giá trị thưởng là dữ liệu đối tác trả về, chưa dùng thanh toán.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><pre data-pubcrypto-result style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre></form></details>
+ <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>Kiểm tra kết nối · Chưa mở nhiệm vụ</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Danh sách trực tiếp từ đối tác. Chọn nhiệm vụ để lưu nháp trước khi mở. Chưa cấp link hoặc cộng Lúa.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><div data-pubcrypto-result aria-live="polite"></div></form><form data-form="pubcrypto-draft" class="admin-setting-fields" hidden><div data-pubcrypto-tasks></div><button type="submit" class="btn">Lưu nhiệm vụ nháp</button></form></details>
  ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký',`
  ${field('site_name','Tên website',s.site_name,'required')}
@@ -3680,10 +3680,20 @@ app.addEventListener('submit',async e=>{
    if(kind==='pubcrypto-preview'){
     const output=form.querySelector('[data-pubcrypto-result]');
     output.textContent='Đang kiểm tra...';
+    form.parentElement.querySelector('form[data-form="pubcrypto-draft"]').hidden=true;
     try{
      const r=await api('/api/admin/pubcrypto/preview','POST',{});
-     output.textContent=['Kết nối thành công (chỉ kiểm tra)', 'Tỷ giá hiện tại: '+(r.lua_per_vnd??'Chưa rõ')+' Lúa/VNĐ','Offerwall: '+r.provider_count,'Nhiệm vụ Link: '+r.task_count,'Đơn vị đối tác: '+r.currency_name,...r.tasks.map(t=>t.name+' · USD gốc: '+(t.reward_usd??'—')+' · Thành viên: '+(t.member_reward??'—')+' · Publisher USD: '+(t.publisher_reward_usd??'—'))].join('\n');
+     const draft=form.parentElement.querySelector('form[data-form="pubcrypto-draft"]');
+    const selected=new Set(r.selected||[]);
+    output.innerHTML='<p class="chip approved">✓ Kết nối thành công</p><p class="note">'+fmt(r.task_count)+' nhiệm vụ Link · '+fmt(r.provider_count)+' nguồn Offerwall · '+esc(String(r.lua_per_vnd??'—'))+' Lúa/VNĐ</p>';
+    draft.querySelector('[data-pubcrypto-tasks]').innerHTML='<p class="note">Chọn nhiệm vụ dự kiến mở. Giá thưởng lấy trực tiếp từ đối tác, chưa cam kết thanh toán. Không chọn nhiệm vụ trùng với nguồn trực tiếp. Nhiệm vụ Test, Review, Report và Maps tạm không cho chọn.</p>'+[...r.tasks].sort((a,b)=>Number(b.member_reward||0)-Number(a.member_reward||0)).map(t=>`<label style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#ddd)"><input type="checkbox" name="task_id" value="${esc(t.id)}" ${t.selectable&&selected.has(t.id)?'checked':''} ${t.selectable?'':'disabled'} style="width:20px;flex-shrink:0"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong>${esc(t.name||'Nhiệm vụ chưa rõ tên')}</strong><small class="muted" style="display:block">${t.selectable?'Lưu nháp':'Chưa đủ điều kiện chọn'} · USD: ${esc(String(t.publisher_reward_usd??'—'))}</small></span><strong style="white-space:nowrap">${t.member_reward==null?'—':esc(String(Number(t.member_reward)))} Lúa</strong></label>`).join('');
+    draft.hidden=false;
     }catch(e){output.textContent=e.message||'Kiểm tra thất bại';}return;
+   }
+   if(kind==='pubcrypto-draft'){
+    const ids=Array.from(form.querySelectorAll('input[name="task_id"]:checked:not(:disabled)'),el=>el.value);
+    const result=await api('/api/admin/pubcrypto/draft','POST',{ids});
+    toast('Đã lưu '+result.selected.length+' nhiệm vụ nháp. Chưa mở cho thành viên.');return;
    }
    if(kind==='link-source-test'){
     const output=form.querySelector('[data-source-result]');
