@@ -31,3 +31,5 @@
 - Khi API báo còn 0 lượt: dùng chung thanh đỏ, nút Không khả dụng và cảnh báo hết lượt như nguồn trực tiếp; chỉ hiển thị tổng nếu có dữ liệu nhất quán. Không gán giờ reset 00:00 cho đối tác. Cooldown hiển thị thời gian đối tác báo và khóa nút, không giả thanh tiến độ đã đầy. Thiếu dữ liệu lượt thì không suy diễn đã hết. Kiểm tra lại ở server khi bấm Bắt đầu, không cấp link khi hết lượt/cooldown. Không sửa giới hạn, ví, dữ liệu hoặc cơ chế duyệt.
 
 - Thông báo hết lượt bên thành viên dùng câu ngắn thống nhất: “Đã hết lượt. Vui lòng quay lại sau.” Không nhắc đối tác, không hiển thị giờ reset chưa được xác nhận. Không thay đổi giới hạn hoặc trạng thái khóa.
+
+- Dùng chung chính xác phần trạng thái hết lượt cho mọi thẻ Link: “Đã sử dụng X/Y lượt”, “Đã hết lượt.”, thanh đỏ và “Không khả dụng”. Giờ reset 00:00 của Link trực tiếp vẫn nằm tại bảng thông tin Link; không hứa giờ reset cho PubCrypto. Không đổi điều kiện cấp link hoặc quota. Kiểm thử so sánh HTML toàn bộ phần trạng thái giữa hai nguồn.
