@@ -1326,7 +1326,7 @@ async function handler(req, env) {
     const shopResult = await shopAPI(req, env, { auth, readBody, fail, json, id, str });
     if (shopResult) return shopResult;
   }
-  if(['/api/admin/pubcrypto/config','/api/admin/pubcrypto/test','/api/pubcrypto/list','/api/pubcrypto/start'].includes(p))return pubcryptoLive(req,env,{auth,readBody,fail,json,now,checkStart:async(req,env,user)=>{
+  if(['/api/admin/pubcrypto/config','/api/admin/pubcrypto/test','/api/admin/pubcrypto/transactions','/api/admin/pubcrypto/reconcile','/api/pubcrypto/list','/api/pubcrypto/start'].includes(p))return pubcryptoLive(req,env,{auth,readBody,fail,json,now,checkStart:async(req,env,user)=>{
     const settings=await getSettings(env);
     if(!browserDeviceId(req)||['unknown','local'].includes(clientIP(req)))fail(429,'Chưa xác minh được trình duyệt hoặc IP.');
     await linkBrowserQuota(env,req,user.id,{category:'link',id:'pubcrypto'},settings,'start');

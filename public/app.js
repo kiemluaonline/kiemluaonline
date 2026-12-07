@@ -945,7 +945,7 @@ function renderSidebarNav(nav,user){
   if(user.role!=='member'||key!=='tasks')return `<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${symbol}</span>${esc(name)}</button>`;
   const open=state.view==='tasks';
   return `<div class="task-nav-group"><button type="button" id="task-nav-toggle" class="task-nav-parent ${open?'active':''}" data-action="toggle-task-nav" aria-expanded="${open}" aria-controls="task-nav-children"><span class="symbol">${symbol}</span><span>${esc(name)}</span><svg class="task-nav-chevron" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
-   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail'],...(state.meta?.pubcrypto_enabled?[['pubcrypto','🌾 PubCrypto']]:[])].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
+   <div id="task-nav-children" class="task-nav-children" ${open?'':'hidden'}>${[['link','🔗 Link'],['app','📱 Nhiệm vụ App'],['gmail','✉ Gmail'],['pubcrypto','🌾 PubCrypto']].map(([filter,label])=>`<button type="button" data-go="tasks" data-filter="${filter}" class="${open&&state.taskFilter===filter?'active':''}" ${open&&state.taskFilter===filter?'aria-current="page"':''}><span aria-hidden="true" class="task-nav-branch">–</span><span>${esc(label)}</span></button>`).join('')}</div></div>`;
  }).join('');
 }
 function setTaskNavOpen(open){
@@ -1053,7 +1053,7 @@ function restoreMenu(){
   const saved=JSON.parse(sessionStorage.getItem(menuKey(user))||'null');
   if(user.role==='member'&&menuAwayTooLong(saved)){sessionStorage.removeItem(menuKey(user));state.taskFilter='link';return 'overview';}
   if(user.role==='member'&&(saved?.view==='cards'||saved?.payoutMethod==='card'))state.payoutMethod='card';
-  if(['app','link','gmail',...(state.meta?.pubcrypto_enabled?['pubcrypto']:[])].includes(saved?.filter))state.taskFilter=saved.filter;
+  if(['app','link','gmail','pubcrypto'].includes(saved?.filter))state.taskFilter=saved.filter;
   return validMenu(user,saved?.view);
  }catch{return validMenu(user,null);}
 }
@@ -1668,12 +1668,11 @@ function renderMemberTaskCard(t){
 }
 async function pubcryptoMemberPage(){
  const d=await api('/api/pubcrypto/list');
- if(!d.enabled)return empty('PubCrypto chưa mở');
  const tasks=[...d.tasks].sort((a,b)=>b.reward-a.reward);
  return `${heading('🌾 PubCrypto','Chỉ làm nhiệm vụ thật, đúng điều kiện đối tác. Không nạp tiền.')}
- <p class="note">Lúa chỉ cộng khi đối tác xác nhận hợp lệ. Nhiệm vụ bị hủy có thể bị thu hồi thưởng. Giới hạn lượt do PubCrypto quản lý.</p>
- ${tasks.length?tasks.map(t=>`<section class="card"><div class="row" style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(t.name)}</strong><strong>${fmt(t.reward)} Lúa</strong></div><p class="note">Còn ${fmt(t.remaining)} lượt${t.cooldown?' · Đợi '+fmt(t.cooldown)+' giây':''}</p><button type="button" class="btn" data-action="pubcrypto-start" data-id="${esc(t.id)}" ${t.available?'':'disabled'}>${t.available?'Bắt đầu':'Chưa khả dụng'}</button></section>`).join(''):empty('Chưa có nhiệm vụ khả dụng')}
- <section class="card"><h3>Lịch sử PubCrypto</h3>${d.history.length?d.history.map(x=>`<p><strong>${esc(x.name)}</strong> · ${fmt(x.amount)} Lúa · ${['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra'}</p>`).join(''):'<p class="note">Chưa có giao dịch.</p>'}</section>`;
+ <p class="note">Đang mở thử nghiệm: Admin đối soát giao dịch hợp lệ trước khi cộng Lúa. Không cộng ngay khi vượt link. Nhiệm vụ bị hủy có thể bị thu hồi thưởng. Giới hạn lượt do PubCrypto quản lý.</p>
+ ${tasks.length?tasks.map(t=>`<section class="card"><div class="row" style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(t.name)}</strong><strong>${fmt(t.reward)} Lúa</strong></div><p class="note">Còn ${fmt(t.remaining)} lượt${t.cooldown?' · Đợi '+fmt(t.cooldown)+' giây':''}</p><button type="button" class="btn" data-action="pubcrypto-start" data-id="${esc(t.id)}" ${t.available?'':'disabled'}>${t.available?'Bắt đầu':'Chưa khả dụng'}</button></section>`).join(''):empty(d.enabled?'Chưa có nhiệm vụ khả dụng':'PubCrypto chưa mở nhiệm vụ')}
+ <section class="card"><h3>Lịch sử PubCrypto</h3>${d.history.length?d.history.map(x=>`<p><strong>${esc(x.name)}</strong> · ${fmt(x.amount)} Lúa · ${x.status===0?(x.reported_status===1?'Chờ Admin đối soát':x.reported_status===2?'Chờ xác minh từ chối':'Chờ duyệt'):x.status===1&&x.reported_status===2?'Đã duyệt · Đang đối soát thu hồi':(['Chờ duyệt','Đã duyệt','Từ chối / Thu hồi'][x.status]||'Đang kiểm tra')}</p>`).join(''):'<p class="note">Chưa có giao dịch.</p>'}</section>`;
 }
 async function tasks(){
  if(state.taskFilter==='pubcrypto')return pubcryptoMemberPage();
@@ -2649,7 +2648,7 @@ async function adminSettings(){
  const group=(title,subtitle,fields)=>`<details class="card admin-setting-group"><summary><span><strong>${title}</strong><small>${subtitle}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><form data-form="settings" class="admin-setting-fields">${fields}<button class="btn" type="submit">Lưu cài đặt</button></form></details>`;
  return `${heading('Cài đặt hệ thống','Chọn mục muốn chỉnh sửa. Mỗi mục được lưu riêng.')}
  <div class="admin-setting-groups">
- <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>${pc?.enabled?'Đang mở nhiệm vụ':pc?.verified?'Đã xác minh Postback':'Chưa mở nhiệm vụ'}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><div class="admin-setting-fields">${pc?`<p class="note">Sao chép địa chỉ Postback riêng và dán vào cấu hình PubCrypto. Không gửi ảnh hoặc chia sẻ địa chỉ này.</p><button type="button" class="btn alt" data-action="copy" data-value="${esc(pc.postback_url)}">Sao chép Postback bảo mật</button><p class="note">${pc.verified?'✓ Đã nhận Postback Test hợp lệ':'Chưa nhận Postback Test hợp lệ'}</p><button type="button" class="btn alt" data-action="pubcrypto-test">Bắt đầu Test (0 Lúa)</button><form data-form="pubcrypto-config">${adminToggle('enabled','Mở nhiệm vụ PubCrypto',pc.enabled?'1':'0',esc,'Bật','Tắt',pc.verified)}<button type="submit" class="btn">Lưu trạng thái</button></form>`:'<p class="note">Chưa tải được cấu hình PubCrypto.</p>'}</div><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Chọn nhiệm vụ muốn mở. Nếu công tắc đang tắt, danh sách chỉ lưu nháp.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><div data-pubcrypto-result aria-live="polite"></div></form><form data-form="pubcrypto-draft" class="admin-setting-fields" hidden><div data-pubcrypto-tasks></div><button type="submit" class="btn">Lưu danh sách nhiệm vụ</button></form></details>
+ <details class="card admin-setting-group"><summary><span><strong>🌾 PubCrypto</strong><small>${pc?.enabled?'Đang mở thử nghiệm · Duyệt tay':'Chưa mở nhiệm vụ'}</small></span><span class="admin-setting-chevron" aria-hidden="true">⌄</span></summary><div class="admin-setting-fields">${pc?`<p class="note">Sao chép địa chỉ Postback riêng và dán vào cấu hình PubCrypto. Không gửi ảnh hoặc chia sẻ địa chỉ này.</p><button type="button" class="btn alt" data-action="copy" data-value="${esc(pc.postback_url)}">Sao chép Postback bảo mật</button><p class="note">${pc.verified?'✓ Đã nhận Postback Test hợp lệ':'Chưa nhận Postback Test hợp lệ'}</p><button type="button" class="btn alt" data-action="pubcrypto-test">Bắt đầu Test (0 Lúa)</button><form data-form="pubcrypto-config">${adminToggle('enabled','Mở nhiệm vụ PubCrypto',pc.enabled?'1':'0',esc,'Bật','Tắt')}<p class="note">Có thể mở ngay, không cần hoàn thành Test 0 Lúa. Lúa chỉ cộng sau khi Admin đối chiếu giao dịch bên đối tác.</p><button type="submit" class="btn">Lưu trạng thái</button></form><button type="button" class="btn alt" data-action="pubcrypto-reconcile-list">Đối soát giao dịch PubCrypto</button><div data-pubcrypto-transactions aria-live="polite"></div>`:'<p class="note">Chưa tải được cấu hình PubCrypto.</p>'}</div><form data-form="pubcrypto-preview" class="admin-setting-fields"><p class="note">Chọn nhiệm vụ muốn mở. Nếu công tắc đang tắt, danh sách chỉ lưu nháp.</p><button type="submit" class="btn">Kiểm tra kết nối PubCrypto</button><div data-pubcrypto-result aria-live="polite"></div></form><form data-form="pubcrypto-draft" class="admin-setting-fields" hidden><div data-pubcrypto-tasks></div><button type="submit" class="btn">Lưu danh sách nhiệm vụ</button></form></details>
  ${race?adminRaceCard(race,{esc,fmt})+adminRaceCatalog(race.catalog,{esc}):'<p class="note">Không tải được cấu hình Đua Top. Tải lại trang để thử lại.</p>'}
  ${group('⚙️ Thiết lập chung','Tên website, đăng ký',`
  ${field('site_name','Tên website',s.site_name,'required')}
@@ -3231,7 +3230,7 @@ app.addEventListener('click',async e=>{
  if(e.target.classList?.contains('task-result-cover')){closeTaskResultModal();return;}
  const el=e.target.closest('button[data-go],button[data-auth],button[data-action]');if(!el)return;
  if(el.dataset.auth){state.authMode=el.dataset.auth;renderAuth();return;}
- if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail',...(state.meta?.pubcrypto_enabled?['pubcrypto']:[])].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
+ if(el.dataset.go){if(!state.me)return;if(state.me.user.role==='member'&&el.dataset.go==='tasks'&&['app','link','gmail','pubcrypto'].includes(el.dataset.filter))state.taskFilter=el.dataset.filter;if(el.dataset.shopHistory==='requests'&&state.me.user.role==='member')state.shopHistoryTab='requests';const wasOpen=!!app.querySelector('.layout.menu-open');setMenuOpen(false);await navigate(el.dataset.go);if(el.dataset.requestId){const target=document.getElementById('shop-request-'+el.dataset.requestId);target?.scrollIntoView({block:'nearest'});}if(['shop-orders','admin-shop'].includes(el.dataset.go))refreshHeaderNotifications(false).catch(()=>{});if(wasOpen){const title=document.getElementById('topTitle');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}return;}
  const act=el.dataset.action;
  if(el.disabled)return;
  // Do not run another command behind an unanswered confirmation. Closing/navigating remains possible.
@@ -3327,9 +3326,25 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='toggle-task-nav'){if(state.me?.user?.role==='member')setTaskNavOpen(el.getAttribute('aria-expanded')!=='true');return;}
   if(act==='toggle-race-nav'){if(state.me?.user?.role==='member')setRaceNavOpen(el.getAttribute('aria-expanded')!=='true',true);return;}
   if(act==='refresh-race-nav'){await refreshRaceNav();return;}
+  if(act==='pubcrypto-reconcile-list'){
+   const root=el.parentElement.querySelector('[data-pubcrypto-transactions]');
+   const r=await api('/api/admin/pubcrypto/transactions');
+   if(!root?.isConnected)return;
+   root.innerHTML=r.transactions.length?r.transactions.map(x=>{
+    const decision=x.reported_status===1&&x.status===0?1:x.reported_status===2&&[0,1].includes(x.status)?2:0;
+    return '<section class="card" style="margin-top:8px"><strong>'+esc(x.name)+' · '+fmt(x.amount)+' Lúa</strong><p class="note">Giao dịch: '+esc(x.id)+'<br>Sub ID: '+esc(x.sub)+'<br>Tài khoản: '+esc(x.user)+'<br>Đối tác báo: '+['Chờ','Xác nhận','Từ chối'][x.reported_status]+' · Ví: '+['Chờ đối soát','Đã duyệt','Từ chối / Thu hồi'][x.status]+'</p>'+(decision?'<button type="button" class="btn" data-action="pubcrypto-reconcile" data-id="'+esc(x.id)+'" data-status="'+decision+'" data-amount="'+esc(x.amount)+'">'+(decision===1?'Duyệt sau đối soát':'Xác nhận từ chối / thu hồi')+'</button>':'')+'</section>';
+   }).join(''):'<p class="note">Chưa nhận được giao dịch PubCrypto.</p>';
+   return;
+  }
+  if(act==='pubcrypto-reconcile'){
+   const status=Number(el.dataset.status);
+   if(![1,2].includes(status)||!await localizedConfirm('Bạn đã trực tiếp kiểm tra bên PubCrypto đúng mã giao dịch '+el.dataset.id+', đúng Sub ID, số Lúa và trạng thái? '+(status===1?'Xác nhận cộng '+fmt(el.dataset.amount)+' Lúa.':'Xác nhận từ chối hoặc thu hồi số thưởng đã cộng.')))return;
+   await api('/api/admin/pubcrypto/reconcile','POST',{id:el.dataset.id,status,confirm:'PROVIDER_DASHBOARD_VERIFIED'});
+   toast('Đã đối soát giao dịch.');el.disabled=true;el.textContent='Đã xử lý';return;
+  }
   if(act==='pubcrypto-test'||act==='pubcrypto-start'){
    const test=act==='pubcrypto-test';
-   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ PubCrypto? Chỉ nhận thưởng khi đối tác xác nhận.'))return;
+   if(test?!await localizedConfirm('Mở nhiệm vụ Test 0 Lúa của PubCrypto để kiểm tra Postback?'):!await localizedConfirm('Bắt đầu nhiệm vụ PubCrypto? Thưởng chờ Admin đối soát giao dịch hợp lệ.'))return;
    const account=state.me?.user?.id;
    const result=await api(test?'/api/admin/pubcrypto/test':'/api/pubcrypto/start','POST',test?{}:{id:el.dataset.id});
    if(!el.isConnected||state.me?.user?.id!==account)return;
@@ -3709,8 +3724,8 @@ app.addEventListener('submit',async e=>{
     }catch(e){output.textContent=e.message||'Kiểm tra thất bại';}return;
    }
    if(kind==='pubcrypto-config'){
-    if(b.enabled==='1'&&!await localizedConfirm('Mở nhiệm vụ PubCrypto cho thành viên và cho phép tự cộng/thu hồi Lúa theo giao dịch đã xác thực? Đã đối chiếu tỷ giá và danh sách nguồn?'))return;
-    await api('/api/admin/pubcrypto/config','POST',{enabled:b.enabled,confirm:b.enabled==='1'?'OPEN_VERIFIED':''});
+    if(b.enabled==='1'&&!await localizedConfirm('Mở thử nghiệm nhiệm vụ PubCrypto cho thành viên? Lúa chờ Admin đối soát trực tiếp với đối tác, không tự cộng. Đã đối chiếu tỷ giá và nguồn?'))return;
+    await api('/api/admin/pubcrypto/config','POST',{enabled:b.enabled,confirm:b.enabled==='1'?'OPEN_PILOT':''});
     toast('Đã lưu trạng thái PubCrypto.');await navigate('admin-settings');return;
    }
    if(kind==='pubcrypto-draft'){
