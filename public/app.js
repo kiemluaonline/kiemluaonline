@@ -1602,7 +1602,7 @@ function startTaskResetTimer(){
 function renderMemberTaskCard(t){
  const isLink=t.category==='link';
  const partner=isLink&&t.partner_link===true;
- const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
+ const knownQuota=!partner||(Number.isSafeInteger(t.link_24h_limit)&&t.link_24h_limit>0&&Number.isSafeInteger(t.link_24h_count)&&t.link_24h_count>=0&&Number.isSafeInteger(t.partner_remaining)&&t.partner_remaining>=0&&t.link_24h_count+t.partner_remaining===t.link_24h_limit);
  const partnerExhausted=partner&&t.partner_remaining===0;
  const comingSoon=isLink&&Boolean(t.coming_soon)&&!t.is_active;
  const maxUses=partner&&knownQuota?t.link_24h_limit:isLink?Math.max(1,Math.min(20,Math.floor(Number(t.link_24h_limit)||1))):1;
