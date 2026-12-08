@@ -256,7 +256,7 @@ function closeTaskResultModal(onClosed){
  cover.classList.add('tl-result-closing');
  setTimeout(finish,240);
 }
-function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,partnerWaiting=false,partnerUnconfirmed=false}={}){
+function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,partnerWaiting=false}={}){
  const root=document.getElementById('modal-root');
  if(!root)return;
  const approved=result?.status==='approved';
@@ -265,14 +265,13 @@ function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,par
  const icon=approved?
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-reward-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-pending-clock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v7l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
- const heading=approved?'Hoàn thành nhiệm vụ!':partnerUnconfirmed?'Chưa xác nhận được kết quả':'Đang chờ duyệt!';
+ const heading=approved?'Hoàn thành nhiệm vụ!':'Đang chờ duyệt!';
  const description=approved?'Lúa đã được cộng vào ví của bạn.':
   partnerWaiting?'Đang chờ đối tác xác nhận. Chưa ghi nhận hoàn thành nhiệm vụ.':
-  partnerUnconfirmed?'Chưa nhận được kết quả từ đối tác. Bạn có thể kiểm tra lại trong lịch sử nhiệm vụ.':
   partnerPending?'Nhiệm vụ của bạn đang chờ xác minh.':
   linkReturn?'Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.':
   'Nhiệm vụ của bạn đang chờ Admin duyệt.';
- const statusLabel=approved?'Đã cộng Lúa':partnerUnconfirmed?'Chưa xác nhận':partnerWaiting?'Đang chờ xác nhận':partnerPending?'Chờ duyệt':'Chờ Admin duyệt';
+ const statusLabel=approved?'Đã cộng Lúa':partnerWaiting?'Đang chờ xác nhận':partnerPending?'Chờ duyệt':'Chờ Admin duyệt';
  const rewardLabel=approved?'Bạn vừa nhận được':'Phần thưởng dự kiến';
  root.innerHTML=`<div class="modal-cover task-result-cover ${approved?'task-result-success':'task-result-pending'}">
   <section class="modal task-result-modal" role="dialog" aria-modal="true" aria-labelledby="task-result-title" aria-describedby="task-result-description">
@@ -287,7 +286,7 @@ function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,par
     <span class="task-result-status"><span class="task-result-status-dot"></span>${statusLabel}</span>
    </div>
    ${approved?'<p class="task-result-note">Bạn có thể kiểm tra số Lúa trong ví hoặc lịch sử nhận thưởng.</p>':
-    (partnerWaiting||partnerUnconfirmed||partnerPending)?'<p class="task-result-note">Lúa sẽ được cộng khi nhiệm vụ được duyệt.</p>':
+    (partnerWaiting||partnerPending)?'<p class="task-result-note">Lúa sẽ được cộng khi nhiệm vụ được duyệt.</p>':
     '<p class="task-result-note">Lúa chỉ được cộng sau khi Admin xác nhận nhiệm vụ hợp lệ.</p>'}
    <button type="button" class="btn task-result-primary" data-action="close-task-result">${approved?'Tuyệt vời!':'Đã hiểu'}</button>
    <div class="task-result-accent" aria-hidden="true"></div>
@@ -841,9 +840,9 @@ async function collectHeaderNotices(){
 // Dùng lịch sử máy chủ cho popup đã duyệt và PubCrypto chờ duyệt; không tự ghi thưởng.
 const TASK_APPROVAL_SEEN_PREFIX='tramco-lua.approval-popups.v1.';
 let approvalPopupChecking=false;
-let partnerResultCover=null,partnerResultPendingId=null;
-function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.querySelector('.task-result-cover');return !!cover&&cover===partnerResultCover;}
-function renderPartnerResult(result,options){renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;return !!partnerResultCover;}
+let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null;
+function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.querySelector('.task-result-cover');return !!cover&&cover===partnerResultCover&&partnerResultOwner===state.me?.user?.id;}
+function renderPartnerResult(result,options){renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
 function approvalPopupStoreKey(){return TASK_APPROVAL_SEEN_PREFIX+String(state.me?.user?.id||'guest');}
 function approvalPopupSeen(){
  try{return new Set(JSON.parse(localStorage.getItem(approvalPopupStoreKey())||'[]'));}catch{return new Set();}
@@ -952,7 +951,7 @@ function checkPartnerReturnAfterRender(current){
     const {c,key,seen}=result;
     if(c.status==='pending'){
      confirmed=String(c.id);
-     if(!seen){
+     if(!seen||(ownedPartnerCover()&&partnerResultPendingId!==confirmed)){
       if(renderPartnerResult({status:'pending',reward:c.reward},{partnerPending:true})){
        partnerResultPendingId=confirmed;markApprovalPopupSeen(key);
       }
@@ -975,8 +974,8 @@ function checkPartnerReturnAfterRender(current){
   if(!live()){release();return;}
   if(attempts<4){setTimeout(check,[0,1200,2500,5000][attempts]);return;}
   clearPartnerReturn(user.id,hint);release();
-  if(!confirmed&&ownedPartnerCover())renderPartnerResult({status:'pending',reward:hint.reward},{partnerUnconfirmed:true});
-  checkApprovedTaskPopups().catch(()=>{});
+  if(!confirmed&&ownedPartnerCover())closeTaskResultModal(()=>{toast('Chưa xác nhận được kết quả. Bạn có thể xem lại trong lịch sử nhiệm vụ.');checkApprovedTaskPopups().catch(()=>{});});
+  else checkApprovedTaskPopups().catch(()=>{});
  }
  // Give the immediate waiting popup a chance to paint; never delay server credit.
  setTimeout(check,250);
