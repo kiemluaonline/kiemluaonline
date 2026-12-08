@@ -168,7 +168,7 @@ for(const value of ['BBMKTS','test@example.org','https://example.org','123456789
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
  assert.match(html,/\/i18n-extra\.js\?v=20261207-race-history/);
- assert.match(html,/\/i18n\.js\?v=20261207-race-history/);
+ assert.match(html,/\/i18n\.js\?v=20261208-perf-safe/);
 }
 
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');

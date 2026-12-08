@@ -171,7 +171,8 @@ const ADMIN_NAV = [
   ['admin-sources','↗','Nguồn API'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const fmt = v => Number(v || 0).toLocaleString('vi-VN');
+const viNumberFormat=new Intl.NumberFormat('vi-VN');
+const fmt = v => viNumberFormat.format(Number(v || 0));
 // Mã tham chiếu ổn định dựa trên UUID hiện có; không phải thêm cột hay đánh lại lịch sử D1.
 const withdrawalCode = id => '#'+String(id||'').replace(/-/g,'').slice(0,12).toUpperCase();
 // Chỉ che trong giao diện thành viên; mã gốc và kiểm tra chống gian lận không đổi.
@@ -1763,7 +1764,7 @@ function startTaskResetTimer(){
  let offset=Number(el.dataset.serverNow)-Date.now(),nextReset=Number(el.dataset.resetAt),pending=false,retryAt=0;
  const active=()=>el.isConnected&&state.me?.user?.id===userId&&state.view==='tasks';
  const update=()=>{
-  if(!active())return;
+  if(!active()||document.hidden)return;
   const at=Date.now()+offset;
   const text=taskResetText(at,nextReset);if(el.textContent!==text)el.textContent=text;
   if(at<nextReset||!Number.isFinite(nextReset)||pending||Date.now()<retryAt||document.hidden)return;

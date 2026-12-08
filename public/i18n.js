@@ -526,15 +526,21 @@
    if(el.getAttribute(name)!==result)el.setAttribute(name,result);
   }
  }
+ // Before Hmoob has ever been used on this page, every fresh text node is already Vietnamese.
+ // Avoid walking the entire DOM on each render in that common case.
+ let needsRestore=false;
  function translateTree(root){
   if(!root)return;
-  if(root.nodeType===3){translateText(root);return;}
+  const translate=language==='hmn'||needsRestore;
+  if(root.nodeType===3){if(translate)translateText(root);return;}
   if(root.nodeType!==1&&root.nodeType!==9&&root.nodeType!==11)return;
-  if(root.nodeType===1)translateAttributes(root);
-  const elements=root.querySelectorAll?.('[placeholder],[aria-label],[title],[aria-valuetext]')||[];
-  for(const el of elements)translateAttributes(el);
-  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  let node;while((node=walker.nextNode()))translateText(node);
+  if(translate){
+   if(root.nodeType===1)translateAttributes(root);
+   const elements=root.querySelectorAll?.('[placeholder],[aria-label],[title],[aria-valuetext]')||[];
+   for(const el of elements)translateAttributes(el);
+   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+   let node;while((node=walker.nextNode()))translateText(node);
+  }
   // Cập nhật trạng thái của cả nút vừa được tạo bởi ứng dụng.
   const buttons=root.querySelectorAll?.('[data-language]')||[];
   if(root.matches?.('[data-language]'))updateButton(root);
@@ -543,10 +549,11 @@
  function updateButton(button){
   const active=button.dataset.language===language;
   button.classList.toggle('selected',active);
-  button.setAttribute('aria-pressed',String(active));
+  if(button.getAttribute?.('aria-pressed')!==String(active))button.setAttribute('aria-pressed',String(active));
  }
  function setLanguage(value){
   if(!AVAILABLE.has(value))return;
+  if(language==='hmn'||value==='hmn')needsRestore=true;
   language=value;
   try{localStorage.setItem(STORAGE_KEY,value);}catch{}
   document.documentElement.lang=language;
@@ -555,6 +562,7 @@
   document.dispatchEvent(new CustomEvent('tramco:language-changed',{detail:{language}}));
  }
  function onReady(){
+  if(language==='hmn')needsRestore=true;
   document.documentElement.lang=language;
   document.addEventListener('click',e=>{
    const button=e.target.closest('[data-language]');
@@ -567,7 +575,7 @@
    for(const change of mutations){
     if(change.type==='childList'){
      for(const node of change.addedNodes)if(node.isConnected!==false)translateTree(node);
-    }else if(change.target.isConnected!==false){
+    }else if((language==='hmn'||needsRestore)&&change.target.isConnected!==false){
      if(change.type==='characterData')translateText(change.target);
      else if(change.type==='attributes')translateAttributes(change.target);
     }
