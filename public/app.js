@@ -524,6 +524,10 @@ function memberStartupHint(){
 }
 function showStartupCheck(failed=false,member=true){
  app.className='';
+ if(!failed){
+  app.innerHTML=`<main class="startup-check-page startup-check-compact"><section class="startup-check-pill" role="status" aria-live="polite" aria-busy="true"><svg class="startup-check-shield" viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true"><path d="M12 2 21 6v6c0 5-5 8-9 10-4-2-9-5-9-10V6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${member?'Đang kiểm tra thiết bị…':'Đang kết nối hệ thống…'}</span><span class="startup-check-spinner" aria-hidden="true"></span></section></main>`;
+  return;
+ }
  app.innerHTML=`<main class="startup-check-page"><section class="startup-check-card" role="${failed?'alert':'status'}" aria-live="polite" aria-busy="${!failed}">
   <div class="startup-check-symbol"><svg viewBox="0 0 48 48" width="46" height="46" fill="none" aria-hidden="true"><path d="M24 5 40 11v12c0 10-6 16-16 21C14 39 8 33 8 23V11L24 5Z" fill="#176c50" stroke="#176c50" stroke-width="2"/><path d="M16 24l6 6 11-13" stroke="#ffe29a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <p class="startup-check-brand">TRẠM CÓ LÚA</p>
