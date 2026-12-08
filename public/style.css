@@ -2419,3 +2419,29 @@ body.task-result-open{overflow:hidden}
 .payout-record .withdraw-history-value,.payout-record .cards-item-top strong,.admin-record[data-payout-status] .admin-record-value>strong{color:var(--payout-color)}
 .payout-record .cards-note,.payout-record .withdraw-history-meta{color:#52665b}
 .admin-record[data-payout-status][hidden]{display:none!important}
+
+/* Reward receipts: preserve the original circular shape on narrow phones.
+   Only very short landscape viewports use the accessible scrolling fallback. */
+#modal-root .task-result-cover .task-result-modal.modal{
+ --tl-size:min(330px,88vw);
+ box-sizing:border-box;width:var(--tl-size);height:var(--tl-size);
+ max-width:var(--tl-size);max-height:var(--tl-size);min-height:0;
+ aspect-ratio:1 / 1;border-radius:50%;overflow:hidden;flex:none;
+ padding:clamp(14px,5vw,24px) clamp(20px,8vw,30px);
+}
+#modal-root .task-result-cover .task-result-modal .task-result-close{top:12%;right:9%}
+@media(max-width:350px),(max-height:430px){
+ #modal-root .task-result-cover .task-result-modal.modal{--tl-size:min(330px,88vw,calc(100vh - 28px));--tl-size:min(330px,88vw,calc(100dvh - 28px));gap:3px;padding:12px 22px}
+ #modal-root .task-result-cover .task-result-icon-wrap{width:58px;height:54px}
+ #modal-root .task-result-cover .task-result-icon{width:52px;height:52px}
+ #modal-root .task-result-cover .tl-reward-rice{font-size:43px}
+ #modal-root .task-result-cover .task-result-modal h3#task-result-title{font-size:15px}
+ #modal-root .task-result-cover .task-result-reward-block{padding:4px 6px;margin:0;max-width:85%;gap:2px}
+ #modal-root .task-result-cover .task-result-reward-amount{font-size:clamp(20px,7vw,28px)}
+ #modal-root .task-result-cover .task-result-modal .task-result-primary.btn{width:auto;min-height:44px;padding:5px 18px;margin:2px 0 0;font-size:12px}
+ #modal-root .task-result-cover .task-result-modal .task-result-close{width:44px;height:44px;min-height:44px;top:8%;right:6%}
+}
+@media(max-height:275px),(max-width:270px){
+ #modal-root .task-result-cover .task-result-modal.modal{height:auto;aspect-ratio:auto;max-height:90vh;overflow:auto;border-radius:36px}
+ #modal-root .task-result-cover .task-result-modal .task-result-close{top:4px;right:6px}
+}
