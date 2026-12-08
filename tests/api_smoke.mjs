@@ -2251,7 +2251,7 @@ let closed=0;outcomeFns.closeTaskResultModal(()=>{closed++;assert.equal(outcomeR
 outcomeFns.renderTaskResultModal({status:'rejected',reward:0});
 assert.doesNotMatch(outcomeRoot.innerHTML,/task-result-success|Bạn vừa nhận được/);
 assert.match(outcomeRoot.innerHTML,/task-result-pending/);
-assert.match(outcomeClient,/await afterAction\('tasks'\);if\(!alreadyShown\)renderTaskResultModal\(r\);/,
+assert.match(outcomeClient,/await afterAction\('tasks'\);\s*if\(state\.me\?\.user\?\.id!==receiptUser[\s\S]*?renderTaskResultModal\(r\);\s*if\(receiptKey&&document\.getElementById\('modal-root'\)\?\.querySelector\('\.task-result-cover'\)\)markApprovalPopupSeen\(receiptKey\);/,
  'Task claim should show result popup only after server response and wallet refresh');
 assert.match(outcomeClient,/async function finishLinkReturn\(result\)\{[\s\S]*?await afterAction\('tasks'\);[\s\S]*?renderTaskResultModal\(result,\{linkReturn:true\}\)/,
  'Link return must show amber pending popup after server response');

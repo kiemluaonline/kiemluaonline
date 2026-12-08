@@ -149,11 +149,11 @@ console.log('PASS: shared pending popup only for actual PubCrypto pending histor
  let now=100000,reads=0,tick,listener,stopped=0,active=true;
  const initial={...l.tasks[0],available:false,cooldown:8};
  const state={view:'tasks',taskFilter:'link',me:{user:{role:'member'}},memberTasks:[]};
- let node=null,card=null,nextResponse={enabled:true,tasks:[{...initial,available:true,cooldown:0}]};
+ let networkFailure=false,node=null,card=null,nextResponse={enabled:true,tasks:[{...initial,available:true,cooldown:0}]};
  const doc={hidden:false,addEventListener:(e,fn)=>{listener=fn},removeEventListener:()=>{listener=null}};
  const root={querySelector:()=>node,querySelectorAll:s=>s==='[data-partner-cooldown]'?(node?[node]:[]):card?[card]:[]};
  const code=client.slice(client.indexOf('let stopPartnerCooldown=null;'),client.indexOf('async function tasks(){'));
- const controller=new Function('state','document','api','Date','setInterval','clearInterval','fmt','esc','chip',code+'\nreturn {startPartnerCooldownTimer,stopPartnerCooldownTimer,partnerLinkCard,renderMemberTaskCard};')(state,doc,async path=>{assert.equal(path,'/api/pubcrypto/list');reads++;return nextResponse},{now:()=>now},fn=>{tick=fn;return 1},()=>{stopped++},String,String,String);
+ const controller=new Function('state','document','api','Date','setInterval','clearInterval','fmt','esc','chip',code+'\nreturn {startPartnerCooldownTimer,stopPartnerCooldownTimer,partnerLinkCard,renderMemberTaskCard};')(state,doc,async path=>{assert.equal(path,'/api/pubcrypto/list');reads++;if(networkFailure)throw Error('offline');return nextResponse},{now:()=>now},fn=>{tick=fn;return 1},()=>{stopped++},String,String,String);
  const setup=()=>{const task=controller.partnerLinkCard(initial);state.memberTasks=[task];node={dataset:{partnerCooldown:String(task.partner_cooldown_until)},textContent:''};card={dataset:{partnerTask:task.id},set outerHTML(s){this.html=s;node=null;}};controller.startPartnerCooldownTimer(root,()=>active);};
  setup();assert.equal(node.textContent,'Vui lòng đợi 8 giây');assert.equal(reads,0);
  now+=1000;await tick();assert.equal(node.textContent,'Vui lòng đợi 7 giây');assert.equal(reads,0);
@@ -162,6 +162,11 @@ console.log('PASS: shared pending popup only for actual PubCrypto pending histor
  setup();nextResponse={enabled:true,tasks:[{...initial,cooldown:0,remaining:0,used:2,available:false}]};now+=8000;await tick();
  assert.equal(reads,2);assert.doesNotMatch(card.html,/data-action="start-task"/);assert.match(card.html,/Đã hết lượt/);
  setup();active=false;now+=8000;await tick();assert.equal(reads,2);
+ active=true;setup();networkFailure=true;now+=8000;await tick();assert.equal(reads,3);assert.equal(state.memberTasks[0].link_blocked,'partner_cooldown');
+ now+=10000;await tick();assert.equal(reads,3);
+ networkFailure=false;nextResponse={enabled:true,tasks:[{...initial,available:true,cooldown:0}]};
+ now+=10000;await tick();assert.equal(reads,4);assert.match(card.html,/data-action="start-task"/);
+ setup();networkFailure=true;now+=8000;await tick();now+=20000;await tick();now+=40000;await tick();assert.equal(reads,7);assert.match(node.textContent,/Chưa cập nhật/);assert.equal(listener,null);assert.equal(state.memberTasks[0].link_blocked,'partner_cooldown');
  assert.ok(stopped>0);
 }
 console.log('PASS: local cooldown countdown, one catalog read at expiry, authoritative unlock, hidden and stale-view guards.');
