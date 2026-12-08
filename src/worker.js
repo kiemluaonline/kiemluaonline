@@ -1767,7 +1767,7 @@ async function handler(req, env) {
       const source=await getAttemptSource(env,old.id);
       if(source?.returnSession&&body.link_session!==source.returnSession)return null;
       const receipt=await env.DB.prepare('SELECT status,reward FROM task_completions WHERE id=? AND user_id=? AND task_id=?').bind(old.consumed_by,me.id,returnTaskId).first();
-      return receipt?{ok:true,status:receipt.status,reward:receipt.reward,attempt_id:old.id,recovered:true}:null;
+      return receipt?{ok:true,id:old.consumed_by,status:receipt.status,reward:receipt.reward,attempt_id:old.id,recovered:true}:null;
     }
     const receipt=await savedReturn();
     if(receipt)return json(receipt);
@@ -2008,9 +2008,9 @@ async function handler(req, env) {
           SELECT ?,user_id,reward,'Tự động xác minh nguồn link','task',id FROM task_completions WHERE id=? AND status='approved' AND instr(evidence,'[API_AUTO_V1]')>0
           ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING`).bind(id(),completionId)
       ]);
-      if(approved[0].meta?.changes){await giveReferral(env,me.id,settings);return json({ok:true,status:'approved',reward:task.reward,message:'Đã xác minh lượt hợp lệ và cộng Lúa.'});}
+      if(approved[0].meta?.changes){await giveReferral(env,me.id,settings);return json({ok:true,id:completionId,status:'approved',reward:task.reward,message:'Đã xác minh lượt hợp lệ và cộng Lúa.'});}
     }
-    return json({ok:true,status:'pending',reward:task.reward,
+    return json({ok:true,id:completionId,status:'pending',reward:task.reward,
       message:'Đã nhận yêu cầu xác minh. Đang chờ Admin đối soát; chưa cộng Lúa.'});
   }
   if(m==='GET'&&p==='/api/tasks/gmail/history'){
