@@ -840,9 +840,9 @@ async function collectHeaderNotices(){
 // Dùng lịch sử máy chủ cho popup đã duyệt và PubCrypto chờ duyệt; không tự ghi thưởng.
 const TASK_APPROVAL_SEEN_PREFIX='tramco-lua.approval-popups.v1.';
 let approvalPopupChecking=false;
-let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null;
+let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null,partnerResultReturnSignature=null;
 function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.querySelector('.task-result-cover');return !!cover&&cover===partnerResultCover&&partnerResultOwner===state.me?.user?.id;}
-function renderPartnerResult(result,options){renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
+function renderPartnerResult(result,options,signature=null){partnerResultReturnSignature=signature;renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
 function approvalPopupStoreKey(){return TASK_APPROVAL_SEEN_PREFIX+String(state.me?.user?.id||'guest');}
 function approvalPopupSeen(){
  try{return new Set(JSON.parse(localStorage.getItem(approvalPopupStoreKey())||'[]'));}catch{return new Set();}
@@ -930,12 +930,13 @@ function checkPartnerReturnAfterRender(current){
  partnerReturnActive={signature,modal};
  const live=()=>run===partnerReturnRun&&current()&&state.me?.user?.id===user.id&&state.me?.user?.role==='member'&&!document.hidden&&document.getElementById('modal-root')===modal&&JSON.stringify(readPartnerReturn(user.id))===JSON.stringify(hint);
  const release=()=>{if(run===partnerReturnRun)partnerReturnActive=null;};
- const free=()=>!modal.children.length||ownedPartnerCover();
- let attempts=0,confirmed=null,waitingShown=false;
+ const ownsRun=()=>ownedPartnerCover()&&partnerResultReturnSignature===signature;
+ const free=()=>!modal.children.length||ownsRun();
+ let attempts=0,confirmed=ownsRun()?partnerResultPendingId:null,waitingShown=ownsRun();
  function showWaiting(){
   if(!waitingShown&&free()){
    partnerResultPendingId=null;
-   waitingShown=renderPartnerResult({status:'pending',reward:hint.reward},{partnerPending:true,partnerWaiting:true});
+   waitingShown=renderPartnerResult({status:'pending',reward:hint.reward},{partnerPending:true,partnerWaiting:true},signature);
   }
  }
  showWaiting(); // Presentation only: a launch/return is not proof of completion.
@@ -951,8 +952,8 @@ function checkPartnerReturnAfterRender(current){
     const {c,key,seen}=result;
     if(c.status==='pending'){
      confirmed=String(c.id);
-     if(!seen||(ownedPartnerCover()&&partnerResultPendingId!==confirmed)){
-      if(renderPartnerResult({status:'pending',reward:c.reward},{partnerPending:true})){
+     if(!seen||(ownsRun()&&partnerResultPendingId!==confirmed)){
+      if(renderPartnerResult({status:'pending',reward:c.reward},{partnerPending:true},signature)){
        partnerResultPendingId=confirmed;markApprovalPopupSeen(key);
       }
      }
@@ -960,13 +961,13 @@ function checkPartnerReturnAfterRender(current){
      partnerResultPendingId=null;
      if(!seen){
       if(c.status==='rejected'){
-       if(ownedPartnerCover())closeTaskResultModal(()=>toast('Nhiệm vụ '+c.title+' bị từ chối.',true));
+       if(ownsRun())closeTaskResultModal(()=>toast('Nhiệm vụ '+c.title+' bị từ chối.',true));
        else toast('Nhiệm vụ '+c.title+' bị từ chối.',true);
        markApprovalPopupSeen(key);
       }else if(renderPartnerResult({status:'approved',reward:c.reward},{})){
        markApprovalPopupSeen(key);refreshMe().catch(()=>{});
       }else throw Error('Missing result modal');
-     }else if(ownedPartnerCover())closeTaskResultModal();
+     }else if(ownsRun())closeTaskResultModal();
      clearPartnerReturn(user.id,hint);release();return;
     }
    }
@@ -974,7 +975,7 @@ function checkPartnerReturnAfterRender(current){
   if(!live()){release();return;}
   if(attempts<4){setTimeout(check,[0,1200,2500,5000][attempts]);return;}
   clearPartnerReturn(user.id,hint);release();
-  if(!confirmed&&ownedPartnerCover())closeTaskResultModal(()=>{toast('Chưa xác nhận được kết quả. Bạn có thể xem lại trong lịch sử nhiệm vụ.');checkApprovedTaskPopups().catch(()=>{});});
+  if(!confirmed&&ownsRun())closeTaskResultModal(()=>{toast('Chưa xác nhận được kết quả. Bạn có thể xem lại trong lịch sử nhiệm vụ.');checkApprovedTaskPopups().catch(()=>{});});
   else checkApprovedTaskPopups().catch(()=>{});
  }
  // Give the immediate waiting popup a chance to paint; never delay server credit.
