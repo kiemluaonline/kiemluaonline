@@ -200,15 +200,21 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  x.checkPartnerReturnAfterRender(()=>visible);await timers.shift().fn();assert.equal(shown[6].bad,true);
  cover=null;x.rememberPartnerReturn('u',task,at);history={completions:[]};
  x.checkPartnerReturnAfterRender(()=>visible);for(let i=0;i<4;i++)await timers.shift().fn();
- assert.equal(cover,null);assert.equal(refreshes,2);assert.match(shown.at(-1).message,/Chưa xác nhận/);assert.equal(x.readPartnerReturn('u'),null);
+ assert.ok(cover);assert.equal(refreshes,2);assert.equal(shown.at(-1).o.partnerWaitingLong,true);assert.equal(x.readPartnerReturn('u'),null);
+ // Late real receipt replaces the waiting circle, never a technical inline message.
+ await Promise.resolve();await Promise.resolve();
+ history={completions:[{...receipt,id:'pubcrypto:late-unconfirmed'}]};await x.checkApprovedTaskPopups();
+ assert.equal(shown.at(-1).r.status,'approved');assert.equal(refreshes,3);
+ cover=null;
  // Pending remains visible and can upgrade in place when confirmation arrives later.
  x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:late',status:'pending',reviewed_at:null}]};
  x.checkPartnerReturnAfterRender(()=>visible);for(let i=0;i<4;i++)await timers.shift().fn();
  assert.equal(shown.at(-1).r.status,'pending');assert.equal(x.readPartnerReturn('u'),null);
- history={completions:[{...receipt,id:'pubcrypto:late'}]};await x.checkApprovedTaskPopups();assert.equal(shown.at(-1).r.status,'approved');assert.equal(refreshes,3);
+ history={completions:[{...receipt,id:'pubcrypto:late'}]};await x.checkApprovedTaskPopups();assert.equal(shown.at(-1).r.status,'approved');assert.equal(refreshes,4);
 }
 assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
-assert.match(client,/partnerWaiting\?'Đang chờ đối tác xác nhận/);
+assert.match(client,/partnerWaiting\?'Đang chờ xác nhận kết quả/);
+assert.doesNotMatch(client,/Chưa xác nhận được kết quả\. Bạn có thể xem lại trong lịch sử nhiệm vụ/);
 console.log('PASS: immediate waiting, real pending then approved in place, rejection, timeout, late approval, no stale or ambiguous matches.');
 
 // The count uses displayed new-start cards, not remaining attempts or unavailable tasks.
