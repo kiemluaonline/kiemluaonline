@@ -2445,3 +2445,12 @@ body.task-result-open{overflow:hidden}
  #modal-root .task-result-cover .task-result-modal.modal{height:auto;aspect-ratio:auto;max-height:90vh;overflow:auto;border-radius:36px}
  #modal-root .task-result-cover .task-result-modal .task-result-close{top:4px;right:6px}
 }
+
+/* Compact startup verification: the indicator reflects real session checks. */
+.startup-check-page.startup-check-compact{padding:16px 12px clamp(16px,9vh,80px)}
+.startup-check-pill{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;max-width:100%;width:max-content;padding:10px 16px;border:1px solid #28634e;border-radius:999px;background:#124d3b;color:#fff;box-shadow:0 5px 16px #123e3026;font-size:14px;font-weight:600;line-height:1.35;text-align:center}
+.startup-check-pill .startup-check-shield{flex:none;color:#f5d780}
+.startup-check-pill .startup-check-spinner{box-sizing:border-box;flex:none;width:17px;height:17px;border:2px solid #9fe6ba55;border-top-color:#a2e6b7;border-radius:50%;animation:startup-pill-spin .8s linear infinite}
+@keyframes startup-pill-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.startup-check-pill .startup-check-spinner{animation:none;border-color:#a2e6b7}}
+@media(max-width:300px){.startup-check-pill{gap:7px;padding:9px 11px;font-size:13px}}
