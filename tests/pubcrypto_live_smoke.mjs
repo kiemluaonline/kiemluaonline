@@ -166,7 +166,8 @@ console.log('PASS: shared pending popup only for actual PubCrypto pending histor
 }
 console.log('PASS: local cooldown countdown, one catalog read at expiry, authoritative unlock, hidden and stale-view guards.');
 
-// Return UI is immediate but only a real transaction can trigger approval.
+// A waiting receipt is displayed once per launch, even when the real receipt arrives
+// after dismissal, reload, or timeout. Approval is a separate once-only event.
 {
  const code=client.slice(client.indexOf("const TASK_APPROVAL_SEEN_PREFIX="),client.indexOf("let adminBellSequence="));
  const state={me:{user:{id:'u',role:'member'}},view:'tasks',taskFilter:'link'};
@@ -176,46 +177,46 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  const doc={visibilityState:'visible',hidden:false,getElementById:()=>modal};
  const timers=[];
  let history={completions:[]};
- const x=new Function('state','document','localStorage','location','sharedNoticeRead','noticeDate','renderTaskResultModal','refreshMe','setTimeout','toast','closeTaskResultModal',code+'\nreturn {checkApprovedTaskPopups,rememberPartnerReturn,checkPartnerReturnAfterRender,partnerReturnResult,readPartnerReturn};')(state,doc,localStorage,{search:''},async()=>{reads++;return history},Date.parse,(r,o)=>{shown.push({r,o});cover={}},async()=>{refreshes++},(fn,ms)=>timers.push({fn,ms}),(message,bad)=>shown.push({message,bad}),cb=>{cover=null;cb?.()});
+ const make=()=>new Function('state','document','localStorage','location','sharedNoticeRead','noticeDate','renderTaskResultModal','refreshMe','setTimeout','toast','closeTaskResultModal',code+'\nreturn {checkApprovedTaskPopups,rememberPartnerReturn,checkPartnerReturnAfterRender,partnerReturnResult,readPartnerReturn};')(state,doc,localStorage,{search:''},async()=>{reads++;return history},Date.parse,(r,o)=>{shown.push({r,o});cover={}},async()=>{refreshes++},(fn,ms)=>timers.push({fn,ms}),(message,bad)=>shown.push({message,bad}),cb=>{cover=null;cb?.()});
+ let x=make();
  const at=Date.now()-1000,task={title:'Direct Traffic',reward:300};
  const receipt={id:'pubcrypto:current',title:task.title,reward:300,created_at:new Date(at+1).toISOString(),status:'approved',reviewed_at:new Date(at+2).toISOString()};
  const hint={title:task.title,reward:300,at};
  assert.equal(x.partnerReturnResult({completions:[{...receipt,created_at:new Date(at-1).toISOString()}]},hint,new Set()),null);
  assert.equal(x.partnerReturnResult({completions:[receipt,{...receipt,id:'pubcrypto:other'}]},hint,new Set()),null);
  assert.equal(x.partnerReturnResult({completions:[{...receipt,title:'Other'}]},hint,new Set()),null);
- x.rememberPartnerReturn('u',task,at);
- await x.checkApprovedTaskPopups();assert.equal(reads,0);
- x.checkPartnerReturnAfterRender(()=>visible);
- assert.equal(shown[0].o.partnerWaiting,true);assert.equal(reads,0);assert.equal(refreshes,0);
+ x.rememberPartnerReturn('u',task,at);await x.checkApprovedTaskPopups();assert.equal(reads,0);
+ x.checkPartnerReturnAfterRender(()=>visible);assert.equal(shown.length,1);assert.equal(shown[0].o.partnerWaiting,true);
  x.checkPartnerReturnAfterRender(()=>visible);assert.equal(timers.length,1);
- await timers.shift().fn();assert.equal(shown.length,1);assert.equal(timers.length,1);
- history={completions:[receipt]};await timers.shift().fn();
- assert.equal(shown[1].r.status,'approved');assert.equal(shown[1].r.reward,300);assert.equal(refreshes,1);assert.equal(x.readPartnerReturn('u'),null);
+ // Dismiss and receive pending: no new modal.
+ cover=null;history={completions:[{...receipt,status:'pending'}]};await timers.shift().fn();assert.equal(shown.length,1);
+ history={completions:[receipt]};await timers.shift().fn();assert.equal(shown.length,2);assert.equal(shown[1].r.status,'approved');assert.equal(refreshes,1);
  cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,2);
- x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:pending',status:'pending',reviewed_at:null}]};
- x.checkPartnerReturnAfterRender(()=>visible);await timers.shift().fn();
- assert.equal(shown[2].o.partnerWaiting,true);assert.equal(shown[3].o.partnerPending,true);assert.equal(shown[3].o.partnerWaiting,undefined);assert.equal(refreshes,1);
- history={completions:[{...receipt,id:'pubcrypto:pending'}]};await timers.shift().fn();assert.equal(shown[4].r.status,'approved');assert.equal(refreshes,2);
- cover=null;x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:rejected-new',status:'rejected'}]};
- x.checkPartnerReturnAfterRender(()=>visible);await timers.shift().fn();assert.equal(shown[6].bad,true);
- cover=null;x.rememberPartnerReturn('u',task,at);history={completions:[]};
- x.checkPartnerReturnAfterRender(()=>visible);for(let i=0;i<4;i++)await timers.shift().fn();
- assert.ok(cover);assert.equal(refreshes,2);assert.equal(shown.at(-1).o.partnerWaitingLong,true);assert.equal(x.readPartnerReturn('u'),null);
- // Late real receipt replaces the waiting circle, never a technical inline message.
+ // A reload before confirmation must not replay the original waiting popup.
+ history={completions:[]};x.rememberPartnerReturn('u',task,at);
+ x.checkPartnerReturnAfterRender(()=>visible);assert.equal(shown.length,3);
+ cover=null;timers.length=0;x=make();
+ x.checkPartnerReturnAfterRender(()=>visible);assert.equal(shown.length,3);
+ for(let i=0;i<4;i++)await timers.shift().fn();
  await Promise.resolve();await Promise.resolve();
- history={completions:[{...receipt,id:'pubcrypto:late-unconfirmed'}]};await x.checkApprovedTaskPopups();
- assert.equal(shown.at(-1).r.status,'approved');assert.equal(refreshes,3);
- cover=null;
- // Pending remains visible and can upgrade in place when confirmation arrives later.
- x.rememberPartnerReturn('u',task,at);history={completions:[{...receipt,id:'pubcrypto:late',status:'pending',reviewed_at:null}]};
- x.checkPartnerReturnAfterRender(()=>visible);for(let i=0;i<4;i++)await timers.shift().fn();
- assert.equal(shown.at(-1).r.status,'pending');assert.equal(x.readPartnerReturn('u'),null);
- history={completions:[{...receipt,id:'pubcrypto:late'}]};await x.checkApprovedTaskPopups();assert.equal(shown.at(-1).r.status,'approved');assert.equal(refreshes,4);
+ assert.equal(x.readPartnerReturn('u'),null);
+ history={completions:[{...receipt,id:'pubcrypto:late',status:'pending'}]};
+ await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
+ history={completions:[{...receipt,id:'pubcrypto:late'}]};
+ await x.checkApprovedTaskPopups();assert.equal(shown.length,4);assert.equal(shown[3].r.status,'approved');assert.equal(refreshes,2);
+ cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ // Pending confirmation and timeout while the popup stays open must not restart its animation.
+ history={completions:[]};x.rememberPartnerReturn('u',task,at);x.checkPartnerReturnAfterRender(()=>visible);
+ assert.equal(shown.length,5);for(let i=0;i<4;i++)await timers.shift().fn();
+ await Promise.resolve();await Promise.resolve();assert.equal(shown.length,5);assert.ok(cover);
+ history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,5);
+ history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,6);assert.equal(shown[5].r.status,'approved');assert.equal(refreshes,3);
+ cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,6);
 }
 assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
 assert.match(client,/partnerWaiting\?'Đang chờ xác nhận kết quả/);
 assert.doesNotMatch(client,/Chưa xác nhận được kết quả\. Bạn có thể xem lại trong lịch sử nhiệm vụ/);
-console.log('PASS: immediate waiting, real pending then approved in place, rejection, timeout, late approval, no stale or ambiguous matches.');
+console.log('PASS: once-only return, dismissal, reload, timeout, late pending and approved receipt deduplication.');
 
 // The count uses displayed new-start cards, not remaining attempts or unavailable tasks.
 {

@@ -389,7 +389,10 @@ async function finishLinkReturn(result){
   await afterAction('tasks');
   if(!state.me)throw new Error('Không tải được tài khoản. Hãy thử lại để xem kết quả đã lưu.');
   if(result.status==='rejected')toast('Nhiệm vụ đã được xử lý: Từ chối.',true);
-  else renderTaskResultModal(result,{linkReturn:true});
+  else if(!result.id||!approvalPopupSeen().has(result.status==='pending'?'pending:'+result.id:String(result.id))){
+   renderTaskResultModal(result,{linkReturn:true});
+   if(result.id)markApprovalPopupSeen(result.status==='pending'?'pending:'+result.id:String(result.id));
+  }
   state.returnChallenge=null;
   try{if(key)localStorage.removeItem(key);}catch{}
   clearLinkReturnQuery();
@@ -849,11 +852,14 @@ function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.
 function renderPartnerResult(result,options,signature=null){partnerResultWaitHint=null;partnerResultReturnSignature=signature;renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
 function approvalPopupStoreKey(){return TASK_APPROVAL_SEEN_PREFIX+String(state.me?.user?.id||'guest');}
 function approvalPopupSeen(){
- try{return new Set(JSON.parse(localStorage.getItem(approvalPopupStoreKey())||'[]'));}catch{return new Set();}
+ const key=approvalPopupStoreKey(),memory=approvalSeenMemory.get(key)||new Set();
+ try{return new Set([...memory,...JSON.parse(localStorage.getItem(key)||'[]')]);}catch{return new Set(memory);}
 }
+const approvalSeenMemory=new Map();
 function markApprovalPopupSeen(id){
  const seen=approvalPopupSeen();seen.add(String(id));
- try{localStorage.setItem(approvalPopupStoreKey(),JSON.stringify([...seen].slice(-250)));}catch{}
+ approvalSeenMemory.set(approvalPopupStoreKey(),seen);
+ try{localStorage.setItem(approvalPopupStoreKey(),JSON.stringify([...seen]));}catch{}
 }
 async function checkApprovedTaskPopups(historySnapshot=null){
  if(new URLSearchParams(location.search).has('link_return'))return;
@@ -865,6 +871,7 @@ async function checkApprovedTaskPopups(historySnapshot=null){
  try{
   const history=historySnapshot??await sharedNoticeRead('/api/history');
   if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||readPartnerReturn(userId))return;
+  reconcileShownPartnerHints(history,userId);
   const seen=approvalPopupSeen();
   if(document.getElementById('modal-root')?.children.length){
    if(!ownedPartnerCover())return;
@@ -874,7 +881,7 @@ async function checkApprovedTaskPopups(historySnapshot=null){
     const matched=partnerReturnResult(history,partnerResultWaitHint,seen);
     if(!matched)return;
     if(matched.c.status==='pending'){
-     if(renderPartnerResult({status:'pending',reward:matched.c.reward},{partnerPending:true})){partnerResultPendingId=String(matched.c.id);markApprovalPopupSeen(matched.key);}
+     partnerResultPendingId=String(matched.c.id);partnerResultWaitHint=null;markApprovalPopupSeen(matched.key);
      return;
     }
     final=matched.c;
@@ -918,7 +925,7 @@ function readPartnerReturn(userId){
  return null;
 }
 function rememberPartnerReturn(userId,task,issuedAt){
- try{localStorage.setItem(PARTNER_RETURN_KEY+userId,JSON.stringify({title:task.title,reward:task.reward,at:Number.isFinite(issuedAt)?issuedAt:Date.now(),savedAt:Date.now()}));}catch{}
+ try{localStorage.setItem(PARTNER_RETURN_KEY+userId,JSON.stringify({title:task.title,reward:task.reward,at:Number.isFinite(issuedAt)?issuedAt:Date.now(),savedAt:Date.now(),nonce:globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)}));}catch{}
 }
 function clearPartnerReturn(userId,hint){
  try{if(JSON.stringify(readPartnerReturn(userId))===JSON.stringify(hint))localStorage.removeItem(PARTNER_RETURN_KEY+userId);}catch{}
@@ -930,6 +937,33 @@ function partnerReturnResult(history,hint,seen){
  if(rows.length!==1)return null;
  const c=rows[0],key=c.status==='pending'?'pending:'+c.id:c.status==='rejected'?'rejected:'+c.id:String(c.id);
  return {c,key,seen:seen.has(key)};
+}
+// Once a return popup has been shown, keep its identity until a real receipt is matched.
+const shownHintMemory=new Map();
+function shownPartnerHints(userId){
+ const key='tram-lua.pubcrypto-shown.v1.'+userId;
+ let saved=[];try{saved=JSON.parse(localStorage.getItem(key)||'[]');}catch{}
+ const all=[...(Array.isArray(saved)?saved:[]),...(shownHintMemory.get(key)||[])];
+ return [...new Map(all.filter(h=>h&&Number.isFinite(h.savedAt)&&Date.now()-h.savedAt<2*60*60*1000).map(h=>[JSON.stringify(h),h])).values()];
+}
+function saveShownPartnerHints(userId,hints){
+ const key='tram-lua.pubcrypto-shown.v1.'+userId;
+ shownHintMemory.set(key,hints);
+ try{localStorage.setItem(key,JSON.stringify(hints));}catch{}
+}
+function rememberShownPartnerHint(userId,hint){
+ const hints=shownPartnerHints(userId);
+ if(!hints.some(h=>JSON.stringify(h)===JSON.stringify(hint)))saveShownPartnerHints(userId,[...hints,hint]);
+}
+function reconcileShownPartnerHints(history,userId){
+ const hints=shownPartnerHints(userId),matches=hints.map(h=>partnerReturnResult(history,h,new Set()));
+ const remaining=hints.filter((h,i)=>{
+  const r=matches[i];
+  if(!r||matches.filter(m=>m?.c.id===r.c.id).length!==1)return true;
+  markApprovalPopupSeen('pending:'+r.c.id);
+  return false;
+ });
+ if(remaining.length!==hints.length)saveShownPartnerHints(userId,remaining);
 }
 let partnerReturnRun=0,partnerReturnActive=null;
 function checkPartnerReturnAfterRender(current){
@@ -947,11 +981,12 @@ function checkPartnerReturnAfterRender(current){
  const release=()=>{if(run===partnerReturnRun)partnerReturnActive=null;};
  const ownsRun=()=>ownedPartnerCover()&&partnerResultReturnSignature===signature;
  const free=()=>!modal.children.length||ownsRun();
- let attempts=0,confirmed=ownsRun()?partnerResultPendingId:null,waitingShown=ownsRun();
+ let attempts=0,confirmed=ownsRun()?partnerResultPendingId:null,waitingShown=ownsRun()||shownPartnerHints(user.id).some(h=>JSON.stringify(h)===JSON.stringify(hint))||approvalPopupSeen().has('return:'+signature);
  function showWaiting(){
   if(!waitingShown&&free()){
    partnerResultPendingId=null;
    waitingShown=renderPartnerResult({status:'pending',reward:hint.reward},{partnerPending:true,partnerWaiting:true},signature);
+   if(waitingShown){rememberShownPartnerHint(user.id,hint);markApprovalPopupSeen('return:'+signature);}
   }
  }
  showWaiting(); // Presentation only: a launch/return is not proof of completion.
@@ -967,13 +1002,17 @@ function checkPartnerReturnAfterRender(current){
     const {c,key,seen}=result;
     if(c.status==='pending'){
      confirmed=String(c.id);
-     if(!seen||(ownsRun()&&partnerResultPendingId!==confirmed)){
-      if(renderPartnerResult({status:'pending',reward:c.reward},{partnerPending:true},signature)){
-       partnerResultPendingId=confirmed;markApprovalPopupSeen(key);
-      }
+     if(waitingShown){
+      if(ownsRun())partnerResultPendingId=confirmed;
+      markApprovalPopupSeen(key);
+     }else if(!seen&&renderPartnerResult({status:'pending',reward:c.reward},{partnerPending:true},signature)){
+      waitingShown=true;partnerResultPendingId=confirmed;markApprovalPopupSeen(key);
      }
+     reconcileShownPartnerHints(history,user.id);
     }else{
      partnerResultPendingId=null;
+     if(waitingShown)markApprovalPopupSeen('pending:'+c.id);
+     reconcileShownPartnerHints(history,user.id);
      if(!seen){
       if(c.status==='rejected'){
        if(ownsRun())closeTaskResultModal(()=>toast('Nhiệm vụ '+c.title+' bị từ chối.',true));
@@ -992,7 +1031,7 @@ function checkPartnerReturnAfterRender(current){
   clearPartnerReturn(user.id,hint);release();
   if(!confirmed&&ownsRun()){
    // Keep the same receipt design without claiming that a completion exists.
-   if(renderPartnerResult({status:'pending',reward:hint.reward},{partnerPending:true,partnerWaiting:true,partnerWaitingLong:true},signature))partnerResultWaitHint=hint;
+   partnerResultWaitHint=hint;
   }
   checkApprovedTaskPopups().catch(()=>{});
  }
@@ -3993,7 +4032,10 @@ app.addEventListener('submit',async e=>{
     const r=await api('/api/tasks/'+encodeURIComponent(a.taskId)+'/submit','POST',{
       attempt_id:a.attempt_id,answer:b.answer,evidence:b.evidence||'',...(a.category==='app'?{photo}:{}) });
     state.attempt=null;document.getElementById('modal-root').innerHTML='';
-    await afterAction('tasks');renderTaskResultModal(r);
+    const receiptKey=r.id?(r.status==='pending'?'pending:'+r.id:String(r.id)):null;
+    const alreadyShown=receiptKey&&approvalPopupSeen().has(receiptKey);
+    if(receiptKey&&!alreadyShown)markApprovalPopupSeen(receiptKey);
+    await afterAction('tasks');if(!alreadyShown)renderTaskResultModal(r);
   }
  }catch(err){
    if(err.account_status==='suspended'){
