@@ -237,3 +237,69 @@ assert.equal((await call(admin,'PUT',{...cfg,version:'',enabled:'0',start:'2026-
 assert.deepEqual((await call(admin)).data.config.prizes,[500,300,200]);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM settings WHERE key LIKE 'link_race_paid:%'").get().n,1);
 console.log('PASS: Link-only approved counts, boundaries, test exclusions, public display names, protected running prizes, Admin gates, atomic one-time settlement and archive.');
+
+// A fresh event counts actual credited OFFERWALL and direct Link together.
+// Existing paid snapshots must not be recomputed.
+{
+ const draft=(await call(admin)).data;
+ assert.equal((await call(admin,'PUT',{version:draft.version,enabled:'1'})).status,200);
+ at=Date.parse('2026-01-13T00:00:00+07:00');
+ const stamp='2026-01-12 00:00:00';
+ const save=db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+ function partner(k,uid,time=stamp,{status=1,test=0,paid=true,amount=350,creditAmount=amount,reversed=false}={}){
+  save.run('pubcrypto_tx:'+k,JSON.stringify({user:uid,test,status,amount,at:Date.parse(time.replace(' ','T')+'Z'),name:'Offerwall test fixture'}));
+  if(paid)credit.run('pcw-'+k,uid,creditAmount,'partner','pubcrypto_task',k,time);
+  if(reversed)credit.run('pcr-'+k,uid,-creditAmount,'reversal','pubcrypto_chargeback',k,time);
+ }
+ completion('a',stamp);
+ // A native ID and a provider ID can be equal without collapsing two real tasks.
+ partner('c'+n,'a');
+ partner('ok-b','b');
+ partner('second-b','b');
+ partner('third-b','b');
+ partner('pending-b','b',stamp,{status:0,paid:false});
+ partner('rejected-b','b',stamp,{status:2,reversed:true});
+ partner('unpaid-b','b',stamp,{paid:false});
+ partner('wrong-credit-b','b',stamp,{creditAmount:100});
+ partner('reversed-b','b',stamp,{reversed:true});
+ partner('zero-b','b',stamp,{amount:0});
+ partner('test-b','b',stamp,{test:1});
+ partner('excluded','test');
+ partner('blocked','blocked');
+ partner('admin','admin');
+ partner('before','b','2026-01-11 16:59:59');
+ partner('start','c','2026-01-11 17:00:00');
+ partner('after','b','2026-01-18 17:00:00');
+ let combined=(await call(admin)).data;
+ assert.deepEqual(combined.rows.map(r=>[r.user_id,r.n]),[['b',3],['a',2],['c',1]]);
+ assert.equal(combined.pending,1);
+ assert.deepEqual((await call(member,'GET',undefined,'b')).data.history,paid.history);
+ const beforeRaceRead=db.prepare("SELECT SUM(amount) n FROM wallet_entries").get().n;
+ await call(member,'GET',undefined,'a');await call(admin);
+ assert.equal(db.prepare("SELECT SUM(amount) n FROM wallet_entries").get().n,beforeRaceRead);
+ assert.equal((await call(admin,'PUT',{version:combined.version,pause_action:'pause'})).status,200);
+ partner('paused-b','b','2026-01-12 17:00:00');
+ partner('paused-pending','b','2026-01-12 17:00:01',{status:0,paid:false});
+ at=Date.parse('2026-01-14T00:00:00+07:00');
+ combined=(await call(admin)).data;
+ assert.equal(combined.rows[0].n,3);assert.equal(combined.pending,1);
+ assert.equal((await call(admin,'PUT',{version:combined.version,pause_action:'resume'})).status,200);
+ partner('resumed-b','b','2026-01-13 17:00:00');
+ at=Date.parse('2026-01-19T00:00:00+07:00');
+ combined=(await call(admin)).data;
+ assert.equal(combined.rows[0].n,4);assert.equal(combined.pending,1);
+ assert.equal((await call(admin+'/settle','POST',{version:combined.version,preview:combined.preview})).status,409);
+ // A delayed approval uses the original submission timestamp, not approval time.
+ const entry=JSON.parse(db.prepare("SELECT value FROM settings WHERE key='pubcrypto_tx:pending-b'").get().value);
+ save.run('pubcrypto_tx:pending-b',JSON.stringify({...entry,status:1,reconciled_at:at}));
+ credit.run('pcw-pending-b','b',350,'partner','pubcrypto_task','pending-b','2026-01-19 00:00:00');
+ const stale=combined;
+ combined=(await call(admin)).data;
+ assert.equal(combined.pending,0);assert.equal(combined.rows[0].n,5);
+ assert.equal((await call(admin+'/settle','POST',{version:stale.version,preview:stale.preview})).status,409);
+ assert.equal((await call(admin+'/settle','POST',{version:combined.version,preview:combined.preview})).status,200);
+ const settled=(await call(admin)).data;
+ assert.equal(settled.rows[0].n,5);
+ assert.deepEqual((await call(member,'GET',undefined,'b')).data.history[1],paid.history[0]);
+}
+console.log('PASS: combined direct and OFFERWALL race, no duplicates, pending and reversal checks, boundaries, pause and late settlement.');
