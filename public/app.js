@@ -256,7 +256,7 @@ function closeTaskResultModal(onClosed){
  cover.classList.add('tl-result-closing');
  setTimeout(finish,240);
 }
-function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,partnerWaiting=false}={}){
+function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,partnerWaiting=false,partnerWaitingLong=false}={}){
  const root=document.getElementById('modal-root');
  if(!root)return;
  const approved=result?.status==='approved';
@@ -265,9 +265,9 @@ function renderTaskResultModal(result,{linkReturn=false,partnerPending=false,par
  const icon=approved?
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-reward-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':
   '<span class="tl-reward-rice" aria-hidden="true">🌾</span><span class="tl-pending-clock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v7l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
- const heading=approved?'Hoàn thành nhiệm vụ!':'Đang chờ duyệt!';
+ const heading=approved?'Hoàn thành nhiệm vụ!':partnerWaitingLong?'Đang chờ xác nhận':'Đang chờ duyệt!';
  const description=approved?'Lúa đã được cộng vào ví của bạn.':
-  partnerWaiting?'Đang chờ đối tác xác nhận. Chưa ghi nhận hoàn thành nhiệm vụ.':
+  partnerWaiting?'Đang chờ xác nhận kết quả nhiệm vụ.':
   partnerPending?'Nhiệm vụ của bạn đang chờ xác minh.':
   linkReturn?'Đã nhận yêu cầu xác minh. Nhiệm vụ đang chờ Admin đối soát.':
   'Nhiệm vụ của bạn đang chờ Admin duyệt.';
@@ -840,9 +840,9 @@ async function collectHeaderNotices(){
 // Dùng lịch sử máy chủ cho popup đã duyệt và PubCrypto chờ duyệt; không tự ghi thưởng.
 const TASK_APPROVAL_SEEN_PREFIX='tramco-lua.approval-popups.v1.';
 let approvalPopupChecking=false;
-let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null,partnerResultReturnSignature=null;
+let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null,partnerResultReturnSignature=null,partnerResultWaitHint=null;
 function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.querySelector('.task-result-cover');return !!cover&&cover===partnerResultCover&&partnerResultOwner===state.me?.user?.id;}
-function renderPartnerResult(result,options,signature=null){partnerResultReturnSignature=signature;renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
+function renderPartnerResult(result,options,signature=null){partnerResultWaitHint=null;partnerResultReturnSignature=signature;renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
 function approvalPopupStoreKey(){return TASK_APPROVAL_SEEN_PREFIX+String(state.me?.user?.id||'guest');}
 function approvalPopupSeen(){
  try{return new Set(JSON.parse(localStorage.getItem(approvalPopupStoreKey())||'[]'));}catch{return new Set();}
@@ -855,7 +855,7 @@ async function checkApprovedTaskPopups(historySnapshot=null){
  if(new URLSearchParams(location.search).has('link_return'))return;
  if(approvalPopupChecking||state.me?.user?.role!=='member'||document.visibilityState==='hidden')return;
  if(readPartnerReturn(state.me.user.id))return; // dedicated return owns the result first
- if(document.getElementById('modal-root')?.children.length&&!(ownedPartnerCover()&&partnerResultPendingId))return;
+ if(document.getElementById('modal-root')?.children.length&&!(ownedPartnerCover()&&(partnerResultPendingId||partnerResultWaitHint)))return;
  approvalPopupChecking=true;
  const userId=state.me.user.id;
  try{
@@ -863,9 +863,20 @@ async function checkApprovedTaskPopups(historySnapshot=null){
   if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||readPartnerReturn(userId))return;
   const seen=approvalPopupSeen();
   if(document.getElementById('modal-root')?.children.length){
-   if(!ownedPartnerCover()||!partnerResultPendingId)return;
-   const final=(history.completions||[]).find(c=>String(c.id)===partnerResultPendingId&&['approved','rejected'].includes(c.status));
+   if(!ownedPartnerCover())return;
+   let final;
+   if(partnerResultPendingId)final=(history.completions||[]).find(c=>String(c.id)===partnerResultPendingId&&['approved','rejected'].includes(c.status));
+   else if(partnerResultWaitHint){
+    const matched=partnerReturnResult(history,partnerResultWaitHint,seen);
+    if(!matched)return;
+    if(matched.c.status==='pending'){
+     if(renderPartnerResult({status:'pending',reward:matched.c.reward},{partnerPending:true})){partnerResultPendingId=String(matched.c.id);markApprovalPopupSeen(matched.key);}
+     return;
+    }
+    final=matched.c;
+   }
    if(!final)return;
+   partnerResultWaitHint=null;
    partnerResultPendingId=null;
    const key=final.status==='rejected'?'rejected:'+final.id:String(final.id);
    if(seen.has(key)){closeTaskResultModal();return;}
@@ -975,8 +986,11 @@ function checkPartnerReturnAfterRender(current){
   if(!live()){release();return;}
   if(attempts<4){setTimeout(check,[0,1200,2500,5000][attempts]);return;}
   clearPartnerReturn(user.id,hint);release();
-  if(!confirmed&&ownsRun())closeTaskResultModal(()=>{toast('Chưa xác nhận được kết quả. Bạn có thể xem lại trong lịch sử nhiệm vụ.');checkApprovedTaskPopups().catch(()=>{});});
-  else checkApprovedTaskPopups().catch(()=>{});
+  if(!confirmed&&ownsRun()){
+   // Keep the same receipt design without claiming that a completion exists.
+   if(renderPartnerResult({status:'pending',reward:hint.reward},{partnerPending:true,partnerWaiting:true,partnerWaitingLong:true},signature))partnerResultWaitHint=hint;
+  }
+  checkApprovedTaskPopups().catch(()=>{});
  }
  // Give the immediate waiting popup a chance to paint; never delay server credit.
  setTimeout(check,250);
