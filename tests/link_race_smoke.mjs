@@ -248,7 +248,7 @@ console.log('PASS: Link-only approved counts, boundaries, test exclusions, publi
  const save=db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
  function partner(k,uid,time=stamp,{status=1,test=0,paid=true,amount=350,creditAmount=amount,reversed=false}={}){
   save.run('pubcrypto_tx:'+k,JSON.stringify({user:uid,test,status,amount,at:Date.parse(time.replace(' ','T')+'Z'),name:'Offerwall test fixture'}));
-  if(paid)credit.run('pcw-'+k,uid,creditAmount,'partner','pubcrypto_task',k,time);
+  if(paid&&creditAmount!==0)credit.run('pcw-'+k,uid,creditAmount,'partner','pubcrypto_task',k,time);
   if(reversed)credit.run('pcr-'+k,uid,-creditAmount,'reversal','pubcrypto_chargeback',k,time);
  }
  completion('a',stamp);
