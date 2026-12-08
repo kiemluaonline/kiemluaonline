@@ -1342,15 +1342,16 @@ async function handler(req, env) {
     return json({rules:await readMemberRules(env)});
   }
   if (m === 'GET' && p === '/api/meta') {
-    const settings = await getSettings(env);
-    const admin = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").first();
+    const [settings,admin,partnerEnabled]=await Promise.all([
+      getSettings(env),env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").first(),pubcryptoEnabled(env)
+    ]);
     return json({ site_name: settings.site_name, announcement: settings.announcement,
       signup_enabled: settings.signup_enabled === '1', setup_required: admin.n === 0,
       google_auth_enabled: googleReady(env), gmail_google_required: googleReady(env),
       checkin_reward: int(settings.checkin_reward), referral_reward: int(settings.referral_reward),
       withdrawals_enabled: settings.withdrawals_enabled === '1' && int(settings.lua_per_vnd) > 0,
       min_withdraw_lua: withdrawalMinimumVnd(settings)*int(settings.lua_per_vnd),
-      lua_per_vnd: int(settings.lua_per_vnd),pubcrypto_enabled:await pubcryptoEnabled(env),
+      lua_per_vnd: int(settings.lua_per_vnd),pubcrypto_enabled:partnerEnabled,
       withdrawal_fee_lua: 0, // Chỉ để tương thích client cũ; phí thực tế tính theo số tiền rút.
       withdrawal_min_vnd: withdrawalMinimumVnd(settings), withdrawal_free_from_vnd: int(settings.payout_free_from_vnd),
       withdrawal_fee_vnd: int(settings.withdrawal_fee_vnd), withdrawal_rules: settings.withdrawal_rules,
@@ -1586,15 +1587,18 @@ async function handler(req, env) {
   }
   if (m === 'GET' && p === '/api/me') {
     const me = await auth(req, env);
-    const result = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by=?').bind(me.id).first();
-    const earned = await env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'pubcrypto_task\',\'referral\',\'checkin\',\'shop_order\',\'link_race\')').bind(me.id).first();
-    const code=await deviceCode(req,env),ip=clientIP(req);
+    const [result,earned,code,googleLinked] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by=?').bind(me.id).first(),
+      env.DB.prepare('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN (\'task\',\'pubcrypto_task\',\'referral\',\'checkin\',\'shop_order\',\'link_race\')').bind(me.id).first(),
+      deviceCode(req,env),googleForUser(env,me.id)
+    ]);
+    const ip=clientIP(req);
     // Bổ sung nhật ký IP hiện tại một lần/ngày theo tài khoản, IP và mã.
     const seen=await env.DB.prepare("SELECT id FROM risk_events WHERE user_id=? AND device_code=? AND ip=? AND event_type='device_seen' AND created_at>=datetime('now','-1 day') LIMIT 1").bind(me.id,code,ip).first();
     if(!seen)await event(env,req,'device_seen',me.id,browserDeviceId(req)?'browser_id':'temporary');
     return json({ user: me, balance: await wallet(env, me.id), earned: earned.n, referral_count: result.n,
       ip, device_code: code, device_registered: Boolean(browserDeviceId(req)),
-      google_linked:Boolean(await googleForUser(env,me.id)) });
+      google_linked:Boolean(googleLinked) });
   }
   if (m === 'POST' && p === '/api/me/ipv4-report') {
     const me = await auth(req, env), body = await readBody(req);
@@ -1626,22 +1630,26 @@ async function handler(req, env) {
   }
   if (m === 'GET' && p === '/api/tasks') {
     const me = await auth(req, env);
-    const results = await env.DB.prepare(`SELECT t.*, c.status AS my_status, CASE WHEN t.category='link' AND t.is_active=0 AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1') THEN 1 ELSE 0 END AS coming_soon FROM tasks t
+    const ip=clientIP(req);
+    const [results,settings,used,browserCode]=await Promise.all([
+      env.DB.prepare(`SELECT t.*, c.status AS my_status, CASE WHEN t.category='link' AND t.is_active=0 AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1') THEN 1 ELSE 0 END AS coming_soon FROM tasks t
       LEFT JOIN task_completions c ON c.task_id=t.id AND c.user_id=?
       AND c.period_key=CASE WHEN t.repeat_policy='daily' THEN ? ELSE '*' END
-      WHERE (t.is_active=1 OR (t.category='link' AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1'))) AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) AND (t.category='link' OR (t.category='other' AND (EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>'') OR EXISTS(SELECT 1 FROM settings s WHERE s.key='gmail_task:'||t.id AND s.value='1')))) ORDER BY t.is_active DESC,t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all();
-    const settings=await getSettings(env),ip=clientIP(req);
-    const used=await linkIPUsage(env,ip,me.id),limit=0;
-    const browserCode=browserDeviceId(req)?await deviceCode(req,env):'';
-    const browserUsed=await linkBrowserUsage(env,browserCode,me.id);
+      WHERE (t.is_active=1 OR (t.category='link' AND EXISTS(SELECT 1 FROM settings s WHERE s.key='task_coming_soon:'||t.id AND s.value='1'))) AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='task_deleted:'||t.id) AND (t.category='link' OR (t.category='other' AND (EXISTS (SELECT 1 FROM settings s WHERE s.key='app_referral_code:'||t.id AND s.value<>'') OR EXISTS(SELECT 1 FROM settings s WHERE s.key='gmail_task:'||t.id AND s.value='1')))) ORDER BY t.is_active DESC,t.created_at DESC LIMIT 100`).bind(me.id, vnDay()).all(),
+      getSettings(env),linkIPUsage(env,ip,me.id),browserDeviceId(req)?deviceCode(req,env):''
+    ]);
+    const limit=0;
+    const [browserUsed,ipOwners]=await Promise.all([
+      linkBrowserUsage(env,browserCode,me.id),
+      settings.quota_link_ip_exclusive!=='0'&&ip!=='unknown'&&ip!=='local'
+       ?env.DB.prepare(`SELECT DISTINCT c.task_id FROM (${LINK_IP_OWNERS}) c JOIN tasks t ON t.id=c.task_id
+        WHERE t.is_active=1 AND (${linkNetworkSQL('c.ip')})=? AND c.user_id<>?`).bind(linkNetworkPattern(ip),me.id).all()
+       :{results:[]}
+    ]);
     const browserLimit=0;
     const browserDenied=!browserCode?'link_browser_missing':
       settings.quota_link_device_exclusive!=='0'&&browserUsed.other>0?'link_browser_owner':null;
     const denied=null;
-    const ipOwners=settings.quota_link_ip_exclusive!=='0'&&ip!=='unknown'&&ip!=='local'
-      ?await env.DB.prepare(`SELECT DISTINCT c.task_id FROM (${LINK_IP_OWNERS}) c JOIN tasks t ON t.id=c.task_id
-        WHERE t.is_active=1 AND (${linkNetworkSQL('c.ip')})=? AND c.user_id<>?`).bind(linkNetworkPattern(ip),me.id).all()
-      :{results:[]};
     const ipBlockedTasks=new Set(ipOwners.results.map(r=>r.task_id));
     // Record at most one passive warning per task/day on this network.
     if(ipBlockedTasks.size){
@@ -1674,21 +1682,22 @@ async function handler(req, env) {
       env.DB.prepare('SELECT DISTINCT task_id FROM task_attempts WHERE user_id=? AND consumed_by IS NULL AND available_at<0 AND expires_at<>0').bind(me.id).all(),
       env.DB.prepare("SELECT task_id,COUNT(*) AS n FROM task_completions WHERE user_id=? AND date(created_at,'+7 hours')=date('now','+7 hours') GROUP BY task_id").bind(me.id).all()
     ]);
+    const rawOverrides=new Map(overrides.results.map(r=>[r.key,r.value]));
     const limits=new Map(overrides.results.map(r=>[r.key,int(r.value,1)]));
     const done=new Map(counts.results.map(r=>[r.task_id,{n:Number(r.n),pending:Number(r.pending||0)}]));
     const returned=new Map(linkReturnCounts.results.map(r=>[r.task_id,Number(r.n||0)]));
     const unfinished=new Set(unfinishedReturns.results.map(r=>r.task_id));
     const gmailUsed=new Map(gmailCounts.results.map(r=>[r.task_id,Number(r.n)||0]));
     const tasks=results.results.map(t=>{
-      const appCode=str(overrides.results.find(r=>r.key==='app_referral_code:'+t.id)?.value,80);
-      const displayCategory=t.category==='other'&&overrides.results.some(r=>r.key===GMAIL_TASK_PREFIX+t.id&&r.value==='1')?'gmail':t.category==='other'&&appCode?'app':t.category;
-      const gmailLimit=displayCategory==='gmail'?normalizeGmailDailyLimit(overrides.results.find(r=>r.key===GMAIL_DAILY_LIMIT_PREFIX+t.id)?.value):0;
+      const appCode=str(rawOverrides.get('app_referral_code:'+t.id),80);
+      const displayCategory=t.category==='other'&&rawOverrides.get(GMAIL_TASK_PREFIX+t.id)==='1'?'gmail':t.category==='other'&&appCode?'app':t.category;
+      const gmailLimit=displayCategory==='gmail'?normalizeGmailDailyLimit(rawOverrides.get(GMAIL_DAILY_LIMIT_PREFIX+t.id)):0;
       const gmailCount=gmailUsed.get(t.id)||0;
       const max=t.category==='link'?normalizeLinkTaskLimit(limits.get('link_task_limit:'+t.id)):1;
       const entry=done.get(t.id)||{n:0,pending:0};
       const used=t.category==='link'?(returned.get(t.id)||0):entry.n;
       const blocked=t.category==='link'?(used>=max?'link_task_limit':(browserDenied||(ipBlockedTasks.has(t.id)?'link_owner':denied))):null;
-      return {...t,...(displayCategory==='gmail'?{gmail_daily_limit:gmailLimit,gmail_daily_used:gmailCount,gmail_daily_remaining:gmailLimit?Math.max(0,gmailLimit-gmailCount):null}:{}),url:t.category==='link'?'':t.url,category:displayCategory,app_referral_code:displayCategory==='app'?appCode:'',app_logo:displayCategory==='app'?(overrides.results.find(r=>r.key===APP_LOGO_PREFIX+t.id)?.value||''):'',link_24h_limit:max,link_24h_count:used,link_blocked:blocked,link_needs_confirmation:t.category==='link'&&unfinished.has(t.id),
+      return {...t,...(displayCategory==='gmail'?{gmail_daily_limit:gmailLimit,gmail_daily_used:gmailCount,gmail_daily_remaining:gmailLimit?Math.max(0,gmailLimit-gmailCount):null}:{}),url:t.category==='link'?'':t.url,category:displayCategory,app_referral_code:displayCategory==='app'?appCode:'',app_logo:displayCategory==='app'?(rawOverrides.get(APP_LOGO_PREFIX+t.id)||''):'',link_24h_limit:max,link_24h_count:used,link_blocked:blocked,link_needs_confirmation:t.category==='link'&&unfinished.has(t.id),
         my_status:t.category==='link'&&max>1?(used>=max?(entry.pending>0?'pending':'approved'):null):t.my_status};
     });
     return json({tasks,link_quota:{limit,used:used.total,blocked:denied,scope:'task',
