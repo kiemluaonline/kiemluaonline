@@ -1,4 +1,5 @@
 // Isolated Link race. No migration, no changes to task approval or quota.
+import {PUBCRYPTO_REVIEW_SQL} from './pubcrypto-live.js';
 const KEY='link_race_current';
 const CATALOG_KEY='race_catalog_visibility';
 async function readCatalog(env){
@@ -62,8 +63,15 @@ function parseConfig(b,old,now,fail,id,rate){
  return {id:id(),enabled,published:enabled,start,end,prizes:amounts,rate,excluded};
 }
 // A submission belongs to its Vietnamese-time event even if reconciliation is delayed.
-const eligibleFrom=`FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
- JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'`;
+// Both sources are read-only, and reference types keep their transaction IDs separate.
+// PubCrypto projection excludes provider test transactions and includes original receipt time.
+const eligibleFrom=`FROM (
+ SELECT c.id AS reference_id,c.user_id,c.created_at,c.status,c.reward,'task' AS reference_type
+ FROM task_completions c JOIN tasks t ON t.id=c.task_id AND t.category='link'
+ UNION ALL
+ SELECT p.trans_id,p.user_id,p.created_at,p.status,p.reward,'pubcrypto_task'
+ FROM (${PUBCRYPTO_REVIEW_SQL}) p
+ ) c JOIN users u ON u.id=c.user_id AND u.role='member' AND u.status='active'`;
 const eligibleWhere=`c.created_at>=? AND c.created_at<?
  AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=lower(u.email))
  AND NOT EXISTS(SELECT 1 FROM json_each(?) p
@@ -73,8 +81,11 @@ const args=c=>[utc(c.start),utc(c.end),JSON.stringify(c.excluded),JSON.stringify
 const rankSQL=`WITH scores AS (
  SELECT u.id AS user_id,u.name,u.email,COUNT(*) AS n,MAX(w.created_at) AS last_at
  ${eligibleFrom}
- JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type='task' AND w.reference_id=c.id AND w.amount>0
+ JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type=c.reference_type AND w.reference_id=c.reference_id AND w.amount>0
  WHERE ${eligibleWhere} AND c.status='approved'
+ AND (c.reference_type='task' OR (w.amount=c.reward AND NOT EXISTS(
+  SELECT 1 FROM wallet_entries reversal WHERE reversal.user_id=c.user_id
+  AND reversal.reference_type='pubcrypto_chargeback' AND reversal.reference_id=c.reference_id)))
  GROUP BY u.id,u.name,u.email
  ), ranks AS (
  SELECT *,ROW_NUMBER() OVER(ORDER BY n DESC,last_at ASC,user_id ASC) AS rank FROM scores
