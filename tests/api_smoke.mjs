@@ -226,8 +226,9 @@ const textNode={nodeType:3,nodeValue:'Đăng nhập',parentElement:{closest(){re
 const mockBody={nodeType:1,hasAttribute(){return false;},querySelectorAll(sel){
  return sel==='[data-language]'?[selectedVi,selectedHm]:[];
 }};
+let localeWalks=0,localeObserve;
 const mockDoc={readyState:'complete',body:mockBody,documentElement:{lang:'vi'},
- addEventListener(){},dispatchEvent(){},createTreeWalker(){let done=false;return{nextNode(){
+ addEventListener(){},dispatchEvent(){},createTreeWalker(){localeWalks++;let done=false;return{nextNode(){
   if(done)return null;done=true;return textNode;
  }};}};
 const stored=new Map();
@@ -235,12 +236,18 @@ const browserContext={
  document:mockDoc,window:{},NodeFilter:{SHOW_TEXT:4},
  localStorage:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)},
  CustomEvent:class{constructor(name,init){this.name=name;this.detail=init.detail;}},
- MutationObserver:class{observe(){}}
+ MutationObserver:class{constructor(fn){localeObserve=fn;}observe(){}}
 };
 runLocaleScript(translator,browserContext);
 assert.equal(textNode.nodeValue,'Đăng nhập');
+assert.equal(localeWalks,0,'Vietnamese initial render must not traverse all text nodes');
+localeObserve([{type:'childList',addedNodes:[mockBody]},{type:'characterData',target:textNode}]);
+assert.equal(localeWalks,0,'Vietnamese updates must not traverse fresh text');
 browserContext.window.TramI18n.setLanguage('hmn');
 assert.equal(textNode.nodeValue,'Nkag mus');
+assert.equal(localeWalks,1);
+textNode.nodeValue='Đăng ký';localeObserve([{type:'characterData',target:textNode}]);assert.equal(textNode.nodeValue,'Sau npe');
+textNode.nodeValue='Đăng nhập';localeObserve([{type:'characterData',target:textNode}]);assert.equal(textNode.nodeValue,'Nkag mus');
 assert.equal(mockDoc.documentElement.lang,'hmn');
 assert.equal(stored.get('tramco-lua.language.v1'),'hmn');
 assert.equal(selectedHm.info['aria-pressed'],'true');
