@@ -391,7 +391,7 @@ async function finishLinkReturn(result){
   if(result.status==='rejected')toast('Nhiệm vụ đã được xử lý: Từ chối.',true);
   else if(!result.id||!approvalPopupSeen().has(result.status==='pending'?'pending:'+result.id:String(result.id))){
    renderTaskResultModal(result,{linkReturn:true});
-   if(result.id)markApprovalPopupSeen(result.status==='pending'?'pending:'+result.id:String(result.id));
+   if(result.id&&document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen(result.status==='pending'?'pending:'+result.id:String(result.id));
   }
   state.returnChallenge=null;
   try{if(key)localStorage.removeItem(key);}catch{}
@@ -847,6 +847,7 @@ async function collectHeaderNotices(){
 // Dùng lịch sử máy chủ cho popup đã duyệt và PubCrypto chờ duyệt; không tự ghi thưởng.
 const TASK_APPROVAL_SEEN_PREFIX='tramco-lua.approval-popups.v1.';
 let approvalPopupChecking=false;
+let taskReceiptDisplayOwner=null;
 let partnerResultCover=null,partnerResultPendingId=null,partnerResultOwner=null,partnerResultReturnSignature=null,partnerResultWaitHint=null;
 function ownedPartnerCover(){const cover=document.getElementById('modal-root')?.querySelector('.task-result-cover');return !!cover&&cover===partnerResultCover&&partnerResultOwner===state.me?.user?.id;}
 function renderPartnerResult(result,options,signature=null){partnerResultWaitHint=null;partnerResultReturnSignature=signature;renderTaskResultModal(result,options);partnerResultCover=document.getElementById('modal-root')?.querySelector('.task-result-cover')||null;partnerResultOwner=state.me?.user?.id;return !!partnerResultCover;}
@@ -863,14 +864,14 @@ function markApprovalPopupSeen(id){
 }
 async function checkApprovedTaskPopups(historySnapshot=null){
  if(new URLSearchParams(location.search).has('link_return'))return;
- if(approvalPopupChecking||state.me?.user?.role!=='member'||document.visibilityState==='hidden')return;
+ if(approvalPopupChecking||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||taskReceiptDisplayOwner?.user===state.me.user.id)return;
  if(readPartnerReturn(state.me.user.id))return; // dedicated return owns the result first
  if(document.getElementById('modal-root')?.children.length&&!(ownedPartnerCover()&&(partnerResultPendingId||partnerResultWaitHint)))return;
  approvalPopupChecking=true;
  const userId=state.me.user.id;
  try{
   const history=historySnapshot??await sharedNoticeRead('/api/history');
-  if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||readPartnerReturn(userId))return;
+  if(state.me?.user?.id!==userId||state.me?.user?.role!=='member'||document.visibilityState==='hidden'||readPartnerReturn(userId)||taskReceiptDisplayOwner?.user===userId)return;
   reconcileShownPartnerHints(history,userId);
   const seen=approvalPopupSeen();
   if(document.getElementById('modal-root')?.children.length){
@@ -1039,6 +1040,7 @@ function checkPartnerReturnAfterRender(current){
  setTimeout(check,250);
 }
 function resumePartnerReturn(){
+ if(new URLSearchParams(location.search).has('link_return')||taskReceiptDisplayOwner?.user===state.me?.user?.id&&taskReceiptDisplayOwner)return;
  const modal=document.getElementById('modal-root');
  if(!modal||document.hidden)return;
  if(readPartnerReturn(state.me?.user?.id))checkPartnerReturnAfterRender(()=>document.getElementById('modal-root')===modal);
@@ -1788,7 +1790,7 @@ function stopPartnerCooldownTimer(){stopPartnerCooldown?.();stopPartnerCooldown=
 function startPartnerCooldownTimer(root,current){
  stopPartnerCooldownTimer();
  if(state.taskFilter!=='link'||!root.querySelector('[data-partner-cooldown]'))return;
- let stopped=false,busy=false,lastRequest=-Infinity;
+ let stopped=false,busy=false,lastRequest=-Infinity,failures=0;
  const active=()=>!stopped&&current()&&state.view==='tasks'&&state.taskFilter==='link'&&state.me?.user?.role==='member';
  const stop=()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
  async function tick(){
@@ -1804,12 +1806,13 @@ function startPartnerCooldownTimer(root,current){
    if(node.textContent!==text)node.textContent=text;
    if(!seconds)expired=true;
   }
-  if(!expired||busy||at-lastRequest<10000)return;
+  if(!expired||busy||at-lastRequest<Math.min(60000,10000*2**failures))return;
   busy=true;lastRequest=at;
   try{
    const result=await api('/api/pubcrypto/list');
    if(!active())return;
    if(!result||typeof result.enabled!=='boolean'||result.enabled&&!Array.isArray(result.tasks))throw Error('Invalid catalog');
+   failures=0;
    const fresh=new Map((result.enabled?result.tasks:[]).map(t=>{const card=partnerLinkCard(t);return [card.id,card];}));
    const replacements=new Map();
    for(const el of root.querySelectorAll('[data-partner-task]')){
@@ -1826,10 +1829,11 @@ function startPartnerCooldownTimer(root,current){
    if(!root.querySelector('[data-partner-cooldown]'))stop();
   }catch{
    if(active()){
+    failures++;
     for(const node of root.querySelectorAll('[data-partner-cooldown]')){
-     node.textContent='Chưa cập nhật được lượt. Vui lòng thử tải lại.';
+     node.textContent=failures<3?'Đang kiểm tra lượt…':'Chưa cập nhật được lượt. Vui lòng thử tải lại.';
     }
-    stop(); // No background retry storm on rate limits or network failures.
+    if(failures>=3)stop(); // Bounded retry; never unlock without a fresh provider result.
    }
   }finally{busy=false;}
  }
@@ -4026,16 +4030,23 @@ app.addEventListener('submit',async e=>{
     state.taskEdit=null;toast('Đã lưu nhiệm vụ vào cơ sở dữ liệu.');await navigate('admin-tasks');
   }
   if(kind==='task-claim'){
-    const a=state.attempt;
+    const a=state.attempt,receiptUser=state.me?.user?.id;
     if(!a)throw new Error('Phiên nhiệm vụ không còn.');
     const photo=a.category==='app'&&!a.app_no_photo&&!a.app_simple_confirmation?await shrinkAppProof(b.photo):'';
     const r=await api('/api/tasks/'+encodeURIComponent(a.taskId)+'/submit','POST',{
       attempt_id:a.attempt_id,answer:b.answer,evidence:b.evidence||'',...(a.category==='app'?{photo}:{}) });
-    state.attempt=null;document.getElementById('modal-root').innerHTML='';
-    const receiptKey=r.id?(r.status==='pending'?'pending:'+r.id:String(r.id)):null;
-    const alreadyShown=receiptKey&&approvalPopupSeen().has(receiptKey);
-    if(receiptKey&&!alreadyShown)markApprovalPopupSeen(receiptKey);
-    await afterAction('tasks');if(!alreadyShown)renderTaskResultModal(r);
+    if(!receiptUser||state.me?.user?.id!==receiptUser)return;
+    const owner={user:receiptUser};taskReceiptDisplayOwner=owner;
+    try{
+     state.attempt=null;const root=document.getElementById('modal-root');if(root)root.innerHTML='';
+     const receiptKey=r.id?(r.status==='pending'?'pending:'+r.id:String(r.id)):null;
+     await afterAction('tasks');
+     if(state.me?.user?.id!==receiptUser||state.me?.user?.role!=='member'||!document.getElementById('modal-root'))return;
+     if(!receiptKey||!approvalPopupSeen().has(receiptKey)){
+      renderTaskResultModal(r);
+      if(receiptKey&&document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen(receiptKey);
+     }
+    }finally{if(taskReceiptDisplayOwner===owner)taskReceiptDisplayOwner=null;}
   }
  }catch(err){
    if(err.account_status==='suspended'){
