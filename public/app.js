@@ -243,7 +243,7 @@ function inlineToast(anchor,msg,bad=false){
  const copy=document.createElement('span');copy.textContent=String(msg);notice.append(icon,copy);
  const close=document.createElement('button');close.type='button';close.className='tl-inline-close';close.setAttribute('aria-label','Đóng thông báo');close.textContent='×';close.addEventListener('click',()=>notice.remove());notice.append(close);
  if(slot){slot.append(notice);return;}
- if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.cards-admin-actions,.admin-record-actions,.shop-direct-fields,.shop-order-paste-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
+ if(target?.isConnected&&target!==scope){const row=target.closest('.form-row,.actions,.btn-row,.cards-admin-actions,.admin-record-actions,.admin-bank-line,.shop-direct-fields,.shop-order-paste-row');const place=row&&scope.contains(row)?row:target;place.insertAdjacentElement('afterend',notice);}else scope.prepend(notice);
 }
 function toast(msg,bad=false){inlineToast(null,msg,bad);}
 
@@ -3671,7 +3671,7 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    }finally{if(el.isConnected)el.disabled=false;}
    return;
   }
-  if(act==='copy'){await navigator.clipboard.writeText(el.dataset.value);toast('Đã sao chép liên kết.');return;}
+  if(act==='copy'){await navigator.clipboard.writeText(el.dataset.value);toast(el.closest('.admin-bank-line')?'Đã sao chép số tài khoản.':'Đã sao chép liên kết.');return;}
   if(act==='review-check-view'){
     if(el.disabled)return;const output=el.closest('.review-view-compact')?.querySelector('[data-review-view-result]');if(!output)return;
     el.disabled=true;output.textContent='Đang kiểm tra View…';
