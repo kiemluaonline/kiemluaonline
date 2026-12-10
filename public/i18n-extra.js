@@ -471,6 +471,7 @@ window.TramExtraTranslations = {
   "Không nhận được phản hồi máy chủ.": "Server tsis xa lus teb.",
   "Thao tác thất bại.": "Ua tsis tiav.",
   "Đã sao chép liên kết.": "Luam link lawm.",
+  "Đã sao chép số tài khoản.": "Luam tus lej nyiaj hauv txhab nyiaj lawm.",
   "Đã sao chép địa chỉ IP.": "Luam IP lawm.",
   "Điểm danh thành công.": "Kos npe tiav lawm.",
   "Cài đặt đã được lưu.": "Khaws kev teeb tsa lawm.",
