@@ -167,10 +167,11 @@ i18n.setLanguage('hmn');
 for(const value of ['BBMKTS','test@example.org','https://example.org','123456789','Họ tên thành viên tùy ý','1.200 Lúa'])assert.equal(i18n.translateLabel(value),value);
 for(const filename of ['index.html','terms.html','privacy.html']){
  const html=read(filename);
- assert.match(html,/\/i18n-extra\.js\?v=20261207-race-history/);
+ assert.match(html,filename==='index.html'?/\/i18n-extra\.js\?v=20261210-bank-copy/:/\/i18n-extra\.js\?v=20261207-race-history/);
  assert.match(html,/\/i18n\.js\?v=20261208-perf-safe/);
 }
 
+assert.equal(i18n.translateLabel('Đã sao chép số tài khoản.'),'Luam tus lej nyiaj hauv txhab nyiaj lawm.');
 console.log('PASS: Hmoob race, overview, counters, accessibility and refreshed cache.');
 
 for(const label of ['Đọc kỹ trước khi bắt đầu','QUY TẮC BẮT BUỘC','Không dùng VPN, proxy hay trình duyệt ẩn danh khi làm nhiệm vụ.','Xác minh bảo mật','Đang tìm IPv4…','Đã hủy xác minh. Chưa tính lượt.','Từ chối yêu cầu rút tiền này? Toàn bộ Lúa và phí sẽ được hoàn lại cho thành viên.','Bạn ĐÃ đối soát nguồn thu hợp lệ? Chỉ quay về trang đích KHÔNG chứng minh bên rút gọn đã tính tiền.','Đã xử lý bằng chứng.'])assert.notEqual(i18n.translateLabel(label),label);
