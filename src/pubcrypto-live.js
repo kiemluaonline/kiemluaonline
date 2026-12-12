@@ -104,9 +104,11 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
   const key='pubcrypto_tx:'+b.id,x=parse(await read(env,key));
   if(!x||x.test!==0||typeof x.user!=='string'||typeof x.sub!=='string'||amount(x.amount)!==x.amount)fail(404,'Không tìm thấy giao dịch.');
   if(x.status===b.status)return json({ok:true,status:x.status,duplicate:true});
-  if((x.reported_status??x.status)!==b.status||!(x.status===0||(x.status===1&&b.status===2)))fail(409,'Trạng thái đã thay đổi hoặc chưa đủ điều kiện đối soát.');
+  const reported=x.reported_status??x.status;
+  const manualPending=b.manual_pending===true&&x.status===0&&reported===0;
+  if(!manualPending&&(reported!==b.status||!(x.status===0||(x.status===1&&b.status===2))))fail(409,'Trạng thái đã thay đổi hoặc chưa đủ điều kiện đối soát.');
   const same="key=? AND json_extract(value,'$.sub')=? AND json_extract(value,'$.user')=? AND json_extract(value,'$.amount')=? AND json_extract(value,'$.test')=0 AND json_extract(value,'$.status')=? AND COALESCE(json_extract(value,'$.reported_status'),json_extract(value,'$.status'))=?";
-  const args=[key,x.sub,x.user,x.amount,x.status,b.status],writes=[];
+  const args=[key,x.sub,x.user,x.amount,x.status,reported],writes=[];
   if(b.status===1&&x.amount>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,?,?,'Admin đối soát PubCrypto','pubcrypto_task',? FROM settings WHERE "+same+" ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-credit:'+b.id,x.user,x.amount,b.id,...args));
   if(b.status===2&&x.status===1&&x.amount>0)writes.push(env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,w.user_id,-w.amount,'Thu hồi thưởng PubCrypto đã đối soát','pubcrypto_chargeback',? FROM wallet_entries w WHERE w.id=? AND w.user_id=? AND w.amount=? AND EXISTS(SELECT 1 FROM settings WHERE "+same+") ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind('pubcrypto-chargeback:'+b.id,b.id,'pubcrypto-credit:'+b.id,x.user,x.amount,...args));
   const ledgerRequired=x.amount>0&&(b.status===1||x.status===1);
