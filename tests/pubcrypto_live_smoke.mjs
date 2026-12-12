@@ -95,7 +95,30 @@ await auto('LEGACY',1);assert.equal(balance(),before+400);await auto('LEGACY',2)
 await auto('TESTNEW',1,'0',testSubject);assert.equal(balance(),before+200);
 assert.equal((await pubcryptoLive(req(config),env,deps)).auto_connected,true);
 assert.equal((await pubcryptoMemberHistory(env,'member1')).some(x=>x.id==='pubcrypto:TESTNEW'),false);
+// Manual pending review reuses existing atomic ledger and final-rejection rules.
+const manualPending=(id,status)=>pubcryptoLive(req('/api/admin/pubcrypto/reconcile','POST'),env,{...deps,readBody:async()=>({id,status,confirm:'PROVIDER_DASHBOARD_VERIFIED',manual_pending:true})});
+const manualBase=balance();
+await auto('MANUAL_PENDING_APPROVE',0);
+await assert.rejects(reconcile('MANUAL_PENDING_APPROVE',1),/Trạng thái/);
+role='member';await assert.rejects(manualPending('MANUAL_PENDING_APPROVE',1),/Expected values/);role='admin';
+await Promise.all([manualPending('MANUAL_PENDING_APPROVE',1),manualPending('MANUAL_PENDING_APPROVE',1)]);
+assert.equal(balance(),manualBase+200);
+let manualRow=(await pubcryptoMemberHistory(env,'member1')).find(x=>x.id==='pubcrypto:MANUAL_PENDING_APPROVE');
+assert.equal(manualRow.status,'approved');
+assert.equal(JSON.parse(sql.prepare("SELECT value FROM settings WHERE key='pubcrypto_tx:MANUAL_PENDING_APPROVE'").get().value).reported_status,0);
+await auto('MANUAL_PENDING_APPROVE',1);assert.equal(balance(),manualBase+200);
+await auto('MANUAL_PENDING_APPROVE',2);assert.equal(balance(),manualBase);
+await auto('MANUAL_PENDING_REJECT',0);await manualPending('MANUAL_PENDING_REJECT',2);await manualPending('MANUAL_PENDING_REJECT',2);
+assert.equal(balance(),manualBase);
+await auto('MANUAL_PENDING_REJECT',1);assert.equal(balance(),manualBase);
+assert.equal((await pubcryptoMemberHistory(env,'member1')).find(x=>x.id==='pubcrypto:MANUAL_PENDING_REJECT').status,'rejected');
+await auto('MANUAL_PENDING_RACE',0);await auto('MANUAL_PENDING_RACE',1);
+await assert.rejects(manualPending('MANUAL_PENDING_RACE',2),/Trạng thái/);
+await auto('MANUAL_PENDING_RACE',2);assert.equal(balance(),manualBase);
 const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+assert.match(client,/data-manual-pending="1">Duyệt thủ công/);
+assert.match(client,/data-manual-pending="1">Từ chối/);
+
 const cardCode=client.slice(client.indexOf('function renderMemberTaskCard('),client.indexOf('async function tasks(){'));
 const ui=new Function('esc','fmt','chip',cardCode+'\nreturn {renderMemberTaskCard,partnerLinkCard,compareMemberTasks,availableLinkTaskLabel};')(String,String,String);
 assert.equal(l.tasks[0].total,2);assert.equal(l.tasks[0].used,1);
