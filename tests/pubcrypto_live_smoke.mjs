@@ -237,8 +237,8 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  assert.equal(shown.length,4);for(let i=0;i<4;i++)await timers.shift().fn();
  await Promise.resolve();await Promise.resolve();assert.equal(shown.length,4);assert.ok(cover);
  history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
- history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,4);assert.equal(refreshes,1,'Expired return hints must not replay later approvals.');
- cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,5);assert.equal(shown[4].r.status,'approved');assert.equal(refreshes,2,'Only the matching currently-open return popup may be upgraded.');
+ cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,5);
 }
 assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
 assert.match(client,/partnerWaiting\?'Đang chờ xác nhận kết quả/);
