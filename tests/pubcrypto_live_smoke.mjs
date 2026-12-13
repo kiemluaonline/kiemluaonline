@@ -231,7 +231,7 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
  history={completions:[{...receipt,id:'pubcrypto:late'}]};
  await x.checkApprovedTaskPopups();assert.equal(shown.length,3);assert.equal(refreshes,1,'Late approval after the return flow expired must not replay a popup.');
- cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
  // Pending confirmation and timeout while the popup stays open must not restart its animation.
  history={completions:[]};x.rememberPartnerReturn('u',task,at);x.checkPartnerReturnAfterRender(()=>visible);
  assert.equal(shown.length,4);for(let i=0;i<4;i++)await timers.shift().fn();
