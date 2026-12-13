@@ -897,21 +897,10 @@ async function checkApprovedTaskPopups(historySnapshot=null){
    else if(renderPartnerResult({status:'approved',reward:final.reward},{})){markApprovalPopupSeen(key);refreshMe().catch(()=>{});}
    return;
   }
-  const pending=(history.completions||[]).filter(c=>c.status==='pending'&&String(c.id).startsWith('pubcrypto:')&&!seen.has('pending:'+c.id))
-   .sort((a,b)=>noticeDate(b.created_at)-noticeDate(a.created_at))[0];
-  if(pending){
-   if(renderPartnerResult({status:'pending',reward:pending.reward},{partnerPending:true})){partnerResultPendingId=String(pending.id);markApprovalPopupSeen('pending:'+pending.id);}
-   return;
-  }
-  const approved=(history.completions||[]).filter(c=>c.status==='approved'&&c.reviewed_at)
-   .sort((a,b)=>Number(String(b.id).startsWith('pubcrypto:'))-Number(String(a.id).startsWith('pubcrypto:'))||(String(a.id).startsWith('pubcrypto:')&&String(b.id).startsWith('pubcrypto:')?noticeDate(b.reviewed_at)-noticeDate(a.reviewed_at):noticeDate(a.reviewed_at)-noticeDate(b.reviewed_at)));
-  const next=approved.find(c=>!seen.has(String(c.id)));
-  if(next){
-   // Đánh dấu khi popup thực sự được hiển thị, không đánh dấu trước khi tải dữ liệu.
-   renderTaskResultModal({status:'approved',reward:next.reward});
-   if(document.getElementById('modal-root')?.querySelector('.task-result-cover'))markApprovalPopupSeen(next.id);
-   refreshMe().catch(()=>{});
-  }
+  // Không phát lại popup từ lịch sử khi mở/tải lại website.
+  // Popup thường chỉ hiện ngay trong phản hồi gửi nhiệm vụ.
+  // PubCrypto chỉ được cập nhật ở nhánh xử lý popup chờ đang mở phía trên.
+  return;
  }catch{/* Mất mạng không làm gián đoạn trang; thử lại lần sau. */}
  finally{approvalPopupChecking=false;}
 }

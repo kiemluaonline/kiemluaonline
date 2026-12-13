@@ -145,8 +145,7 @@ assert.match(client,/partner\.tasks\.map\(partnerLinkCard\)/);assert.match(clien
 assert.doesNotMatch(client,/function partnerLinkHistory|Lịch sử Link qua đối tác/);
 console.log('PASS: explicit pilot activation without Test, old callbacks manual-only, new private callbacks automatic, duplicate and reversal handling, history retained.');
 
-// Pending notifications reuse the existing history read, remain separate from approval,
-// and never make a wallet request. Use fake data and a fake browser only.
+// Historical pending/approved rows must never replay a blocking popup on page load.
 {
  const code=client.slice(client.indexOf("const TASK_APPROVAL_SEEN_PREFIX="),client.indexOf("let adminBellSequence="));
  const storage=new Map(),shown=[],state={me:{user:{id:'member1',role:'member'}}};
@@ -157,14 +156,14 @@ console.log('PASS: explicit pilot activation without Test, old callbacks manual-
  const fixture={id:'pubcrypto:pending1',status:'pending',reward:400,created_at:'2026-12-08T00:00:00Z'};
  entries=[{...fixture,id:'native-pending'},{...fixture,id:'pubcrypto:rejected',status:'rejected'},fixture];
  busy=true;await check();assert.equal(reads,0);busy=false;
- await check();assert.deepEqual(shown[0],{r:{status:'pending',reward:400},o:{partnerPending:true}});assert.equal(refreshes,0);
- cover=false;await check();assert.equal(shown.length,1);
- entries=[{...fixture,status:'approved',reviewed_at:'2026-12-08T00:01:00Z'}];await check();assert.deepEqual(shown[1].r,{status:'approved',reward:400});assert.equal(refreshes,1);
- cover=false;await check();assert.equal(shown.length,2);
- state.me.user.id='member2';entries=[fixture];await check();assert.equal(shown.length,3);
- cover=false;document.visibilityState='hidden';await check();assert.equal(shown.length,3);
+ await check();assert.equal(reads,1);assert.equal(shown.length,0);assert.equal(refreshes,0);
+ cover=false;await check();assert.equal(shown.length,0);
+ entries=[{...fixture,status:'approved',reviewed_at:'2026-12-08T00:01:00Z'}];await check();assert.equal(shown.length,0);assert.equal(refreshes,0);
+ cover=false;await check();assert.equal(shown.length,0);
+ state.me.user.id='member2';entries=[fixture];await check();assert.equal(shown.length,0);
+ cover=false;document.visibilityState='hidden';await check();assert.equal(shown.length,0);
 }
-console.log('PASS: shared pending popup only for actual PubCrypto pending history, separate approval notification, account isolation, no repeated pending popup or extra wallet refresh.');
+console.log('PASS: historical task pending/approval records never replay blocking result popups on page load; direct completion and dedicated return flows remain separate.');
 
 // Only a real provider cooldown expiry triggers catalog refresh. No API call
 // for every tick; no unlocking until the provider returns an available task.
@@ -231,15 +230,15 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  history={completions:[{...receipt,id:'pubcrypto:late',status:'pending'}]};
  await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
  history={completions:[{...receipt,id:'pubcrypto:late'}]};
- await x.checkApprovedTaskPopups();assert.equal(shown.length,4);assert.equal(shown[3].r.status,'approved');assert.equal(refreshes,2);
- cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ await x.checkApprovedTaskPopups();assert.equal(shown.length,3);assert.equal(refreshes,1,'Late approval after the return flow expired must not replay a popup.');
+ cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
  // Pending confirmation and timeout while the popup stays open must not restart its animation.
  history={completions:[]};x.rememberPartnerReturn('u',task,at);x.checkPartnerReturnAfterRender(()=>visible);
- assert.equal(shown.length,5);for(let i=0;i<4;i++)await timers.shift().fn();
- await Promise.resolve();await Promise.resolve();assert.equal(shown.length,5);assert.ok(cover);
- history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,5);
- history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,6);assert.equal(shown[5].r.status,'approved');assert.equal(refreshes,3);
- cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,6);
+ assert.equal(shown.length,4);for(let i=0;i<4;i++)await timers.shift().fn();
+ await Promise.resolve();await Promise.resolve();assert.equal(shown.length,4);assert.ok(cover);
+ history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,5);assert.equal(shown[4].r.status,'approved');assert.equal(refreshes,2,'Only the matching currently-open return popup may be upgraded.');
+ cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,5);
 }
 assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
 assert.match(client,/partnerWaiting\?'Đang chờ xác nhận kết quả/);
