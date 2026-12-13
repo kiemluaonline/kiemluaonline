@@ -12,18 +12,20 @@ function randomCode(){
 // Both keys are written in one SQLite statement. A primary-key collision on
 // either the request ID or the shared code key inserts neither row; retry with
 // a fresh cryptographically-random five-digit code.
-async function allocate(db,kind,id){
- const idKey=key(kind,id);
+function allocate(db,kind,id){
+ const idKey=key(kind,id),code=randomCode(),codeKey=CODE_PREFIX+code;
+ return db.prepare(`WITH candidate(id_key,code_key,code) AS (VALUES(?,?,?))
+   INSERT INTO settings(key,value)
+   SELECT id_key,code FROM candidate
+     WHERE NOT EXISTS(SELECT 1 FROM settings WHERE key IN (id_key,code_key))
+   UNION ALL
+   SELECT code_key,id_key FROM candidate
+     WHERE NOT EXISTS(SELECT 1 FROM settings WHERE key IN (id_key,code_key))`)
+  .bind(idKey,codeKey,code);
+}
+async function allocateOne(db,kind,id){
  for(let attempt=0;attempt<100;attempt++){
-  const code=randomCode(),codeKey=CODE_PREFIX+code;
-  const result=await db.prepare(`WITH candidate(id_key,code_key,code) AS (VALUES(?,?,?))
-    INSERT INTO settings(key,value)
-    SELECT id_key,code FROM candidate
-      WHERE NOT EXISTS(SELECT 1 FROM settings WHERE key IN (id_key,code_key))
-    UNION ALL
-    SELECT code_key,id_key FROM candidate
-      WHERE NOT EXISTS(SELECT 1 FROM settings WHERE key IN (id_key,code_key))`)
-   .bind(idKey,codeKey,code).run();
+  const result=await allocate(db,kind,id).run();
   if(Number(result.meta?.changes)===2)return;
   // Another request may have allocated this same ID concurrently.
   if((await lookup(db,kind,[id])).has(id))return;
@@ -48,8 +50,16 @@ export async function payoutReferences(env,kind,ids){
  try{
   refs=await lookup(env.DB,kind,unique);
   const missing=unique.filter(id=>!refs.has(id));
-  for(const missingId of missing)await allocate(env.DB,kind,missingId);
-  if(missing.length)for(const [id,code] of await lookup(env.DB,kind,missing))refs.set(id,code);
+  for(let i=0;i<missing.length;i+=40){
+   const chunk=missing.slice(i,i+40);
+   await env.DB.batch(chunk.map(id=>allocate(env.DB,kind,id)));
+   const resolved=await lookup(env.DB,kind,chunk);
+   for(const [id,code] of resolved)refs.set(id,code);
+   // Retry only rare random-code collisions or concurrent allocations not
+   // visible to the first lookup; normal backfills remain batched.
+   for(const id of chunk)if(!refs.has(id))await allocateOne(env.DB,kind,id);
+   for(const [id,code] of await lookup(env.DB,kind,chunk))refs.set(id,code);
+  }
  }catch{}
  for(const id of unique)if(!refs.has(id))refs.set(id,legacy(id));
  return refs;
