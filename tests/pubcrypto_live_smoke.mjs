@@ -230,15 +230,15 @@ console.log('PASS: local cooldown countdown, one catalog read at expiry, authori
  history={completions:[{...receipt,id:'pubcrypto:late',status:'pending'}]};
  await x.checkApprovedTaskPopups();assert.equal(shown.length,3);
  history={completions:[{...receipt,id:'pubcrypto:late'}]};
- await x.checkApprovedTaskPopups();assert.equal(shown.length,4);assert.equal(shown[3].r.status,'approved');assert.equal(refreshes,2);
+ await x.checkApprovedTaskPopups();assert.equal(shown.length,3);assert.equal(refreshes,1,'Late approval after the return flow expired must not replay a popup.');
  cover=null;x=make();await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
  // Pending confirmation and timeout while the popup stays open must not restart its animation.
  history={completions:[]};x.rememberPartnerReturn('u',task,at);x.checkPartnerReturnAfterRender(()=>visible);
- assert.equal(shown.length,5);for(let i=0;i<4;i++)await timers.shift().fn();
- await Promise.resolve();await Promise.resolve();assert.equal(shown.length,5);assert.ok(cover);
- history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,5);
- history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,6);assert.equal(shown[5].r.status,'approved');assert.equal(refreshes,3);
- cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,6);
+ assert.equal(shown.length,4);for(let i=0;i<4;i++)await timers.shift().fn();
+ await Promise.resolve();await Promise.resolve();assert.equal(shown.length,4);assert.ok(cover);
+ history={completions:[{...receipt,id:'pubcrypto:last',status:'pending'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
+ history={completions:[{...receipt,id:'pubcrypto:last'}]};await x.checkApprovedTaskPopups();assert.equal(shown.length,4);assert.equal(refreshes,1,'Expired return hints must not replay later approvals.');
+ cover=null;await x.checkApprovedTaskPopups();assert.equal(shown.length,4);
 }
 assert.match(client,/rememberPartnerReturn\(account,partner,result\.issued_at\)/);
 assert.match(client,/partnerWaiting\?'Đang chờ xác nhận kết quả/);
