@@ -10,7 +10,9 @@ class Stmt{
  async all(){return {results:db.prepare(this.sql).all(...this.args)};}
  async run(){return {meta:{changes:db.prepare(this.sql).run(...this.args).changes}};}
 }
-const env={DB:{prepare:s=>new Stmt(s)}};
+const env={DB:{prepare:s=>new Stmt(s),async batch(stmts){
+ db.exec('BEGIN');try{const r=[];for(const s of stmts)r.push(await s.run());db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}
+}}};
 const bankCode=await payoutReference(env,'bank','old-uuid');
 assert.match(bankCode,/^#\d{5}$/);
 assert.equal(await payoutReference(env,'bank','old-uuid'),bankCode);
@@ -24,7 +26,7 @@ assert.match(refs.get('a'),/^#\d{5}$/);
 assert.match(refs.get('b'),/^#\d{5}$/);
 assert.notEqual(refs.get('a'),refs.get('b'));
 assert.equal((await attachPayoutReferences(env,'card',[{id:'b',status:'paid'}]))[0].public_code,refs.get('b'));
-assert.equal(db.prepare("SELECT COUNT(*) n FROM settings").get().n,10);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM settings").get().n,8);
 // Existing permanent public references remain unchanged after the allocator change.
 db.prepare('INSERT INTO settings VALUES(?,?)').run('payout_ref_id:bank:legacy-existing','00123');
 db.prepare('INSERT INTO settings VALUES(?,?)').run('payout_ref_code:00123','payout_ref_id:bank:legacy-existing');
