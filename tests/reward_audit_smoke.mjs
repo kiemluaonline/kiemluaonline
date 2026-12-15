@@ -98,6 +98,36 @@ assert.equal(after.totals.recovered_lua,230);
 assert.equal(after.totals.unadjusted_lua,40);
 assert.equal(sql.prepare("SELECT COUNT(*) n FROM risk_events WHERE event_type='admin_reward_recovery'").get().n,3);
 
+sql.prepare("INSERT INTO users(id,name,email,role,status) VALUES(?,?,?,?,?)").run('member-3','Thành viên Ba','three@example.com','member','active');
+sql.prepare("INSERT INTO tasks(id,title,category) VALUES(?,?,?)").run('task-top-a','TrafficTop A','link');
+sql.prepare("INSERT INTO tasks(id,title,category) VALUES(?,?,?)").run('task-top-b','TrafficTop B','link');
+sql.prepare("INSERT INTO task_completions(id,user_id,task_id,status,reward,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?)").run('completion-top-a','member-3','task-top-a','approved',100,'2026-12-15 06:00:00','2026-12-15 06:02:00');
+sql.prepare("INSERT INTO task_completions(id,user_id,task_id,status,reward,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?)").run('completion-top-b','member-3','task-top-b','approved',200,'2026-12-15 06:01:00','2026-12-15 06:03:00');
+sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_task:task-top-a','{"id":"traffictop"}');
+sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_task:task-top-b','{"id":"traffictop"}');
+sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_config:traffictop','{"name":"TrafficTop"}');
+sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('credit-top-a','member-3',100,'TrafficTop A','task','completion-top-a');
+sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('credit-top-b','member-3',200,'TrafficTop B','task','completion-top-b');
+sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('spent-member-3','member-3',-150,'Đã sử dụng Lúa','spend','spend-1');
+const bulkPreview=await call('GET','/api/admin/reward-audit/bulk-preview?source_id=traffictop');
+assert.equal(bulkPreview.records,2);
+assert.equal(bulkPreview.members,1);
+assert.equal(bulkPreview.credited_lua,300);
+assert.equal(bulkPreview.recoverable_lua,150);
+assert.equal(bulkPreview.eligible_records,2);
+assert.equal(bulkPreview.skipped_records,1);
+await assert.rejects(call('POST','/api/admin/reward-audit/recover-bulk',{
+ source_id:'traffictop',reason:'Đối soát đối tác không thanh toán đúng cam kết.',member_confirmed:false
+}),e=>e.status===409);
+const bulkResult=await call('POST','/api/admin/reward-audit/recover-bulk',{
+ source_id:'traffictop',reason:'Thành viên đã được thông báo và đồng ý điều chỉnh.',member_confirmed:true
+});
+assert.equal(bulkResult.adjusted_lua,150);
+assert.equal(bulkResult.adjusted_records,2);
+assert.equal(sql.prepare("SELECT SUM(amount) n FROM wallet_entries WHERE user_id='member-3'").get().n,0);
+assert.equal(sql.prepare("SELECT amount FROM wallet_entries WHERE id='credit-top-a'").get().amount,100);
+assert.equal(sql.prepare("SELECT amount FROM wallet_entries WHERE id='credit-top-b'").get().amount,200);
+assert.equal(sql.prepare("SELECT COUNT(*) n FROM wallet_entries WHERE user_id='member-3' AND reference_type='partner_reward_recovery'").get().n,2);
 role='member';
 await assert.rejects(call('GET','/api/admin/reward-audit'),e=>e.status===403);
 console.log('reward audit smoke tests passed');
