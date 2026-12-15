@@ -15,7 +15,7 @@ const db={
    first:async()=>sql.prepare(query).get(...args),
    all:async()=>({results:sql.prepare(query).all(...args)}),
    run:async()=>({meta:{changes:Number(sql.prepare(query).run(...args).changes)}}),
-   sync:()=>sql.prepare(query).run(...args)
+   sync:()=>({meta:{changes:Number(sql.prepare(query).run(...args).changes)}})
   };
  }}},
  async batch(statements){
