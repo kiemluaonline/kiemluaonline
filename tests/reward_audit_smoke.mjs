@@ -110,9 +110,9 @@ sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,
 sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('credit-top-b','member-3',200,'TrafficTop B','task','completion-top-b');
 sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('spent-member-3','member-3',-150,'Đã sử dụng Lúa','spend','spend-1');
 const bulkPreview=await call('GET','/api/admin/reward-audit/bulk-preview?source_id=traffictop');
-assert.equal(bulkPreview.records,2);
-assert.equal(bulkPreview.members,1);
-assert.equal(bulkPreview.credited_lua,300);
+assert.equal(bulkPreview.records,3);
+assert.equal(bulkPreview.members,2);
+assert.equal(bulkPreview.credited_lua,450);
 assert.equal(bulkPreview.recoverable_lua,150);
 assert.equal(bulkPreview.eligible_records,2);
 assert.equal(bulkPreview.skipped_records,1);
