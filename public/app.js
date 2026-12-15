@@ -1106,7 +1106,7 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-reward-audit','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
