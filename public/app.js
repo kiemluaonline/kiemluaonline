@@ -71,7 +71,7 @@ const app = document.getElementById('app');
 // Trang chủ được viết sẵn trong HTML để cả khách và công cụ tìm kiếm đọc được.
 const publicHomeHTML = app.innerHTML;
 function themeToggle(){return `<button type="button" class="theme-toggle" data-theme-toggle aria-label="Chế độ tối" aria-pressed="${window.TramTheme?.current==='dark'}" title="Đổi giao diện sáng / tối"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button>`;}
-const state = { meta: {}, me: null, googlePending: null, accountHold: null, view: 'overview', authMode: 'login', adminTasks: [], taskEdit: null, attempt: null, returnChallenge: null, pendingTaskRules: null, memberTasks: [], taskFilter:'link',adminTaskFilter:'link',adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1,adminReviewRetryOnly:false,fraudFilter:'serious',fraudSearch:'',shopCategory:'all',shopEdit:null,savedPayoutAccounts:[],savedManagerOpen:false,payoutMethod:'bank' };
+const state = { meta: {}, me: null, googlePending: null, accountHold: null, view: 'overview', authMode: 'login', adminTasks: [], taskEdit: null, attempt: null, returnChallenge: null, pendingTaskRules: null, memberTasks: [], taskFilter:'link',adminTaskFilter:'link',adminReviewFilter:'link',adminReviewStatus:'pending',adminReviewPage:1,adminReviewRetryOnly:false,rewardAuditSource:'',rewardAuditQuery:'',rewardAuditPage:1,fraudFilter:'serious',fraudSearch:'',shopCategory:'all',shopEdit:null,savedPayoutAccounts:[],savedManagerOpen:false,payoutMethod:'bank' };
 let paidRotationTimer=null,paidRefreshTimer=null;
 function stopPaidRotation(){
  if(paidRotationTimer!==null){clearInterval(paidRotationTimer);paidRotationTimer=null;}
@@ -166,7 +166,7 @@ const NAV = [
 ];
 const ADMIN_NAV = [
   ['admin-overview','◈','Tổng quan Admin'],['admin-tasks','▤','Quản lý nhiệm vụ'],['admin-shop','🛍️','Quản lý mua sắm'],['admin-shop-orders','📦','Duyệt đơn TikTok'],
-  ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],
+  ['admin-users','☻','Thành viên'],['admin-reviews','✓','Duyệt bằng chứng'],['admin-reward-audit','↻','Đối soát thưởng'],
   ['admin-withdrawals','⇢','Quản lý giao dịch'],['admin-security','♙','Chống gian lận'],
   ['admin-sources','↗','Nguồn API'],['admin-rules','▧','Nội quy & Chính sách'],['admin-settings','⚙','Cài đặt'],['profile','☻','Hồ sơ của tôi']
 ];
@@ -1106,7 +1106,7 @@ async function initGlobalPaidCard(userId){
 }
 function renderSidebarNav(nav,user){
  if(user.role==='admin'){
-  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
+  const groups=[['Tổng quan',['admin-overview']],['Xử lý yêu cầu',['admin-reviews','admin-reward-audit','admin-withdrawals','admin-shop-orders']],['Quản lý nhiệm vụ',['admin-tasks','admin-sources']],['Quản lý khác',['admin-users','admin-shop']],['Hệ thống',['admin-security','admin-rules','admin-settings','profile']]];
   return groups.map(([title,keys])=>`<div class="admin-nav-group"><div class="admin-nav-label">${esc(title)}</div>${keys.map(key=>{const item=nav.find(n=>n[0]===key);return item?`<button type="button" data-go="${key}" class="${state.view===key?'active':''}"><span class="symbol">${item[1]}</span><span>${esc(item[2])}</span></button>`:'';}).join('')}</div>`).join('');
  }
  return nav.map(([key,symbol,name])=>{
@@ -1427,7 +1427,7 @@ async function page(view){
  case 'overview':return overview();case 'tasks':return tasks();case 'race':return racePage();case 'race-link':return raceLinkPage();case 'race-app':return raceComingSoon('app');case 'race-shopping':return raceComingSoon('shopping');case 'shop':return shopPage({api,esc,dt,heading,state});case 'shop-orders':return shopOrdersPage({api,esc,heading,fmt,dt,state});case 'referrals':return referrals();
  case 'benefits':return benefits();case 'withdrawals':return memberPayoutPage();case 'history':return history();case 'member-rules':return memberRulesPage();case 'profile':return profile();
  case 'admin-overview':return adminOverview();case 'admin-tasks':return adminTasks();case 'admin-sources':return adminSources();case 'admin-shop':return adminShopPage({api,esc,dt,field,select,heading,state});case 'admin-shop-orders':return adminShopOrdersPage({api,esc,heading,fmt,dt});case 'admin-users':return adminUsers();
- case 'admin-reviews':return adminReviews();case 'admin-withdrawals':case 'admin-cards':return adminPayoutPage();
+ case 'admin-reviews':return adminReviews();case 'admin-reward-audit':return adminRewardAudit();case 'admin-withdrawals':case 'admin-cards':return adminPayoutPage();
  case 'admin-security':return adminSecurity();case 'admin-operations':return adminOperations();case 'admin-rules':return adminRulesPage();case 'admin-settings':return adminSettings();
  default:return empty('Trang chưa được cấu hình');
  }
@@ -2577,6 +2577,41 @@ async function adminReviews(){
  <div class="review-compact-actions">${c.partner_link?((c.status==='pending'&&c.reported_status===0)?`<div class="btn-row section"><button type="button" class="btn sm" data-action="pubcrypto-reconcile" data-id="${esc(c.trans_id)}" data-status="1" data-amount="${esc(c.reward)}" data-manual-pending="1">Duyệt thủ công</button><button type="button" class="btn danger sm" data-action="pubcrypto-reconcile" data-id="${esc(c.trans_id)}" data-status="2" data-amount="${esc(c.reward)}" data-manual-pending="1">Từ chối</button></div>`:(c.status==='pending'&&[1,2].includes(c.reported_status))||(c.status==='approved'&&c.reported_status===2)?`<button class="btn sm ${c.reported_status===2?'danger':''}" data-action="pubcrypto-reconcile" data-id="${esc(c.trans_id)}" data-status="${c.reported_status}" data-amount="${esc(c.reward)}">${c.reported_status===1?'Duyệt sau đối soát':'Xác nhận từ chối / thu hồi'}</button>`:'<p class="note">Hồ sơ đối tác được lưu để đối soát.</p>'):c.status==='pending'?`<div class="btn-row section"><button class="btn sm" data-action="review" data-colorsort="${c.evidence==='COLOR_SORT_NO_PHOTO_V1'?'1':'0'}" data-id="${esc(c.id)}" data-status="approved" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-fast-return="${String(c.evidence||'').includes('[LINK_RETURN_FAST_V1]')?'1':'0'}" data-risk-hold="${String(c.evidence||'').includes('[LINK_RISK_HOLD_V1]')?'1':'0'}">${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'Duyệt sau đối soát':'Duyệt'}</button><button class="btn danger sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-return-signal="${String(c.evidence||'').startsWith('[LINK_RETURN_V1]')?'1':'0'}" data-app="${c.category==='app'?'1':'0'}">${c.category==='app'?'Từ chối · Khóa lượt':'Từ chối'}</button>${c.category==='app'?`<button class="btn alt sm" data-action="review" data-id="${esc(c.id)}" data-status="rejected" data-app="1" data-retry="1">Từ chối · Cho làm lại</button>`:''}</div>`:`<div class="btn-row section">${c.status==='rejected'&&c.category==='app'&&!String(c.period_key||'').startsWith('app_retry_rejected:')?`<button class="btn alt sm" data-action="allow-app-retry" data-id="${esc(c.id)}">↻ Cho làm lại</button>`:''}${!retryOnly?`<button class="btn danger sm" data-action="erase-review-record" data-id="${esc(c.id)}" data-status="${status}" data-category="${category}">🗑 Xóa hồ sơ</button>`:''}</div>`}</div>
  </article>`).join('')}</div>`:empty('Không có nhiệm vụ '+statusLabels[status].toLowerCase(),'Chọn trạng thái khác hoặc tải lại danh sách.')}
  <div class="btn-row section"><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page-1}" ${page<=1?'disabled':''}>‹ Trang trước</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page+1}" ${page>=pages?'disabled':''}>Trang sau ›</button><button type="button" class="btn alt" data-action="admin-review-page" data-page="${page}">↻ Tải lại</button></div></section>`;
+}
+async function adminRewardAudit(){
+ const source=state.rewardAuditSource||'',query=state.rewardAuditQuery||'',page=Number(state.rewardAuditPage)||1;
+ const params=new URLSearchParams({page:String(page)});
+ if(source)params.set('source_id',source);
+ if(query)params.set('q',query);
+ const d=await api('/api/admin/reward-audit?'+params.toString());
+ const t=d.totals||{},pages=Number(d.pages)||1;
+ const stat=(label,value,sub)=>'<article class="card" style="padding:12px;min-width:0"><small class="muted">'+esc(label)+'</small><strong style="display:block;font-size:1.25rem;margin-top:5px">'+fmt(value)+'</strong><small class="muted">'+esc(sub)+'</small></article>';
+ const rows=(d.records||[]).map(x=>{
+  const remaining=Number(x.unadjusted_lua)||0,balance=Number(x.wallet_balance)||0,max=Number(x.max_adjustable_now)||0;
+  const action=max>0?'<button type="button" class="btn danger sm" data-action="reward-audit-adjust" data-kind="'+esc(x.kind)+'" data-record-id="'+esc(x.record_id)+'" data-remaining="'+remaining+'" data-balance="'+balance+'" data-max="'+max+'">Điều chỉnh / thu hồi</button>':remaining>0?'<span class="small muted">Chưa thể điều chỉnh · số dư ví không đủ</span>':'<span class="chip approved">Đã điều chỉnh đủ</span>';
+  return '<article class="review-compact-item">'+
+   '<div class="review-compact-top"><div class="review-person"><strong>'+esc(x.member_name||'Thành viên')+'</strong><small>'+esc(x.email||'')+'</small></div><div class="review-reward"><strong>'+fmt(x.credited_lua)+' Lúa</strong><span class="chip approved">Đã cộng vào ví</span></div></div>'+
+   '<div class="review-compact-meta"><strong>'+esc(x.source_name||'Nguồn chưa rõ')+' · '+esc(x.task_title||'Nhiệm vụ')+'</strong><span>'+esc(dt(x.credited_at))+'</span></div>'+
+   '<div class="small">Đã điều chỉnh: <strong>'+fmt(x.recovered_lua)+' Lúa</strong> · Còn chưa điều chỉnh theo khoản gốc: <strong>'+fmt(remaining)+' Lúa</strong></div>'+
+   '<div class="small muted">Số dư ví chung hiện tại: '+fmt(balance)+' Lúa · Mức tối đa theo số dư hiện tại cho khoản này: '+fmt(max)+' Lúa</div>'+
+   '<div class="review-compact-actions">'+action+'</div></article>';
+ }).join('');
+ return heading('Đối soát thưởng đối tác','Xem tài khoản nào đã được duyệt và số Lúa thực tế đã cộng, áp dụng cho nhiệm vụ thường và PubCrypto.')+
+  '<div class="callout section"><strong>Lưu ý trước khi điều chỉnh:</strong> Chỉ điều chỉnh khi thành viên đã được thông báo và có căn cứ hoặc thỏa thuận phù hợp. Ví Lúa hiện là số dư chung, không tách riêng Lúa còn lại theo từng nguồn; số dư hiển thị không chứng minh khoản Lúa nào còn nguyên từ nguồn đó. Hệ thống chỉ cho điều chỉnh từng khoản đã thực cộng, giới hạn theo khoản gốc chưa điều chỉnh và số dư hiện tại, không tạo số dư âm.</div>'+
+  '<div class="grid section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px">'+
+   stat('Hồ sơ đã cộng',t.records||0,'Số giao dịch thưởng thực tế')+
+   stat('Thành viên',t.members||0,'Có nhận ít nhất một khoản')+
+   stat('Tổng Lúa đã cộng',t.credited_lua||0,'Theo sổ ví gốc')+
+   stat('Đã điều chỉnh',t.recovered_lua||0,'Theo sổ điều chỉnh riêng')+
+   stat('Còn chưa điều chỉnh',t.unadjusted_lua||0,'Không đồng nghĩa còn trong ví')+
+  '</div>'+
+  '<section class="card section admin-reviews-panel"><form data-form="reward-audit-filter" class="review-task-filter">'+
+   '<div class="field"><label for="reward-audit-source">Lọc theo nguồn</label><select id="reward-audit-source" name="source_id"><option value="">Tất cả nguồn</option>'+((d.sources||[]).map(x=>'<option value="'+esc(x.source_id)+'" '+(source===x.source_id?'selected':'')+'>'+esc(x.source_name)+' ('+fmt(x.records)+')</option>').join(''))+'</select></div>'+
+   '<div class="field"><label for="reward-audit-query">Tìm thành viên hoặc nhiệm vụ</label><input id="reward-audit-query" name="q" value="'+esc(query)+'" placeholder="Tên, email hoặc tên nhiệm vụ"></div>'+
+   '<button type="submit" class="btn alt sm">Lọc đối soát</button></form>'+
+   '<p class="small muted">Đang hiển thị '+fmt(d.records?.length||0)+' / '+fmt(d.total||0)+' hồ sơ · Trang '+fmt(d.page||1)+'/'+fmt(pages)+'. Mỗi dòng là một khoản thưởng đã ghi vào ví.</p>'+
+   (rows?'<div class="review-compact-list">'+rows+'</div>':empty('Chưa có khoản thưởng phù hợp','Chọn nguồn khác hoặc xóa bộ lọc tìm kiếm.'))+
+   '<div class="btn-row section"><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+(page-1)+'" '+(page<=1?'disabled':'')+'>‹ Trang trước</button><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+(page+1)+'" '+(page>=pages?'disabled':'')+'>Trang sau ›</button><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+page+'">↻ Tải lại</button></div></section>';
 }
 async function adminPayoutPage(){
  const [bank,card]=await Promise.all([adminWithdrawals(),adminCardRedemptionsPage({api,esc,heading,dt})]);
@@ -3750,6 +3785,22 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    await navigate('admin-sources');return;
   }
   if(act==='admin-open-reviews'){state.adminReviewFilter=state.adminTaskFilter;state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
+  if(act==='reward-audit-page'){state.rewardAuditPage=Math.max(1,Math.min(1000000,Number(el.dataset.page)||1));await navigate('admin-reward-audit');return;}
+  if(act==='reward-audit-adjust'){
+   const remaining=Number(el.dataset.remaining)||0,balance=Number(el.dataset.balance)||0,max=Math.min(remaining,balance);
+   if(max<=0){toast('Khoản này hiện không đủ điều kiện điều chỉnh.',true);return;}
+   const amountText=await localizedPrompt('Nhập số Lúa muốn điều chỉnh. Tối đa '+fmt(max)+' Lúa cho khoản này: ',String(max));
+   if(amountText===null)return;
+   const amount=Number(String(amountText).trim());
+   if(!Number.isSafeInteger(amount)||amount<1||amount>max){toast('Số Lúa phải là số nguyên từ 1 đến '+fmt(max)+'.',true);return;}
+   const reason=await localizedPrompt('Ghi căn cứ hoặc thỏa thuận cụ thể với thành viên (tối thiểu 20 ký tự):','');
+   if(reason===null)return;
+   if(reason.trim().length<20){toast('Cần ghi căn cứ hoặc thỏa thuận ít nhất 20 ký tự.',true);return;}
+   if(!await localizedConfirm('Xác nhận rằng thành viên đã được thông báo và đồng ý với việc điều chỉnh này, hoặc có căn cứ/điều khoản phù hợp. '+fmt(amount)+' Lúa sẽ bị trừ từ SỐ DƯ VÍ CHUNG của thành viên, không riêng Lúa từ nguồn này. Tiếp tục?'))return;
+   const result=await api('/api/admin/reward-audit/recover','POST',{kind:el.dataset.kind,id:el.dataset.recordId,amount,reason:reason.trim(),member_confirmed:true});
+   toast('Đã điều chỉnh '+fmt(result.amount)+' Lúa và lưu lịch sử đối soát.');
+   await navigate('admin-reward-audit');return;
+  }
   if(act==='admin-review-filter'){state.adminReviewFilter=['app','link','gmail','archive'].includes(el.dataset.filter)?el.dataset.filter:'link';state.adminReviewTask='';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-status'){state.adminReviewStatus=['pending','approved','rejected'].includes(el.dataset.status)?el.dataset.status:'pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-retry-only'){state.adminReviewRetryOnly=!state.adminReviewRetryOnly;state.adminReviewPage=1;await navigate('admin-reviews');return;}
@@ -3955,6 +4006,12 @@ app.addEventListener('submit',async e=>{
     }
     await afterAction('withdrawals');
     toast(saveError?'Yêu cầu rút đã gửi, nhưng chưa lưu được tài khoản: '+saveError:savedOk?'Đã gửi yêu cầu rút và lưu tài khoản nhận tiền mặc định.':r.message,!!saveError);
+  }
+  if(kind==='reward-audit-filter'){
+   state.rewardAuditSource=String(b.source_id||'').slice(0,80);
+   state.rewardAuditQuery=String(b.q||'').trim().slice(0,100);
+   state.rewardAuditPage=1;
+   await navigate('admin-reward-audit');return;
   }
   if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
