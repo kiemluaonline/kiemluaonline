@@ -3790,13 +3790,13 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    const source=state.rewardAuditSource||'';
    const preview=await api('/api/admin/reward-audit/bulk-preview'+(source?'?source_id='+encodeURIComponent(source):''));
    const scope=source?'nguồn đang chọn':'TẤT CẢ nguồn';
-   const summary='Phạm vi: '+scope+'\\nHồ sơ thưởng: '+fmt(preview.records)+'\\nThành viên: '+fmt(preview.members)+'\\nTổng Lúa đã cộng: '+fmt(preview.credited_lua)+'\\nĐã điều chỉnh trước đó: '+fmt(preview.recovered_lua)+'\\nCòn chưa điều chỉnh theo khoản gốc: '+fmt(preview.unadjusted_lua)+'\\n\\nTối đa có thể điều chỉnh theo số dư ví chung hiện tại: '+fmt(preview.recoverable_lua)+' Lúa\\nSố hồ sơ có thể điều chỉnh: '+fmt(preview.eligible_records)+'\\nHồ sơ sẽ còn thiếu/không đủ số dư: '+fmt(preview.skipped_records);
+   const summary='Phạm vi: '+scope+'\nHồ sơ thưởng: '+fmt(preview.records)+'\nThành viên: '+fmt(preview.members)+'\nTổng Lúa đã cộng: '+fmt(preview.credited_lua)+'\nĐã điều chỉnh trước đó: '+fmt(preview.recovered_lua)+'\nCòn chưa điều chỉnh theo khoản gốc: '+fmt(preview.unadjusted_lua)+'\n\nTối đa có thể điều chỉnh theo số dư ví chung hiện tại: '+fmt(preview.recoverable_lua)+' Lúa\nSố hồ sơ có thể điều chỉnh: '+fmt(preview.eligible_records)+'\nHồ sơ sẽ còn thiếu/không đủ số dư: '+fmt(preview.skipped_records);
    if(Number(preview.recoverable_lua)<=0){toast('Không có khoản nào đủ điều kiện điều chỉnh trong phạm vi này.',true);return;}
-   if(!await localizedConfirm(summary+'\\n\\nĐây chỉ là bản xem trước. Tiếp tục nhập căn cứ để xác nhận bước cuối?'))return;
+   if(!await localizedConfirm(summary+'\n\nĐây chỉ là bản xem trước. Tiếp tục nhập căn cứ để xác nhận bước cuối?'))return;
    const reason=await localizedPrompt('Nhập căn cứ hoặc thỏa thuận đã thông báo cho các thành viên (tối thiểu 20 ký tự):','');
    if(reason===null)return;
    if(reason.trim().length<20){toast('Cần ghi căn cứ hoặc thỏa thuận ít nhất 20 ký tự.',true);return;}
-   if(!await localizedConfirm('XÁC NHẬN THU HỒI HÀNG LOẠT\\n'+summary+'\\n\\nBạn xác nhận đã thông báo cho các thành viên bị ảnh hưởng và có căn cứ hoặc thỏa thuận phù hợp. Các khoản gốc sẽ được giữ nguyên; hệ thống ghi từng dòng điều chỉnh riêng. Tiếp tục?'))return;
+   if(!await localizedConfirm('XÁC NHẬN THU HỒI HÀNG LOẠT\n'+summary+'\n\nBạn xác nhận đã thông báo cho các thành viên bị ảnh hưởng và có căn cứ hoặc thỏa thuận phù hợp. Các khoản gốc sẽ được giữ nguyên; hệ thống ghi từng dòng điều chỉnh riêng. Tiếp tục?'))return;
    const result=await api('/api/admin/reward-audit/recover-bulk','POST',{source_id:source,reason:reason.trim(),member_confirmed:true});
    toast('Đã điều chỉnh '+fmt(result.adjusted_lua)+' Lúa ở '+fmt(result.adjusted_records)+' khoản. '+fmt(result.skipped_records)+' khoản chưa thể điều chỉnh.');
    await navigate('admin-reward-audit');return;
