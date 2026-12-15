@@ -25,6 +25,13 @@ async function cb(sub,trans,reward,status,url=cfg.postback_url,signature=null){
  return pubcryptoPostback(new Request(url,{method:'POST',body:form}),env,{...deps,md5});
 }
 const balance=()=>sql.prepare('SELECT COALESCE(SUM(amount),0) n FROM wallet_entries').get().n;
+// PubCrypto dashboard's signed connectivity probe is acknowledged without
+// creating a user transaction, settlement record, or wallet entry.
+assert.equal(await (await cb('test_member_1','TEST-fcd24ee6ba5b7d02','2000.00',1,cfg.auto_postback_url)).text(),'ok');
+assert.equal(balance(),0);
+assert.equal((await pubcryptoLive(req(config),env,deps)).auto_connected,false);
+await assert.rejects(cb('test_member_1','TEST-fcd24ee6ba5b7d02','2000.00',1,cfg.auto_postback_url,'0'.repeat(32)),/Invalid signature/);
+await assert.rejects(cb('test_member_1','BAD','2000.00',1,cfg.auto_postback_url),/Invalid fields/);
 await assert.rejects(cb(testSubject,'T','0',1,'https://nhiemvu.click/api/postback/pubcrypto'),/Invalid callback/);
 await assert.rejects(cb(testSubject,'T','0',1,cfg.postback_url,'0'.repeat(32)),/Invalid signature/);
 await assert.rejects(cb(testSubject,'T','200',1),/Unknown subject/);
