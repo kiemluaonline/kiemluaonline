@@ -105,7 +105,7 @@ sql.prepare("INSERT INTO task_completions(id,user_id,task_id,status,reward,creat
 sql.prepare("INSERT INTO task_completions(id,user_id,task_id,status,reward,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?)").run('completion-top-b','member-3','task-top-b','approved',200,'2026-12-15 06:01:00','2026-12-15 06:03:00');
 sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_task:task-top-a','{"id":"traffictop"}');
 sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_task:task-top-b','{"id":"traffictop"}');
-sql.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run('link_source_config:traffictop','{"name":"TrafficTop"}');
+sql.prepare("UPDATE settings SET value=? WHERE key=?").run('{"name":"TrafficTop"}','link_source_config:traffictop');
 sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('credit-top-a','member-3',100,'TrafficTop A','task','completion-top-a');
 sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('credit-top-b','member-3',200,'TrafficTop B','task','completion-top-b');
 sql.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) VALUES(?,?,?,?,?,?)").run('spent-member-3','member-3',-150,'Đã sử dụng Lúa','spend','spend-1');
