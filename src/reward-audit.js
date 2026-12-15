@@ -1,6 +1,6 @@
 // Admin-only audit and carefully gated adjustment of partner-funded task rewards.
 // Original task records and original wallet credits are never edited or deleted.
-const AUDIT_CTE = String.raw\`
+const AUDIT_CTE = String.raw`
 WITH native AS (
  SELECT
   'task' AS kind,
@@ -76,7 +76,7 @@ all_rows AS (
   MAX(0,MIN(credited_lua-recovered_lua,wallet_balance)) AS max_adjustable_now
  FROM partner
 )
-\`;
+`;
 const recordPattern=/^[A-Za-z0-9_.:-]{1,128}$/;
 const text=(v,max=500)=>typeof v==='string'?v.trim().slice(0,max):'';
 const positiveInt=v=>Number.isSafeInteger(Number(v))&&Number(v)>0&&Number(v)<=10000000?Number(v):0;
@@ -86,7 +86,7 @@ export async function rewardAuditAPI(req,env,{auth,readBody,fail,json,id}){
  const path=new URL(req.url).pathname;
  if(req.method==='GET'&&path==='/api/admin/reward-audit'){
   const u=new URL(req.url),pageRaw=u.searchParams.get('page')||'1',page=Number(pageRaw),pageSize=100;
-  if(!/^\\d+$/.test(pageRaw)||!Number.isSafeInteger(page)||page<1||page>1000000)fail(400,'Trang đối soát không hợp lệ.');
+  if(!/^\d+$/.test(pageRaw)||!Number.isSafeInteger(page)||page<1||page>1000000)fail(400,'Trang đối soát không hợp lệ.');
   const sourceId=text(u.searchParams.get('source_id'),80),query=text(u.searchParams.get('q'),100).toLocaleLowerCase('vi');
   const where=[],args=[];
   if(sourceId){where.push('source_id=?');args.push(sourceId);}
