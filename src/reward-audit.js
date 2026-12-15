@@ -173,7 +173,7 @@ export async function rewardAuditAPI(req,env,{auth,readBody,fail,json,id}){
   }
   return json({ok:true,source_id:sourceId||'',adjusted_lua:adjusted,adjusted_records:adjustedRecords,
    preview_recoverable_lua:recoverable,preview_eligible_records:eligibleRecords,
-   skipped_records:rows.length-adjustedRecords});
+   skipped_records:skipped+Math.max(0,eligibleRecords-adjustedRecords)});
  }
  if(req.method==='POST'&&path==='/api/admin/reward-audit/recover'){
   const b=await readBody(req),kind=b.kind,recordId=text(b.id,128),amount=positiveInt(b.amount),reason=text(b.reason,500);
