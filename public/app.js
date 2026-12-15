@@ -3785,6 +3785,22 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    await navigate('admin-sources');return;
   }
   if(act==='admin-open-reviews'){state.adminReviewFilter=state.adminTaskFilter;state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
+  if(act==='reward-audit-page'){state.rewardAuditPage=Math.max(1,Math.min(1000000,Number(el.dataset.page)||1));await navigate('admin-reward-audit');return;}
+  if(act==='reward-audit-adjust'){
+   const remaining=Number(el.dataset.remaining)||0,balance=Number(el.dataset.balance)||0,max=Math.min(remaining,balance);
+   if(max<=0){toast('Khoản này hiện không đủ điều kiện điều chỉnh.',true);return;}
+   const amountText=await localizedPrompt('Nhập số Lúa muốn điều chỉnh. Tối đa '+fmt(max)+' Lúa cho khoản này: ',String(max));
+   if(amountText===null)return;
+   const amount=Number(String(amountText).trim());
+   if(!Number.isSafeInteger(amount)||amount<1||amount>max){toast('Số Lúa phải là số nguyên từ 1 đến '+fmt(max)+'.',true);return;}
+   const reason=await localizedPrompt('Ghi căn cứ hoặc thỏa thuận cụ thể với thành viên (tối thiểu 20 ký tự):','');
+   if(reason===null)return;
+   if(reason.trim().length<20){toast('Cần ghi căn cứ hoặc thỏa thuận ít nhất 20 ký tự.',true);return;}
+   if(!await localizedConfirm('Xác nhận rằng thành viên đã được thông báo và đồng ý với việc điều chỉnh này, hoặc có căn cứ/điều khoản phù hợp. '+fmt(amount)+' Lúa sẽ bị trừ từ SỐ DƯ VÍ CHUNG của thành viên, không riêng Lúa từ nguồn này. Tiếp tục?'))return;
+   const result=await api('/api/admin/reward-audit/recover','POST',{kind:el.dataset.kind,id:el.dataset.recordId,amount,reason:reason.trim(),member_confirmed:true});
+   toast('Đã điều chỉnh '+fmt(result.amount)+' Lúa và lưu lịch sử đối soát.');
+   await navigate('admin-reward-audit');return;
+  }
   if(act==='admin-review-filter'){state.adminReviewFilter=['app','link','gmail','archive'].includes(el.dataset.filter)?el.dataset.filter:'link';state.adminReviewTask='';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-status'){state.adminReviewStatus=['pending','approved','rejected'].includes(el.dataset.status)?el.dataset.status:'pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
   if(act==='admin-review-retry-only'){state.adminReviewRetryOnly=!state.adminReviewRetryOnly;state.adminReviewPage=1;await navigate('admin-reviews');return;}
@@ -3990,6 +4006,12 @@ app.addEventListener('submit',async e=>{
     }
     await afterAction('withdrawals');
     toast(saveError?'Yêu cầu rút đã gửi, nhưng chưa lưu được tài khoản: '+saveError:savedOk?'Đã gửi yêu cầu rút và lưu tài khoản nhận tiền mặc định.':r.message,!!saveError);
+  }
+  if(kind==='reward-audit-filter'){
+   state.rewardAuditSource=String(b.source_id||'').slice(0,80);
+   state.rewardAuditQuery=String(b.q||'').trim().slice(0,100);
+   state.rewardAuditPage=1;
+   await navigate('admin-reward-audit');return;
   }
   if(kind==='review-task-filter'){state.adminReviewTask=String(b.task_id||'');state.adminReviewPage=1;await navigate('admin-reviews');return;}
   if(kind==='member-rules'){await api('/api/admin/member-rules','PUT',b);toast('Đã lưu nội quy.');await navigate('admin-rules');return;}
