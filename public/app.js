@@ -2609,6 +2609,7 @@ async function adminRewardAudit(){
    '<div class="field"><label for="reward-audit-source">Lọc theo nguồn</label><select id="reward-audit-source" name="source_id"><option value="">Tất cả nguồn</option>'+((d.sources||[]).map(x=>'<option value="'+esc(x.source_id)+'" '+(source===x.source_id?'selected':'')+'>'+esc(x.source_name)+' ('+fmt(x.records)+')</option>').join(''))+'</select></div>'+
    '<div class="field"><label for="reward-audit-query">Tìm thành viên hoặc nhiệm vụ</label><input id="reward-audit-query" name="q" value="'+esc(query)+'" placeholder="Tên, email hoặc tên nhiệm vụ"></div>'+
    '<button type="submit" class="btn alt sm">Lọc đối soát</button></form>'+
+   '<div class="section"><button type="button" class="btn danger" data-action="reward-audit-bulk">Đối soát và thu hồi hàng loạt '+(source?'nguồn đang chọn':'tất cả nguồn')+'</button><p class="small muted">Thao tác hàng loạt áp dụng theo bộ lọc nguồn, không theo ô tìm kiếm. Hệ thống sẽ tính trước số Lúa thực tế có thể điều chỉnh theo số dư ví chung của từng thành viên và cho bạn xem lại trước khi xác nhận.</p></div>'+
    '<p class="small muted">Đang hiển thị '+fmt(d.records?.length||0)+' / '+fmt(d.total||0)+' hồ sơ · Trang '+fmt(d.page||1)+'/'+fmt(pages)+'. Mỗi dòng là một khoản thưởng đã ghi vào ví.</p>'+
    (rows?'<div class="review-compact-list">'+rows+'</div>':empty('Chưa có khoản thưởng phù hợp','Chọn nguồn khác hoặc xóa bộ lọc tìm kiếm.'))+
    '<div class="btn-row section"><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+(page-1)+'" '+(page<=1?'disabled':'')+'>‹ Trang trước</button><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+(page+1)+'" '+(page>=pages?'disabled':'')+'>Trang sau ›</button><button type="button" class="btn alt" data-action="reward-audit-page" data-page="'+page+'">↻ Tải lại</button></div></section>';
@@ -3785,6 +3786,21 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
    await navigate('admin-sources');return;
   }
   if(act==='admin-open-reviews'){state.adminReviewFilter=state.adminTaskFilter;state.adminReviewTask='';state.adminReviewStatus='pending';state.adminReviewPage=1;state.adminReviewRetryOnly=false;await navigate('admin-reviews');return;}
+  if(act==='reward-audit-bulk'){
+   const source=state.rewardAuditSource||'';
+   const preview=await api('/api/admin/reward-audit/bulk-preview'+(source?'?source_id='+encodeURIComponent(source):''));
+   const scope=source?'nguồn đang chọn':'TẤT CẢ nguồn';
+   const summary='Phạm vi: '+scope+'\\nHồ sơ thưởng: '+fmt(preview.records)+'\\nThành viên: '+fmt(preview.members)+'\\nTổng Lúa đã cộng: '+fmt(preview.credited_lua)+'\\nĐã điều chỉnh trước đó: '+fmt(preview.recovered_lua)+'\\nCòn chưa điều chỉnh theo khoản gốc: '+fmt(preview.unadjusted_lua)+'\\n\\nTối đa có thể điều chỉnh theo số dư ví chung hiện tại: '+fmt(preview.recoverable_lua)+' Lúa\\nSố hồ sơ có thể điều chỉnh: '+fmt(preview.eligible_records)+'\\nHồ sơ sẽ còn thiếu/không đủ số dư: '+fmt(preview.skipped_records);
+   if(Number(preview.recoverable_lua)<=0){toast('Không có khoản nào đủ điều kiện điều chỉnh trong phạm vi này.',true);return;}
+   if(!await localizedConfirm(summary+'\\n\\nĐây chỉ là bản xem trước. Tiếp tục nhập căn cứ để xác nhận bước cuối?'))return;
+   const reason=await localizedPrompt('Nhập căn cứ hoặc thỏa thuận đã thông báo cho các thành viên (tối thiểu 20 ký tự):','');
+   if(reason===null)return;
+   if(reason.trim().length<20){toast('Cần ghi căn cứ hoặc thỏa thuận ít nhất 20 ký tự.',true);return;}
+   if(!await localizedConfirm('XÁC NHẬN THU HỒI HÀNG LOẠT\\n'+summary+'\\n\\nBạn xác nhận đã thông báo cho các thành viên bị ảnh hưởng và có căn cứ hoặc thỏa thuận phù hợp. Các khoản gốc sẽ được giữ nguyên; hệ thống ghi từng dòng điều chỉnh riêng. Tiếp tục?'))return;
+   const result=await api('/api/admin/reward-audit/recover-bulk','POST',{source_id:source,reason:reason.trim(),member_confirmed:true});
+   toast('Đã điều chỉnh '+fmt(result.adjusted_lua)+' Lúa ở '+fmt(result.adjusted_records)+' khoản. '+fmt(result.skipped_records)+' khoản chưa thể điều chỉnh.');
+   await navigate('admin-reward-audit');return;
+  }
   if(act==='reward-audit-page'){state.rewardAuditPage=Math.max(1,Math.min(1000000,Number(el.dataset.page)||1));await navigate('admin-reward-audit');return;}
   if(act==='reward-audit-adjust'){
    const remaining=Number(el.dataset.remaining)||0,balance=Number(el.dataset.balance)||0,max=Math.min(remaining,balance);
