@@ -165,8 +165,15 @@ export async function pubcryptoPostback(req,env,{fail,now=Date.now,md5=async s=>
  const ks=secrets(env),u=new URL(req.url),automatic=u.pathname.startsWith('/api/postback/pubcrypto/v2/'),token=validSecrets(ks)?await privateToken(ks,automatic?'v2':'v1'):'';
  if(req.method!=='POST'||!token||u.search||!equal(u.pathname,'/api/postback/pubcrypto/'+(automatic?'v2/':'')+token))fail(403,'Invalid callback');
  const b=await boundedForm(req,fail),n=amount(b.reward_pb),status=Number(b.status);
- if(!/^pc_[a-f0-9]{32}$/.test(b.subId)||!/^[A-Za-z0-9_.:-]{1,128}$/.test(b.transId)||!['0','1','2'].includes(b.status)||n===null||!unit(b.reward_name)||!/^[a-f0-9]{32}$/i.test(b.signature))fail(400,'Invalid fields');
+ // PubCrypto's dashboard connectivity probe uses a synthetic test_member_1 ID
+ // and TEST-<16 hex> transaction. A valid signed probe may be acknowledged on
+ // the new v2 URL only; it is never mapped to a user, stored, or credited.
+ const providerProbe=automatic&&b.subId==='test_member_1'&&/^TEST-[a-f0-9]{16}$/i.test(b.transId);
+ if((!/^pc_[a-f0-9]{32}$/.test(b.subId)&&!providerProbe)||!/^[A-Za-z0-9_.:-]{1,128}$/.test(b.transId)||!['0','1','2'].includes(b.status)||n===null||!unit(b.reward_name)||!/^[a-f0-9]{32}$/i.test(b.signature))fail(400,'Invalid fields');
  if(!equal(await md5(b.subId+b.transId+b.reward_pb+ks[2]),b.signature.toLowerCase()))fail(403,'Invalid signature');
+ // A signed provider connectivity probe proves reachability/signature only. Keep
+ // it isolated from transaction storage, auto-connected state and the wallet.
+ if(providerProbe)return new Response('ok',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
  const owner=parse(await read(env,'pubcrypto_subject:'+b.subId));
  if(!owner||typeof owner.user!=='string'||typeof owner.test!=='boolean'||(owner.test&&n!==0))fail(409,'Unknown subject');
  const key='pubcrypto_tx:'+b.transId,old=parse(await read(env,key));
