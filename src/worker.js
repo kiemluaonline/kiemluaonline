@@ -1310,7 +1310,7 @@ async function handler(req, env) {
   if(p.startsWith('/api/postback/pubcrypto'))return pubcryptoPostback(req,env,{fail,now});
   if(p==='/api/telegram/card-webhook')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) requireSameOrigin(req);
-  if(p==='/api/admin/reward-audit'||p==='/api/admin/reward-audit/recover')return rewardAuditAPI(req,env,{auth,readBody,fail,json,id});
+  if(p.startsWith('/api/admin/reward-audit'))return rewardAuditAPI(req,env,{auth,readBody,fail,json,id});
   if(p==='/api/telegram/cards'||p==='/api/admin/telegram/cards')return telegramCardsAPI(req,env,{auth,readBody,fail,json});
   // Sổ tài khoản nhận tiền của chính thành viên; không áp dụng cho người dùng khác.
   if (p === '/api/payout-accounts' || p.startsWith('/api/payout-accounts/')) {

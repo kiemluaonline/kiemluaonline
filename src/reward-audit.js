@@ -105,6 +105,76 @@ export async function rewardAuditAPI(req,env,{auth,readBody,fail,json,id}){
    sources:sources.results.map(x=>({...x,records:Number(x.records||0),credited_lua:Number(x.credited_lua||0),recovered_lua:Number(x.recovered_lua||0)})),
    records:rows.results,page:Math.min(page,pages),page_size:pageSize,total,pages});
  }
+ if((req.method==='GET'&&path==='/api/admin/reward-audit/bulk-preview')||
+    (req.method==='POST'&&path==='/api/admin/reward-audit/recover-bulk')){
+  const u=new URL(req.url),body=req.method==='POST'?await readBody(req):{};
+  const sourceId=text(req.method==='POST'?body.source_id:u.searchParams.get('source_id'),80);
+  if(req.method==='POST'){
+   if(body.member_confirmed!==true)fail(409,'Chỉ thu hồi hàng loạt sau khi đã thông báo và có căn cứ hoặc thỏa thuận phù hợp với các thành viên bị ảnh hưởng.');
+   if(text(body.reason,500).length<20)fail(400,'Cần ghi căn cứ hoặc thỏa thuận cụ thể, tối thiểu 20 ký tự.');
+  }
+  const filter=sourceId?' WHERE source_id=?':'';
+  const found=await env.DB.prepare(AUDIT_CTE+
+   ' SELECT kind,record_id,user_id,member_name,email,task_title,source_id,source_name,credited_lua,recovered_lua,unadjusted_lua,wallet_balance,credited_at FROM all_rows'+filter+
+   ' ORDER BY user_id,credited_at ASC,record_id ASC LIMIT 5001').bind(...(sourceId?[sourceId]:[])).all();
+  const rows=found.results||[];
+  if(rows.length>5000)fail(413,'Có hơn 5.000 khoản trong phạm vi này. Hãy lọc theo từng nguồn để xử lý an toàn.');
+  const groups=new Map();
+  for(const row of rows){
+   if(!groups.has(row.user_id))groups.set(row.user_id,{balance:Math.max(0,Number(row.wallet_balance)||0),rows:[]});
+   groups.get(row.user_id).rows.push(row);
+  }
+  let recoverable=0,unadjusted=0,credited=0,recovered=0,eligibleRecords=0,eligibleMembers=0,skipped=0;
+  const allocations=[];
+  for(const [userId,group] of groups){
+   let available=group.balance,memberRecoverable=0;
+   for(const row of group.rows){
+    const remaining=Math.max(0,Number(row.unadjusted_lua)||0);
+    credited+=Number(row.credited_lua)||0;
+    recovered+=Number(row.recovered_lua)||0;
+    unadjusted+=remaining;
+    const amount=Math.min(remaining,available);
+    if(amount>0){allocations.push({...row,amount});available-=amount;memberRecoverable+=amount;eligibleRecords++;}
+    if(remaining>amount)skipped+=1;
+   }
+   if(memberRecoverable>0)eligibleMembers++;
+   recoverable+=memberRecoverable;
+  }
+  if(req.method==='GET')return json({
+   source_id:sourceId||'',records:rows.length,members:groups.size,credited_lua:credited,
+   recovered_lua:recovered,unadjusted_lua:unadjusted,recoverable_lua:recoverable,
+   eligible_records:eligibleRecords,eligible_members:eligibleMembers,skipped_records:skipped,
+   capped:rows.length===5000
+  });
+  if(!allocations.length)fail(409,'Không có khoản nào còn đủ điều kiện điều chỉnh theo số dư ví hiện tại.');
+  let adjusted=0,adjustedRecords=0;
+  for(let offset=0;offset<allocations.length;offset+=40){
+   const chunk=allocations.slice(offset,offset+40),statements=[];
+   for(const row of chunk){
+    const ledgerId=id(),prefix=row.kind+'/'+row.record_id+'/',referenceId=prefix+ledgerId;
+    const reason=text(body.reason,500);
+    let insert;
+    if(row.kind==='task'){
+     const note='Điều chỉnh thưởng đối tác hàng loạt · '+row.source_name+' / '+row.task_title+': '+reason;
+     insert=env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,c.user_id,-?,?,'partner_reward_recovery',? FROM task_completions c JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type='task' AND w.reference_id=c.id AND w.amount>0 WHERE c.id=? AND c.status='approved' AND w.amount-COALESCE((SELECT SUM(-r.amount) FROM wallet_entries r WHERE r.user_id=c.user_id AND r.reference_type='partner_reward_recovery' AND substr(r.reference_id,1,length(?))=?),0)>=? AND (SELECT COALESCE(SUM(z.amount),0) FROM wallet_entries z WHERE z.user_id=c.user_id)>=? ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind(ledgerId,row.amount,note,referenceId,row.record_id,prefix,prefix,row.amount,row.amount);
+    }else{
+     const note='Điều chỉnh thưởng PubCrypto hàng loạt · '+row.task_title+': '+reason;
+     insert=env.DB.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id) SELECT ?,u.id,-?,?,'partner_reward_recovery',? FROM settings s JOIN users u ON u.id=json_extract(s.value,'$.user') JOIN wallet_entries w ON w.user_id=u.id AND w.reference_type='pubcrypto_task' AND w.reference_id=substr(s.key,14) AND w.amount>0 WHERE s.key=? AND json_valid(s.value) AND COALESCE(json_extract(s.value,'$.test'),1)=0 AND json_extract(s.value,'$.status')=1 AND w.amount-COALESCE((SELECT SUM(-r.amount) FROM wallet_entries r WHERE r.user_id=u.id AND r.reference_type='partner_reward_recovery' AND substr(r.reference_id,1,length(?))=?),0)>=? AND (SELECT COALESCE(SUM(z.amount),0) FROM wallet_entries z WHERE z.user_id=u.id)>=? ON CONFLICT(user_id,reference_type,reference_id) DO NOTHING").bind(ledgerId,row.amount,note,referenceId,'pubcrypto_tx:'+row.record_id,prefix,prefix,row.amount,row.amount);
+    }
+    statements.push(insert);
+    const detail=JSON.stringify({kind:row.kind,record_id:row.record_id,source:row.source_name,task:row.task_title,member:row.member_name,amount:row.amount,reason:text(body.reason,500),member_confirmed:true,bulk:true});
+    statements.push(env.DB.prepare("INSERT INTO risk_events(id,user_id,event_type,detail,ip,device_code) SELECT ?,?,'admin_reward_recovery',?,'','' WHERE EXISTS(SELECT 1 FROM wallet_entries WHERE id=?)").bind(id(),admin.id,detail,ledgerId));
+   }
+   const results=await env.DB.batch(statements);
+   for(let i=0;i<results.length;i+=2){
+    const changes=Number(results[i]?.meta?.changes||0);
+    if(changes){adjusted+=allocations[offset+i/2].amount;adjustedRecords++;}
+   }
+  }
+  return json({ok:true,source_id:sourceId||'',adjusted_lua:adjusted,adjusted_records:adjustedRecords,
+   preview_recoverable_lua:recoverable,preview_eligible_records:eligibleRecords,
+   skipped_records:skipped+Math.max(0,eligibleRecords-adjustedRecords)});
+ }
  if(req.method==='POST'&&path==='/api/admin/reward-audit/recover'){
   const b=await readBody(req),kind=b.kind,recordId=text(b.id,128),amount=positiveInt(b.amount),reason=text(b.reason,500);
   if(!['task','pubcrypto'].includes(kind)||!recordPattern.test(recordId))fail(400,'Giao dịch đối soát không hợp lệ.');
