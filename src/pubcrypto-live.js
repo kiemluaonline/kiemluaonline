@@ -61,7 +61,7 @@ export const PUBCRYPTO_REVIEW_SQL=`SELECT 'pubcrypto:'||substr(key,14) AS id,sub
 // Read-only projection into the existing member history. No provider API or secrets
 // needed, including when the integration is disabled. Never create completion/ledger rows.
 export async function pubcryptoMemberHistory(env,userId){
- const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.user')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC,key DESC LIMIT 80").bind(userId).all();
+ const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.user')=? AND CAST(json_extract(value,'$.at') AS INTEGER)>=CAST(strftime('%s','now') AS INTEGER)*1000-604800000 ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC,key DESC LIMIT 80").bind(userId).all();
  const stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000?new Date(n).toISOString():null;
  return results.flatMap(r=>{
   const x=parse(r.value),created=stamp(x?.at);
