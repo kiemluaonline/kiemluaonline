@@ -2480,10 +2480,51 @@ async function handler(req, env) {
       return json({ok:true,source:presentSource(env,source,method)});
     }
     if(m==='POST'&&p==='/api/admin/link-sources/remove'){
-      const body=await readBody(req),source=await getSource(env,String(body.id||''));
+      const body=await readBody(req),requestedId=String(body.id||'').trim().toLowerCase();
+      const purgeIds=['2ktraffic','lentop','link4m','link999','traffictop'];
+      if(purgeIds.includes(requestedId)){
+        const placeholders=purgeIds.map(()=>'?').join(',');
+        // Never remove a secret owner while one of the six retained sources still depends on it.
+        const retainedRef=await env.DB.prepare(`SELECT key FROM settings
+          WHERE (key LIKE 'link_source_config:%' OR key LIKE 'link_source_profile:%')
+            AND json_valid(value)
+            AND json_extract(value,'$.shared_secret_id') IN (${placeholders})
+            AND COALESCE(json_extract(value,'$.id'),'') NOT IN (${placeholders})
+          LIMIT 1`).bind(...purgeIds,...purgeIds).first();
+        if(retainedRef)fail(409,'Chưa xóa để bảo vệ 6 nguồn cần giữ: một nguồn khác vẫn dùng chung Secret với nhóm nguồn này. Hãy chuyển nguồn đó sang Secret riêng trước.');
+        const statements=[
+          // Stop any task still assigned to one of the five removed providers.
+          env.DB.prepare(`UPDATE tasks SET is_active=0 WHERE category='link' AND id IN (
+            SELECT substr(s.key,length(?) + 1) FROM settings s
+            WHERE s.key LIKE 'link_source_task:%' AND json_valid(s.value)
+              AND json_extract(s.value,'$.id') IN (${placeholders})
+          )`).bind(TASK_SOURCE_PREFIX,...purgeIds),
+          // Remove temporary reconciliation markers belonging only to these providers.
+          env.DB.prepare(`DELETE FROM settings WHERE key IN (
+            SELECT 'link_view_retry:'||a.consumed_by FROM task_attempts a
+            JOIN settings snap ON snap.key=?||a.id
+            WHERE a.consumed_by IS NOT NULL AND json_valid(snap.value)
+              AND json_extract(snap.value,'$.id') IN (${placeholders})
+          )`).bind(ATTEMPT_SOURCE_PREFIX,...purgeIds),
+          env.DB.prepare(`DELETE FROM settings WHERE key IN (
+            SELECT 'link_return_recovery:'||substr(s.key,length(?) + 1)
+            FROM settings s WHERE s.key LIKE 'link_source_attempt:%'
+              AND json_valid(s.value) AND json_extract(s.value,'$.id') IN (${placeholders})
+          )`).bind(ATTEMPT_SOURCE_PREFIX,...purgeIds),
+          ...purgeIds.map(sourceId=>env.DB.prepare("DELETE FROM settings WHERE key LIKE ?").bind('link_source_alias:'+sourceId+':%')),
+          env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'link_source_attempt:%'
+            AND json_valid(value) AND json_extract(value,'$.id') IN (${placeholders})`).bind(...purgeIds),
+          env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'link_source_task:%'
+            AND json_valid(value) AND json_extract(value,'$.id') IN (${placeholders})`).bind(...purgeIds),
+          env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?)").bind(...purgeIds.map(sourceId=>SOURCE_PREFIX+sourceId)),
+          env.DB.prepare("DELETE FROM settings WHERE key IN (?,?,?,?,?,?,?,?,?,?)").bind(...purgeIds.flatMap(sourceId=>[SOURCE_METHOD_PREFIX+sourceId,SOURCE_IDENTITY_PREFIX+sourceId])),
+          ...purgeIds.map(sourceId=>env.DB.prepare("DELETE FROM settings WHERE key LIKE ?").bind(SOURCE_PROFILE_PREFIX+sourceId+':%'))
+        ];
+        const results=await env.DB.batch(statements);
+        return json({ok:true,removed:purgeIds,disabled_tasks:Number(results[0]?.meta?.changes||0)});
+      }
+      const source=await getSource(env,requestedId);
       if(!source)fail(404,'Không tìm thấy nguồn.');
-      // Keep task assignments and historical aliases. The deletion is guarded
-      // in a single statement, so no referenced source is removed.
       const result=await env.DB.prepare(`DELETE FROM settings WHERE key=? AND NOT EXISTS (
         SELECT 1 FROM settings AS s WHERE (s.key LIKE 'link_source_task:%' OR s.key LIKE 'link_source_attempt:%')
         AND json_valid(s.value) AND json_extract(s.value,'$.id')=?
