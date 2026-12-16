@@ -57,6 +57,9 @@ sqlite.prepare(`INSERT INTO task_completions
 sqlite.prepare(`INSERT INTO task_completions
  (id,user_id,task_id,period_key,status,reward,evidence,ip,device_code,created_at)
  VALUES('completion-pending-old','member1','task-other','pending-old','pending',100,'pending-proof','203.0.113.12','device-pending',datetime('now','-10 days'))`).run();
+sqlite.prepare(`INSERT INTO task_completions
+ (id,user_id,task_id,period_key,status,reward,evidence,ip,device_code,created_at,reviewed_at)
+ VALUES('completion-late-review','member1','task-other','late-review','approved',100,'late-review-proof','203.0.113.13','device-late',datetime('now','-10 days'),datetime('now','-2 days'))`).run();
 
 sqlite.prepare(`INSERT INTO task_attempts
  (id,user_id,task_id,captcha_a,captcha_b,available_at,expires_at,consumed_by,ip,device_code,created_at)
@@ -69,12 +72,13 @@ sqlite.prepare("INSERT INTO settings(key,value) VALUES('link_source_identity:sou
  .run(JSON.stringify({name:'Đối tác cũ'}));
 sqlite.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id,created_at) VALUES('wallet-old','member1',500,'Task reward','task','completion-old',datetime('now','-8 days'))").run();
 sqlite.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id,created_at) VALUES('wallet-recent','member1',500,'Task reward','task','completion-recent',datetime('now','-2 days'))").run();
+sqlite.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id,created_at) VALUES('wallet-late-review','member1',100,'Task reward','task','completion-late-review',datetime('now','-2 days'))").run();
 sqlite.prepare("INSERT INTO wallet_entries(id,user_id,amount,reason,reference_type,reference_id,created_at) VALUES('race-prize','member1',1000,'Top prize','link_race','race-2026',datetime('now','-30 days'))").run();
 sqlite.prepare("INSERT INTO settings(key,value) VALUES('link_race_paid:race-2026',?)")
  .run(JSON.stringify({settled:1,start:Date.now()-40*86400000,end:Date.now()-30*86400000,rows:[{user_id:'member1',prize:100,prize_lua:1000}]}));
 
 sqlite.prepare(`INSERT INTO withdrawals(id,user_id,amount,vnd_amount,rate_lua_per_vnd,bank_name,bank_account,bank_owner,status,created_at,reviewed_at)
- VALUES('withdraw-old-paid','member1',1000,1000,1,'Test Bank','123456','Member','paid',datetime('now','-10 days'),datetime('now','-10 days'))`).run();
+ VALUES('withdraw-old-paid','member1',1000,1000,1,'Test Bank','123456','Member','paid',datetime('now','-10 days'),datetime('now','-2 days'))`).run();
 sqlite.prepare(`INSERT INTO withdrawals(id,user_id,amount,vnd_amount,rate_lua_per_vnd,bank_name,bank_account,bank_owner,status,created_at)
  VALUES('withdraw-old-pending','member1',1000,1000,1,'Test Bank','123456','Member','pending',datetime('now','-10 days'))`).run();
 
@@ -104,12 +108,12 @@ const request=async(path,cookie=memberCookie)=>worker.fetch(new Request('https:/
 const historyResponse=await request('/api/history');
 assert.equal(historyResponse.status,200);
 const history=await historyResponse.json();
-assert.deepEqual(history.completions.map(x=>x.id).sort(),['completion-pending-old','completion-recent']);
-assert.deepEqual(history.wallet_entries.map(x=>x.id),['wallet-recent']);
-assert.deepEqual(history.withdrawals.map(x=>x.id),['withdraw-old-pending']);
+assert.deepEqual(history.completions.map(x=>x.id).sort(),['completion-late-review','completion-pending-old','completion-recent']);
+assert.deepEqual(history.wallet_entries.map(x=>x.id).sort(),['wallet-late-review','wallet-recent']);
+assert.deepEqual(history.withdrawals.map(x=>x.id).sort(),['withdraw-old-paid','withdraw-old-pending']);
 const memberOverview=await (await request('/api/member-overview')).json();
-assert.equal(memberOverview.total,3,'Lifetime task total remains unchanged: old approved + recent approved + old pending');
-assert.equal(memberOverview.approved,2,'Lifetime approved total remains unchanged');
+assert.equal(memberOverview.total,4,'Lifetime task total remains unchanged after delayed review');
+assert.equal(memberOverview.approved,3,'Lifetime approved total remains unchanged after delayed review');
 
 await worker.scheduled({cron:'0 2 * * *'},env);
 
@@ -165,7 +169,7 @@ assert.deepEqual(shopHistory.requests.map(x=>x.id),['request-old-open'],
 const auditResponse=await request('/api/admin/reward-audit',adminCookie);
 assert.equal(auditResponse.status,200);
 const audit=await auditResponse.json();
-assert.equal(audit.totals.records,2,'Admin audit retains both old and recent approved task credits');
+assert.equal(audit.totals.records,3,'Admin audit retains old, recent and recently reviewed approved task credits');
 const oldAuditRecord=audit.records.find(x=>x.record_id==='completion-old');
 assert.ok(oldAuditRecord,'Admin reward audit still finds the old approved task');
 assert.equal(oldAuditRecord.source_id,'source-old',
@@ -175,6 +179,6 @@ assert.ok(adminWithdrawals.withdrawals.some(x=>x.id==='withdraw-old-paid'),
  'Admin can still query old paid withdrawal evidence');
 
 const finalOverview=await (await request('/api/member-overview')).json();
-assert.equal(finalOverview.total,3,'Lifetime total remains unchanged after cleanup');
-assert.equal(finalOverview.approved,2,'Lifetime approved total remains unchanged after cleanup');
+assert.equal(finalOverview.total,4,'Lifetime total remains unchanged after cleanup');
+assert.equal(finalOverview.approved,3,'Lifetime approved total remains unchanged after cleanup');
 console.log('PASS: 7-day member detail cleanup, lifetime totals, Admin partner audit, financial ledger and Link Race prize history.');
