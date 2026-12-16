@@ -645,7 +645,7 @@ html[lang="hmn"] .language-legal-notice{display:block}
 .task-payment.has-paid-rotation .paid-slide-progress{
  position:absolute;display:block;left:0;bottom:-21px;height:3px;width:100%;
  background:linear-gradient(90deg,#2dac70,#67c59a);
- transform-origin:left center;animation:paid-progress 6s linear both;
+ transform-origin:left center;animation:paid-progress 2s linear both;
 }
 @keyframes paid-slide-in{from{opacity:0;transform:translateY(10px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes paid-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -2294,8 +2294,8 @@ body.task-result-open{overflow:hidden}
 /* Compact payment notification, approved sample 2. */
 #paid-rotation.task-payment{box-sizing:border-box;background:linear-gradient(110deg,#f7fcf6,#e2f3e5);border:1px solid #b8dec5;border-radius:18px;padding:9px 10px;min-height:0;overflow:hidden;color:#185b42;box-shadow:0 3px 10px #15865c0c}
 #paid-rotation .paid-rotation-slides{min-height:48px;overflow:hidden}
-#paid-rotation .paid-slide{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;animation:tl-paid-ref-in .19s cubic-bezier(.22,1,.36,1) both}
-#paid-rotation .paid-slide.paid-ref-exit{animation:tl-paid-ref-out .09s ease-in both}
+#paid-rotation .paid-slide{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;animation:tl-paid-ref-in .24s cubic-bezier(.22,1,.36,1) both}
+#paid-rotation .paid-slide.paid-ref-exit{animation:tl-paid-ref-out .16s ease-in both}
 #paid-rotation .paid-slide[hidden]{display:none!important}
 .paid-ref-icon{box-sizing:border-box;width:38px;height:38px;border:3px solid #c7ebd5;border-radius:50%;background:#20a36e;display:grid;place-items:center}
 .paid-ref-icon svg{width:23px;height:23px;display:block}
