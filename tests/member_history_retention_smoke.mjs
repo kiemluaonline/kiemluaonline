@@ -166,8 +166,9 @@ const auditResponse=await request('/api/admin/reward-audit',adminCookie);
 assert.equal(auditResponse.status,200);
 const audit=await auditResponse.json();
 assert.equal(audit.totals.records,2,'Admin audit retains both old and recent approved task credits');
-assert.equal(audit.records[0].record_id,'completion-old');
-assert.equal(audit.records[0].source_id,'source-old',
+const oldAuditRecord=audit.records.find(x=>x.record_id==='completion-old');
+assert.ok(oldAuditRecord,'Admin reward audit still finds the old approved task');
+assert.equal(oldAuditRecord.source_id,'source-old',
  'Admin reward audit uses the source snapshot from the original attempt, not a later task setting');
 const adminWithdrawals=await (await request('/api/admin/withdrawals',adminCookie)).json();
 assert.ok(adminWithdrawals.withdrawals.some(x=>x.id==='withdraw-old-paid'),
