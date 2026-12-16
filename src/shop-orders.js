@@ -26,11 +26,11 @@ export async function shopOrdersAPI(req,env,H){
       o.reward_lua,o.estimated_reward_lua,o.created_at,o.updated_at,o.resolved_at,
       p.title AS product_title,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END AS product_link
       FROM shop_orders o JOIN shop_products p ON p.id=o.product_id
-      WHERE o.user_id=? AND (o.status IN ('pending','provisional') OR o.created_at>=datetime('now','-7 days')) ORDER BY o.created_at DESC LIMIT 150`).bind(me.id).all();
+      WHERE o.user_id=? AND (o.status IN ('pending','provisional') OR COALESCE(o.resolved_at,o.updated_at,o.created_at)>=datetime('now','-7 days')) ORDER BY o.created_at DESC LIMIT 150`).bind(me.id).all();
     // Nhật ký có ghi chú đối chiếu riêng; chỉ gửi trạng thái + thời điểm cho khách.
     const events=await db.prepare(`SELECT e.order_id,e.status,e.created_at FROM shop_order_events e
       JOIN shop_orders o ON o.id=e.order_id
-      WHERE o.user_id=? AND (o.status IN ('pending','provisional') OR o.created_at>=datetime('now','-7 days')) ORDER BY e.created_at DESC LIMIT 500`).bind(me.id).all();
+      WHERE o.user_id=? AND (o.status IN ('pending','provisional') OR COALESCE(o.resolved_at,o.updated_at,o.created_at)>=datetime('now','-7 days')) ORDER BY e.created_at DESC LIMIT 500`).bind(me.id).all();
     const totals=await db.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN status IN ('pending','provisional') THEN 1 ELSE 0 END),0) AS processing,COALESCE(SUM(CASE WHEN status='resolved' THEN reward_lua ELSE 0 END),0) AS accrued FROM shop_orders WHERE user_id=?").bind(me.id).first();
     return json({totals,orders:orders.results.map(o=>({...o,
       reward_lua:o.status==='resolved'?o.reward_lua:0,
