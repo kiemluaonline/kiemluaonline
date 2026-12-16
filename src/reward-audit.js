@@ -10,11 +10,18 @@ WITH native AS (
   u.email,
   t.title AS task_title,
   CASE
+   WHEN json_valid(snap.value) AND COALESCE(json_extract(snap.value,'$.id'),'')<>'' THEN json_extract(snap.value,'$.id')
    WHEN json_valid(st.value) AND COALESCE(json_extract(st.value,'$.id'),'')<>'' THEN json_extract(st.value,'$.id')
    WHEN bm.value IN ('quicklink','developer') THEN 'bbmkts'
    ELSE 'task:'||t.id
   END AS source_id,
   CASE
+   WHEN json_valid(snap.value) AND COALESCE(json_extract(snap.value,'$.id'),'')<>'' THEN
+    COALESCE(
+     (SELECT CASE WHEN json_valid(si.value) THEN json_extract(si.value,'$.name') END FROM settings si WHERE si.key='link_source_identity:'||json_extract(snap.value,'$.id')),
+     (SELECT CASE WHEN json_valid(sc.value) THEN json_extract(sc.value,'$.name') END FROM settings sc WHERE sc.key='link_source_config:'||json_extract(snap.value,'$.id')),
+     json_extract(snap.value,'$.id')
+    )
    WHEN json_valid(st.value) AND COALESCE(json_extract(st.value,'$.id'),'')<>'' THEN
     COALESCE(
      (SELECT CASE WHEN json_valid(si.value) THEN json_extract(si.value,'$.name') END FROM settings si WHERE si.key='link_source_identity:'||json_extract(st.value,'$.id')),
@@ -34,6 +41,8 @@ WITH native AS (
  JOIN tasks t ON t.id=c.task_id
  JOIN users u ON u.id=c.user_id
  JOIN wallet_entries w ON w.user_id=c.user_id AND w.reference_type='task' AND w.reference_id=c.id AND w.amount>0
+ LEFT JOIN task_attempts a ON a.consumed_by=c.id AND a.user_id=c.user_id AND a.task_id=c.task_id
+ LEFT JOIN settings snap ON snap.key='link_source_attempt:'||a.id
  LEFT JOIN settings st ON st.key='link_source_task:'||t.id
  LEFT JOIN settings bm ON bm.key='bbmkts_task_creation:'||t.id
  WHERE c.status='approved'
