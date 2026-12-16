@@ -135,8 +135,8 @@ assert.ok(sqlite.prepare("SELECT id FROM wallet_entries WHERE id='wallet-old'").
 assert.ok(sqlite.prepare("SELECT id FROM withdrawals WHERE id='withdraw-old-paid'").get(),'Admin withdrawal audit row is retained');
 assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='link_race_paid:race-2026'").get(),'Member prize history is retained permanently');
 assert.ok(sqlite.prepare("SELECT id FROM wallet_entries WHERE id='race-prize'").get(),'Link race prize ledger is retained permanently');
-assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM shop_order_events WHERE order_id='shop-old-done'").get().n,0,
- 'Closed shop event details are actually deleted after seven days');
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM shop_order_events WHERE order_id='shop-old-done'").get().n,1,
+ 'Admin shop event audit remains permanently available');
 assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM shop_order_events WHERE order_id='shop-old-open'").get().n,1,
  'Open shop order events remain until the order is resolved');
 assert.equal(sqlite.prepare("SELECT card_payload_encrypted FROM card_redemptions WHERE id='card-old-done'").get().card_payload_encrypted,'',
@@ -145,8 +145,8 @@ assert.ok(sqlite.prepare("SELECT id FROM shop_orders WHERE id='shop-old-done'").
  'Admin shop order record remains available');
 assert.ok(sqlite.prepare("SELECT id FROM shop_requests WHERE id='request-old-done'").get(),
  'Admin shop request record remains available');
-assert.equal(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_reply:request-old-done'").get(),undefined,
- 'Old member-only request reply detail is deleted');
+assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_reply:request-old-done'").get(),
+ 'Admin product request reply remains available after member history expires');
 assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_direct:request-old-open'").get(),
  'Open product request detail remains available');
 
