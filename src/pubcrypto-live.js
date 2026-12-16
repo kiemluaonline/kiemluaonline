@@ -61,7 +61,7 @@ export const PUBCRYPTO_REVIEW_SQL=`SELECT 'pubcrypto:'||substr(key,14) AS id,sub
 // Read-only projection into the existing member history. No provider API or secrets
 // needed, including when the integration is disabled. Never create completion/ledger rows.
 export async function pubcryptoMemberHistory(env,userId){
- const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.user')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC,key DESC LIMIT 80").bind(userId).all();
+ const {results}=await env.DB.prepare("SELECT key,value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.test')=0 AND json_extract(value,'$.user')=? AND (json_extract(value,'$.status')=0 OR CAST(json_extract(value,'$.at') AS INTEGER)>=CAST(strftime('%s','now','-7 days') AS INTEGER)*1000) ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC,key DESC LIMIT 80").bind(userId).all();
  const stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000?new Date(n).toISOString():null;
  return results.flatMap(r=>{
   const x=parse(r.value),created=stamp(x?.at);
@@ -131,7 +131,7 @@ export async function pubcryptoLive(req,env,{auth,readBody,fail,json,now=Date.no
  const tasks=enabled||test?await getLinks(env,ks,sub,fail,fetcher):[];
  if(!start){
   const visible=tasks.map(t=>publicTask(t,ks)).filter(t=>selected.has(t.id)&&t.name&&t.reward!==null);
-  const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.sub')=? ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC LIMIT 30").bind(sub).all();
+  const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key>='pubcrypto_tx:' AND key<'pubcrypto_tx;' AND json_extract(value,'$.sub')=? AND (json_extract(value,'$.status')=0 OR CAST(json_extract(value,'$.at') AS INTEGER)>=CAST(strftime('%s','now','-7 days') AS INTEGER)*1000) ORDER BY CAST(json_extract(value,'$.at') AS INTEGER) DESC LIMIT 30").bind(sub).all();
   return json({enabled,tasks:visible,history:results.map(r=>parse(r.value)).filter(Boolean).map(x=>({name:x.name,amount:x.amount,status:x.status,reported_status:x.reported_status??x.status,at:x.at}))});
  }
  const b=test?{}:await readBody(req),t=test?tasks.find(x=>amount(x?.member_reward)===0&&/\btest\b/i.test(x?.task_name||'')&&isAvailable(x)&&safeLink(x.link_dotask)):tasks.find(x=>String(x?.id)===b.id&&selected.has(b.id));
