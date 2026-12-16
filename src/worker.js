@@ -1722,7 +1722,7 @@ async function handler(req, env) {
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND "+active).bind(me.id,at).first(),
       env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','pubcrypto_task','referral','checkin','shop_order','link_race') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
       env.DB.prepare(`SELECT title,status,created_at,category FROM (
-        SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
+        SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND (c.status='pending' OR c.created_at>=datetime('now','-7 days'))
         UNION ALL
         SELECT t.title,'in_progress',a.created_at,t.category FROM task_attempts a JOIN tasks t ON t.id=a.task_id WHERE a.user_id=? AND ${active}
       ) ORDER BY created_at DESC LIMIT 5`).bind(me.id,me.id,at).all(),getSettings(env),
@@ -2032,6 +2032,7 @@ async function handler(req, env) {
       FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
        AND (c.period_key LIKE 'gmail:%' OR substr(c.evidence,1,15)='GMAIL_PROOF_V1|' OR c.id IN
         (SELECT value FROM settings WHERE key LIKE 'gmail_account_claim:%'))
+       AND (c.status='pending' OR c.created_at>=datetime('now','-7 days'))
       ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?`).bind(me.id,pageSize+1,(page-1)*pageSize).all();
     const submissions=[];
     for(const c of rows.results.slice(0,pageSize)){
@@ -2271,15 +2272,15 @@ async function handler(req, env) {
   if (m === 'GET' && p === '/api/history') {
     const me = await auth(req, env);
     const [walletEntries, completionRows, withdrawals, partnerHistory] = await Promise.all([
-      env.DB.prepare('SELECT * FROM wallet_entries WHERE user_id=? ORDER BY created_at DESC LIMIT 80').bind(me.id).all(),
+      env.DB.prepare("SELECT * FROM wallet_entries WHERE user_id=? AND created_at>=datetime('now','-7 days') ORDER BY created_at DESC LIMIT 80").bind(me.id).all(),
       env.DB.prepare(`SELECT c.id,c.user_id,c.task_id,c.period_key,c.status,c.reward,
             CASE WHEN substr(c.evidence,1,15)='GMAIL_PROOF_V1|' THEN '[Thông tin Gmail đã gửi]' WHEN substr(c.evidence,1,13)='APP_PHOTO_V1|' THEN '[Ảnh bằng chứng đã gửi]' WHEN c.evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN '[Bằng chứng đã xóa sau xét duyệt]' ELSE c.evidence END AS evidence,
             c.ip,c.device_code,c.created_at,c.reviewed_at,t.title FROM task_completions c JOIN tasks t ON t.id=c.task_id
-          WHERE c.user_id=? ORDER BY c.created_at DESC LIMIT 80`).bind(me.id).all(),
+          WHERE c.user_id=? AND (c.status='pending' OR c.created_at>=datetime('now','-7 days')) ORDER BY c.created_at DESC LIMIT 80`).bind(me.id).all(),
       env.DB.prepare(`SELECT w.*,
         COALESCE((SELECT -e.amount-w.amount FROM wallet_entries e
           WHERE e.user_id=w.user_id AND e.reference_type='withdraw_hold' AND e.reference_id=w.id LIMIT 1),0) AS fee_lua
-        FROM withdrawals w WHERE w.user_id=? ORDER BY w.created_at DESC LIMIT 80`).bind(me.id).all(),
+        FROM withdrawals w WHERE w.user_id=? AND (w.status='pending' OR w.created_at>=datetime('now','-7 days')) ORDER BY w.created_at DESC LIMIT 80`).bind(me.id).all(),
       pubcryptoMemberHistory(env,me.id)
     ]);
     // Member history reports the outcome; the ledger and Admin audit retain original reasons.
@@ -3294,9 +3295,53 @@ export default {
     }
     // Ignore obsolete or unknown triggers during deployment propagation.
     if(event.cron!=='0 2 * * *')return;
-    // Chỉ dọn dữ liệu tạm, không xóa lịch sử Lúa hay giao dịch ngân hàng.
+    // Chuyển chi tiết cũ của thành viên sang trạng thái đã dọn; giữ bản ghi lõi
+    // để Admin tra cứu/đối soát và để bộ đếm trọn đời không bị giảm.
+    // Chuyển bằng chứng Gmail cũ sang khóa chống gửi trùng trước khi xóa chi tiết.
+    await retainLegacyGmailPairs(env,
+      "status IN ('approved','rejected') AND created_at<datetime('now','-7 days') AND member_details_pruned_at IS NULL AND user_id IN (SELECT id FROM users WHERE role='member')",[]);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
+      env.DB.prepare(`UPDATE task_completions SET evidence=?,ip='',device_code='',member_details_pruned_at=CURRENT_TIMESTAMP
+        WHERE id IN (
+          SELECT c.id FROM task_completions c JOIN users u ON u.id=c.user_id
+          WHERE u.role='member' AND c.status IN ('approved','rejected')
+            AND c.created_at<datetime('now','-7 days') AND c.member_details_pruned_at IS NULL
+          ORDER BY c.created_at,c.id LIMIT 5000
+        )`).bind(PROOF_REMOVED_MARKER),
+      env.DB.prepare(`UPDATE task_attempts SET captcha_a=0,captcha_b=0,available_at=0,expires_at=0,ip='',device_code=''
+        WHERE id IN (
+          SELECT a.id FROM task_attempts a
+          JOIN task_completions c ON c.id=a.consumed_by
+          JOIN users u ON u.id=a.user_id AND u.role='member'
+          JOIN tasks t ON t.id=a.task_id
+          WHERE t.category='link' AND c.status IN ('approved','rejected')
+            AND c.created_at<datetime('now','-7 days')
+            AND (a.captcha_a<>0 OR a.captcha_b<>0 OR a.ip<>'' OR a.device_code<>'' OR a.available_at<>0 OR a.expires_at<>0)
+          ORDER BY a.created_at,a.id LIMIT 5000
+        )`),
+      env.DB.prepare(`DELETE FROM shop_order_events WHERE rowid IN (
+        SELECT e.rowid FROM shop_order_events e JOIN shop_orders o ON o.id=e.order_id
+        JOIN users u ON u.id=o.user_id AND u.role='member'
+        WHERE o.status IN ('resolved','rejected')
+          AND COALESCE(o.resolved_at,o.reviewed_at,o.updated_at)<datetime('now','-7 days')
+          AND e.created_at<datetime('now','-7 days')
+        ORDER BY e.created_at,e.rowid LIMIT 5000
+      )`),
+      env.DB.prepare(`UPDATE card_redemptions SET card_payload_encrypted=''
+        WHERE rowid IN (
+          SELECT r.rowid FROM card_redemptions r JOIN users u ON u.id=r.user_id
+          WHERE u.role='member' AND r.status='delivered'
+            AND r.delivered_at<datetime('now','-7 days') AND r.card_payload_encrypted<>''
+          ORDER BY r.delivered_at,r.id LIMIT 5000
+        )`),
+      env.DB.prepare(`DELETE FROM settings WHERE key IN (
+        SELECT s.key FROM settings s
+        JOIN shop_requests r ON s.key IN ('shop_request_direct:'||r.id,'shop_request_reply:'||r.id,'shop_request_showcase:'||r.id)
+        JOIN users u ON u.id=r.user_id AND u.role='member'
+        WHERE r.status IN ('ready','rejected') AND r.updated_at<datetime('now','-7 days')
+        LIMIT 5000
+      )`),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_budget:%' AND CAST(json_extract(value,'$.until') AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_turnstile_used:%' AND CAST(value AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM login_attempts WHERE created_at<datetime('now','-30 days')"),
