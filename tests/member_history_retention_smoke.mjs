@@ -9,7 +9,6 @@ for(const migration of [
  '0001_init.sql','0002_shop.sql','0003_shop_orders.sql','0004_shop_estimated_lua.sql',
  '0005_cards.sql','0006_payout_accounts.sql','0007_bbmkts_attempt_links.sql',
  '0008_card_catalog.sql','0009_telegram_cards.sql','0010_d1_read_indexes.sql',
- '0011_member_history_retention.sql'
 ]){
  sqlite.exec(readFileSync(new URL('../migrations/'+migration,import.meta.url),'utf8'));
 }
