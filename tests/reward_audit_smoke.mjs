@@ -6,6 +6,7 @@ const sql=new DatabaseSync(':memory:');
 sql.exec("CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT,email TEXT,role TEXT,status TEXT);"+
  "CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT,category TEXT);"+
  "CREATE TABLE task_completions(id TEXT PRIMARY KEY,user_id TEXT,task_id TEXT,status TEXT,reward INTEGER,created_at TEXT,reviewed_at TEXT);"+
+ "CREATE TABLE task_attempts(id TEXT PRIMARY KEY,user_id TEXT,task_id TEXT,consumed_by TEXT);"+
  "CREATE TABLE wallet_entries(id TEXT PRIMARY KEY,user_id TEXT,amount INTEGER,reason TEXT,reference_type TEXT,reference_id TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,reference_type,reference_id));"+
  "CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);"+
  "CREATE TABLE risk_events(id TEXT PRIMARY KEY,user_id TEXT,event_type TEXT,detail TEXT,ip TEXT,device_code TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);");
