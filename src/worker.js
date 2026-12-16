@@ -3299,7 +3299,7 @@ export default {
     // để Admin tra cứu/đối soát và để bộ đếm trọn đời không bị giảm.
     // Chuyển bằng chứng Gmail cũ sang khóa chống gửi trùng trước khi xóa chi tiết.
     await retainLegacyGmailPairs(env,
-      "status IN ('approved','rejected') AND created_at<datetime('now','-7 days') AND evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') AND user_id IN (SELECT id FROM users WHERE role='member')",[]);
+      "status IN ('approved','rejected') AND COALESCE(reviewed_at,created_at)<datetime('now','-7 days') AND evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') AND user_id IN (SELECT id FROM users WHERE role='member')",[]);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
       env.DB.prepare(`UPDATE task_completions SET
