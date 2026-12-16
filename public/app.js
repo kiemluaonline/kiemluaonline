@@ -3764,14 +3764,12 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
   if(act==='delete-link-source'){
-   const purgeIds=['2ktraffic','lentop','link4m','link999','traffictop'];
-   const purgeGroup=purgeIds.includes(String(el.dataset.id||'').toLowerCase());
-   const prompt=purgeGroup
-    ?'Xóa hẳn 5 nguồn 2ktraffic, Lentop, Link4m, Link999 và TrafficTop? Nhiệm vụ đang dùng các nguồn này sẽ bị ngừng. Cấu hình và dữ liệu phiên riêng của 5 nguồn sẽ bị xóa; lịch sử hoàn thành, số dư Lúa và giao dịch thành viên vẫn giữ nguyên.'
-    :'Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.';
+   const sourceId=String(el.dataset.id||'').toLowerCase();
+   const sourceName=String(el.dataset.name||sourceId);
+   const prompt='Xóa nguồn '+sourceName+'? Chỉ xóa đúng nguồn này. Các nhiệm vụ đang gắn với nguồn sẽ được tắt; cấu hình và dữ liệu phiên vận hành riêng của nguồn này sẽ bị xóa. Lịch sử hoàn thành, số dư Lúa, sổ cái, yêu cầu rút Lúa và giao dịch đổi thẻ của thành viên vẫn được giữ nguyên. Nếu nguồn khác đang dùng chung Secret, Secret đó sẽ được giữ để không làm hỏng nguồn khác.';
    if(!await localizedConfirm(prompt))return;
-   await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});
-   toast(purgeGroup?'Đã xóa nhóm 5 nguồn không còn sử dụng.':'Đã xóa nguồn.');
+   await api('/api/admin/link-sources/remove','POST',{id:sourceId});
+   toast('Đã xóa riêng nguồn '+sourceName+'. Các nguồn khác và dữ liệu thành viên được giữ nguyên.');
    await navigate('admin-sources');return;
   }
   if(act==='add-link-source'){
