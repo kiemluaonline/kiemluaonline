@@ -281,6 +281,14 @@ export async function resolveSharedSecret(env,source,owners){
  if(id!==source.id||source.profile_method){
   if(owners)owner=owners.get(id)||null;
   else {const stored=await settingValue(env,SOURCE_PREFIX+id);owner=stored?normalizeSource(stored):id==='azlink'?normalizeSource(AZLINK_DRAFT):null;}
+  // Provider deletion must not invalidate another provider that still uses
+  // this credential. The anchor stores only the original owner ID and API host,
+  // never the Secret value; the actual Worker Secret remains in Cloudflare.
+  if(!owner){
+   const anchor=await settingValue(env,'link_secret_owner:'+id);
+   if(anchor&&anchor.id===id&&typeof anchor.host==='string')
+    owner={id:anchor.id,host:anchor.host,shared_secret_id:''};
+  }
  }
  const error=id===source.id&&!source.profile_method?'Mã nguồn mới phải khác mã nguồn đang giữ Secret.':!owner||owner.id!==id?'Không tìm thấy nguồn giữ Secret đã lưu.':owner.host!==source.host?'Tên miền API phải trùng với nguồn giữ Secret: '+owner.host+'.':owner.shared_secret_id?'Nguồn được chọn đang dùng chung Secret. Hãy chọn trực tiếp nguồn giữ Secret gốc.':'';
  Object.defineProperty(source,'shared_secret_error',{value:error,configurable:true});
