@@ -64,7 +64,7 @@ export async function cardRedemptionsAPI(req,env,H){
        COALESCE((SELECT -e.amount-r.amount_lua FROM wallet_entries e
          WHERE e.user_id=r.user_id AND e.reference_type='card_redemption_hold'
          AND e.reference_id=r.id LIMIT 1),0) AS fee_lua
-       FROM card_redemptions r WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100`).bind(me.id).all(),
+       FROM card_redemptions r WHERE r.user_id=? AND (r.status IN ('pending','approved') OR r.created_at>=datetime('now','-7 days')) ORDER BY r.created_at DESC LIMIT 100`).bind(me.id).all(),
      db.prepare('SELECT COALESCE(SUM(amount),0) AS balance FROM wallet_entries WHERE user_id=?').bind(me.id).first()
    ]);
    const telegram=await telegramMemberStatus(env,me.id).catch(()=>({enabled:false}));
