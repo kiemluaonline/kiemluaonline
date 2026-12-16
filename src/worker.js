@@ -3311,14 +3311,6 @@ export default {
             AND c.evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1')
           ORDER BY c.created_at,c.id LIMIT 5000
         )`).bind(PROOF_REMOVED_MARKER),
-      env.DB.prepare(`DELETE FROM shop_order_events WHERE rowid IN (
-        SELECT e.rowid FROM shop_order_events e JOIN shop_orders o ON o.id=e.order_id
-        JOIN users u ON u.id=o.user_id AND u.role='member'
-        WHERE o.status IN ('resolved','rejected')
-          AND COALESCE(o.resolved_at,o.reviewed_at,o.updated_at)<datetime('now','-7 days')
-          AND e.created_at<datetime('now','-7 days')
-        ORDER BY e.created_at,e.rowid LIMIT 5000
-      )`),
       env.DB.prepare(`UPDATE card_redemptions SET card_payload_encrypted=''
         WHERE rowid IN (
           SELECT r.rowid FROM card_redemptions r JOIN users u ON u.id=r.user_id
@@ -3326,13 +3318,6 @@ export default {
             AND r.delivered_at<datetime('now','-7 days') AND r.card_payload_encrypted<>''
           ORDER BY r.delivered_at,r.id LIMIT 5000
         )`),
-      env.DB.prepare(`DELETE FROM settings WHERE key IN (
-        SELECT s.key FROM settings s
-        JOIN shop_requests r ON s.key IN ('shop_request_direct:'||r.id,'shop_request_reply:'||r.id,'shop_request_showcase:'||r.id)
-        JOIN users u ON u.id=r.user_id AND u.role='member'
-        WHERE r.status IN ('ready','rejected') AND r.updated_at<datetime('now','-7 days')
-        LIMIT 5000
-      )`),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_budget:%' AND CAST(json_extract(value,'$.until') AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'af4_turnstile_used:%' AND CAST(value AS INTEGER)<?").bind(now()),
       env.DB.prepare("DELETE FROM login_attempts WHERE created_at<datetime('now','-30 days')"),
