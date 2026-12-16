@@ -2570,9 +2570,10 @@ console.log('PASS: Android and iPhone swipe-back reloads frozen task page once, 
  assert.equal((await call('/api/admin/tasks','GET',undefined,admCookie)).data.tasks.find(t=>t.id===made.data.id).link_source_id,source.id);
  assert.equal((await call('/api/admin/link-sources/identity','POST',{id:source.id,code:'azlink',name:'Tên mới'},admCookie)).status,409);
  assert.equal((await call('/api/admin/link-sources','POST',{...source,id:'pcs_custom'},admCookie)).status,409);
- assert.equal((await call('/api/admin/link-sources/remove','POST',{id:'example_source'},admCookie)).status,409);
+ const removeWithLinkedTask=await call('/api/admin/link-sources/remove','POST',{id:'example_source'},admCookie);
+ assert.equal(removeWithLinkedTask.status,200,JSON.stringify(removeWithLinkedTask));
+ assert.equal(sqlite.prepare('SELECT is_active FROM tasks WHERE id=?').get(made.data.id).is_active,0,'Only the task attached to the deleted source must be disabled.');
  assert.equal((await call('/api/admin/tasks/'+made.data.id,'DELETE',{},admCookie)).status,200);
- assert.equal((await call('/api/admin/link-sources/remove','POST',{id:'example_source'},admCookie)).status,200);
  assert.ok(!(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources.some(s=>s.id==='example_source'));
  assert.equal(sqlite.prepare('SELECT value FROM settings WHERE key=?').get('link_source_identity:'+source.id),undefined);
  console.log('PASS: explicit source registration, safe deletion, incomplete source cannot publish.');
