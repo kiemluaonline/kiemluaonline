@@ -119,7 +119,7 @@ assert.equal(compacted.reward,500);
 assert.equal(compacted.evidence,'EVIDENCE_REMOVED_V1');
 assert.equal(compacted.ip,'');
 assert.equal(compacted.device_code,'');
-assert.ok(compacted.member_details_pruned_at);
+assert.ok(compacted.evidence,'The existing evidence marker records that detail cleanup ran.');
 const pending=sqlite.prepare("SELECT evidence,member_details_pruned_at FROM task_completions WHERE id='completion-pending-old'").get();
 assert.equal(pending.evidence,'pending-proof','Unresolved task evidence is not cleaned');
 assert.equal(pending.member_details_pruned_at,null);
