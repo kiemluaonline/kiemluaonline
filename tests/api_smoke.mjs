@@ -3369,11 +3369,21 @@ assert.match(latestAdminClient,/data-action="delete-link-source"/);
  assert.equal((await call('/api/admin/link-sources','POST',{...consumer,id:'bad_host',host:'other.example.org',short_host:'other.example.org',create_url:'https://other.example.org/create?token={token}&url={destination}'},admCookie)).status,400);
  assert.equal((await call('/api/admin/link-sources','POST',{...consumer,id:'bad_chain',shared_secret_id:consumer.id},admCookie)).status,400);
  assert.equal((await call('/api/admin/link-sources','POST',{...owner,profile_method:'developer',shared_secret_id:owner.id},admCookie)).status,200);
- assert.equal((await call('/api/admin/link-sources/remove','POST',{id:owner.id},admCookie)).status,409);
+ const removeOwner=await call('/api/admin/link-sources/remove','POST',{id:owner.id},admCookie);
+ assert.equal(removeOwner.status,200,JSON.stringify(removeOwner));
+ assert.equal(removeOwner.data.preserved_shared_secret,true);
+ assert.ok(sqlite.prepare('SELECT key FROM settings WHERE key=?').get('link_secret_owner:'+owner.id));
+ const afterOwnerRemoval=(await call('/api/admin/link-sources','GET',undefined,admCookie)).data.sources;
+ for(const id of ['share_user','share_user2','share_user3','share_user4']){
+  const remaining=afterOwnerRemoval.find(s=>s.id===id);
+  assert.ok(remaining,'Shared consumer disappeared: '+id);
+  assert.equal(remaining.secret_name,'LINK_PROVIDER_TOKEN_SHARE_OWNER');
+  assert.equal(remaining.create_ready,true,'Shared consumer must remain usable after owner removal.');
+ }
  const oldClient={...consumer};delete oldClient.shared_secret_id;
  assert.equal((await call('/api/admin/link-sources','POST',oldClient,admCookie)).data.source.secret_name,'LINK_PROVIDER_TOKEN_SHARE_OWNER');
  assert.equal((await call('/api/admin/link-sources','POST',{...consumer,shared_secret_id:''},admCookie)).data.source.secret_name,'LINK_PROVIDER_TOKEN_SHARE_USER');
- console.log('PASS: shared Secret settings, protected owner, backwards compatibility and independent source IDs.');
+ console.log('PASS: deleting a credential owner preserves shared dependents, backwards compatibility and independent source IDs.');
 }
 
 {
