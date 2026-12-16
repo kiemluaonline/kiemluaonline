@@ -3303,26 +3303,14 @@ export default {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
       env.DB.prepare(`UPDATE task_completions SET
-        evidence=CASE WHEN evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN evidence ELSE ? END,
-        ip='',device_code=''
+        evidence=CASE WHEN evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN evidence ELSE ? END
         WHERE id IN (
           SELECT c.id FROM task_completions c JOIN users u ON u.id=c.user_id
           WHERE u.role='member' AND c.status IN ('approved','rejected')
             AND c.created_at<datetime('now','-7 days')
-            AND (c.evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') OR c.ip<>'' OR c.device_code<>'')
+            AND c.evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1')
           ORDER BY c.created_at,c.id LIMIT 5000
         )`).bind(PROOF_REMOVED_MARKER),
-      env.DB.prepare(`UPDATE task_attempts SET captcha_a=0,captcha_b=0,available_at=0,expires_at=0,ip='',device_code=''
-        WHERE id IN (
-          SELECT a.id FROM task_attempts a
-          JOIN task_completions c ON c.id=a.consumed_by
-          JOIN users u ON u.id=a.user_id AND u.role='member'
-          JOIN tasks t ON t.id=a.task_id
-          WHERE t.category='link' AND c.status IN ('approved','rejected')
-            AND c.created_at<datetime('now','-7 days')
-            AND (a.captcha_a<>0 OR a.captcha_b<>0 OR a.ip<>'' OR a.device_code<>'' OR a.available_at<>0 OR a.expires_at<>0)
-          ORDER BY a.created_at,a.id LIMIT 5000
-        )`),
       env.DB.prepare(`DELETE FROM shop_order_events WHERE rowid IN (
         SELECT e.rowid FROM shop_order_events e JOIN shop_orders o ON o.id=e.order_id
         JOIN users u ON u.id=o.user_id AND u.role='member'
