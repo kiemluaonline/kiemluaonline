@@ -131,4 +131,45 @@ assert.ok(sqlite.prepare("SELECT id FROM wallet_entries WHERE id='wallet-old'").
 assert.ok(sqlite.prepare("SELECT id FROM withdrawals WHERE id='withdraw-old-paid'").get(),'Admin withdrawal audit row is retained');
 assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='link_race_paid:race-2026'").get(),'Member prize history is retained permanently');
 assert.ok(sqlite.prepare("SELECT id FROM wallet_entries WHERE id='race-prize'").get(),'Link race prize ledger is retained permanently');
-assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM task_order_events").get()?.n,undefined); // no accidental table alias assumptions
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM shop_order_events WHERE order_id='shop-old-done'").get().n,0,
+ 'Closed shop event details are actually deleted after seven days');
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM shop_order_events WHERE order_id='shop-old-open'").get().n,1,
+ 'Open shop order events remain until the order is resolved');
+assert.equal(sqlite.prepare("SELECT card_payload_encrypted FROM card_redemptions WHERE id='card-old-done'").get().card_payload_encrypted,'',
+ 'Delivered encrypted card details are actually deleted after seven days');
+assert.ok(sqlite.prepare("SELECT id FROM shop_orders WHERE id='shop-old-done'").get(),
+ 'Admin shop order record remains available');
+assert.ok(sqlite.prepare("SELECT id FROM shop_requests WHERE id='request-old-done'").get(),
+ 'Admin shop request record remains available');
+assert.equal(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_reply:request-old-done'").get(),undefined,
+ 'Old member-only request reply detail is deleted');
+assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_direct:request-old-open'").get(),
+ 'Open product request detail remains available');
+
+const afterCleanupHistory=await (await request('/api/history')).json();
+assert.deepEqual(afterCleanupHistory.completions.map(x=>x.id).sort(),['completion-pending-old','completion-recent']);
+const shopOrders=await (await request('/api/shop/orders')).json();
+assert.deepEqual(shopOrders.orders.map(x=>x.id),['shop-old-open'],
+ 'Members keep open orders but no longer see closed order details after seven days');
+const cardHistory=await (await request('/api/card-redemptions')).json();
+assert.deepEqual(cardHistory.redemptions.map(x=>x.id),['card-old-open'],
+ 'Members keep pending card requests but old delivered details expire');
+const shopHistory=await (await request('/api/shop')).json();
+assert.deepEqual(shopHistory.requests.map(x=>x.id),['request-old-open'],
+ 'Members keep pending product requests but old completed request details expire');
+
+const auditResponse=await request('/api/admin/reward-audit',adminCookie);
+assert.equal(auditResponse.status,200);
+const audit=await auditResponse.json();
+assert.equal(audit.totals.records,1,'Admin reward audit still finds the old approved task');
+assert.equal(audit.records[0].record_id,'completion-old');
+assert.equal(audit.records[0].source_id,'source-old',
+ 'Admin reward audit uses the source snapshot from the original attempt, not a later task setting');
+const adminWithdrawals=await (await request('/api/admin/withdrawals',adminCookie)).json();
+assert.ok(adminWithdrawals.withdrawals.some(x=>x.id==='withdraw-old-paid'),
+ 'Admin can still query old paid withdrawal evidence');
+
+const finalOverview=await (await request('/api/member-overview')).json();
+assert.equal(finalOverview.total,3,'Lifetime total remains unchanged after cleanup');
+assert.equal(finalOverview.approved,2,'Lifetime approved total remains unchanged after cleanup');
+console.log('PASS: 7-day member detail cleanup, lifetime totals, Admin partner audit, financial ledger and Link Race prize history.');
