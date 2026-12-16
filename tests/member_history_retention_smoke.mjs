@@ -155,7 +155,7 @@ assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='shop_request_direc
  'Open product request detail remains available');
 
 const afterCleanupHistory=await (await request('/api/history')).json();
-assert.deepEqual(afterCleanupHistory.completions.map(x=>x.id).sort(),['completion-pending-old','completion-recent']);
+assert.deepEqual(afterCleanupHistory.completions.map(x=>x.id).sort(),['completion-late-review','completion-pending-old','completion-recent']);
 const shopOrders=await (await request('/api/shop/orders')).json();
 assert.deepEqual(shopOrders.orders.map(x=>x.id),['shop-old-open'],
  'Members keep open orders but no longer see closed order details after seven days');
