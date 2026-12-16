@@ -3299,14 +3299,17 @@ export default {
     // để Admin tra cứu/đối soát và để bộ đếm trọn đời không bị giảm.
     // Chuyển bằng chứng Gmail cũ sang khóa chống gửi trùng trước khi xóa chi tiết.
     await retainLegacyGmailPairs(env,
-      "status IN ('approved','rejected') AND created_at<datetime('now','-7 days') AND member_details_pruned_at IS NULL AND user_id IN (SELECT id FROM users WHERE role='member')",[]);
+      "status IN ('approved','rejected') AND created_at<datetime('now','-7 days') AND evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') AND user_id IN (SELECT id FROM users WHERE role='member')",[]);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),
-      env.DB.prepare(`UPDATE task_completions SET evidence=?,ip='',device_code='',member_details_pruned_at=CURRENT_TIMESTAMP
+      env.DB.prepare(`UPDATE task_completions SET
+        evidence=CASE WHEN evidence IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') THEN evidence ELSE ? END,
+        ip='',device_code=''
         WHERE id IN (
           SELECT c.id FROM task_completions c JOIN users u ON u.id=c.user_id
           WHERE u.role='member' AND c.status IN ('approved','rejected')
-            AND c.created_at<datetime('now','-7 days') AND c.member_details_pruned_at IS NULL
+            AND c.created_at<datetime('now','-7 days')
+            AND (c.evidence NOT IN ('EVIDENCE_REMOVED_V1','ADMIN_REVIEW_CLEARED_V1') OR c.ip<>'' OR c.device_code<>'')
           ORDER BY c.created_at,c.id LIMIT 5000
         )`).bind(PROOF_REMOVED_MARKER),
       env.DB.prepare(`UPDATE task_attempts SET captcha_a=0,captcha_b=0,available_at=0,expires_at=0,ip='',device_code=''
