@@ -1722,12 +1722,12 @@ async function handler(req, env) {
       env.DB.prepare("SELECT COUNT(*) AS n FROM task_attempts WHERE user_id=? AND "+active).bind(me.id,at).first(),
       env.DB.prepare("SELECT date(created_at,'+7 hours') AS day,SUM(amount) AS lua FROM wallet_entries WHERE user_id=? AND amount>0 AND reference_type IN ('task','pubcrypto_task','referral','checkin','shop_order','link_race') AND date(created_at,'+7 hours') BETWEEN ? AND ? GROUP BY day").bind(me.id,first,today).all(),
       env.DB.prepare(`SELECT title,status,created_at,category FROM (
-        SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=?
+        SELECT t.title,c.status,c.created_at,t.category FROM task_completions c JOIN tasks t ON t.id=c.task_id WHERE c.user_id=? AND c.created_at>=datetime('now','-7 days')
         UNION ALL
         SELECT t.title,'in_progress',a.created_at,t.category FROM task_attempts a JOIN tasks t ON t.id=a.task_id WHERE a.user_id=? AND ${active}
       ) ORDER BY created_at DESC LIMIT 5`).bind(me.id,me.id,at).all(),getSettings(env),
       env.DB.prepare(`SELECT COUNT(*) total,COUNT(CASE WHEN status='approved' THEN 1 END) approved,COUNT(CASE WHEN status='pending' THEN 1 END) pending FROM (${PUBCRYPTO_REVIEW_SQL}) WHERE user_id=?`).bind(me.id).first(),
-      env.DB.prepare(`SELECT title,status,created_at,'link' category FROM (${PUBCRYPTO_REVIEW_SQL}) WHERE user_id=? ORDER BY created_at DESC LIMIT 5`).bind(me.id).all()
+      env.DB.prepare(`SELECT title,status,created_at,'link' category FROM (${PUBCRYPTO_REVIEW_SQL}) WHERE user_id=? AND created_at>=datetime('now','-7 days') ORDER BY created_at DESC LIMIT 5`).bind(me.id).all()
     ]);
     const byDay=new Map(earnings.results.map(r=>[r.day,Number(r.lua)||0]));
     const days=Array.from({length:7},(_,i)=>{const day=vnDay(at-(6-i)*DAY);return {day,lua:byDay.get(day)||0};});
@@ -3303,6 +3303,7 @@ export default {
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'link_view_retry:%' AND NOT EXISTS(SELECT 1 FROM task_completions c WHERE c.id=substr(settings.key,17) AND c.status='pending' AND c.created_at>=datetime('now','-72 hours'))"),
       env.DB.prepare("DELETE FROM task_attempts WHERE created_at<datetime('now','-7 days') AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id=task_attempts.task_id AND t.category='link')"),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'link_source_issued:%' AND NOT EXISTS(SELECT 1 FROM task_attempts a WHERE a.id=substr(settings.key,20) AND a.created_at>=datetime('now','-2 days'))"),
+      env.DB.prepare("UPDATE task_completions SET evidence='' WHERE status IN ('approved','rejected') AND COALESCE(reviewed_at,created_at)<datetime('now','-7 days') AND evidence<>''"),
       env.DB.prepare("DELETE FROM risk_events WHERE created_at<datetime('now','-90 days')"),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'link_preflight_stats:%' AND substr(key,22,10)<?").bind(vnDay(now()-90*DAY)),
       env.DB.prepare("DELETE FROM settings WHERE key LIKE 'google_oauth_flow:%' AND json_extract(value,'$.expires')<?").bind(now()),
