@@ -3763,7 +3763,17 @@ if(act==='toggle-menu'){setMenuOpen(!app.querySelector('.layout.menu-open'));ret
   if(act==='view-fraud-account'){await showFraudAccount(el.dataset.id);return;}
 
   if(act==='checkin'){await api('/api/checkin','POST',{});toast('Điểm danh thành công.');await afterAction('benefits');return;}
-  if(act==='delete-link-source'){if(!await localizedConfirm('Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.'))return;await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});toast('Đã xóa nguồn.');await navigate('admin-sources');return;}
+  if(act==='delete-link-source'){
+   const purgeIds=['2ktraffic','lentop','link4m','link999','traffictop'];
+   const purgeGroup=purgeIds.includes(String(el.dataset.id||'').toLowerCase());
+   const prompt=purgeGroup
+    ?'Xóa hẳn 5 nguồn 2ktraffic, Lentop, Link4m, Link999 và TrafficTop? Nhiệm vụ đang dùng các nguồn này sẽ bị ngừng. Cấu hình và dữ liệu phiên riêng của 5 nguồn sẽ bị xóa; lịch sử hoàn thành, số dư Lúa và giao dịch thành viên vẫn giữ nguyên.'
+    :'Xóa nguồn '+el.dataset.name+'? Chỉ xóa được nguồn chưa gắn với nhiệm vụ hoặc phiên đã tạo.';
+   if(!await localizedConfirm(prompt))return;
+   await api('/api/admin/link-sources/remove','POST',{id:el.dataset.id});
+   toast(purgeGroup?'Đã xóa nhóm 5 nguồn không còn sử dụng.':'Đã xóa nguồn.');
+   await navigate('admin-sources');return;
+  }
   if(act==='add-link-source'){
    if(state.view!=='admin-sources'){if(!await localizedConfirm('Mở trang Nguồn API? Nội dung nhiệm vụ chưa lưu sẽ không được giữ.'))return;await navigate('admin-sources');}
    const panel=document.getElementById('new-link-source');if(panel){panel.hidden=false;for(const other of app.querySelectorAll('[data-source-entry]'))if(other!==panel)other.open=false;panel.open=true;panel.scrollIntoView({block:'start'});}return;
