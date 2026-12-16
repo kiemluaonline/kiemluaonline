@@ -125,7 +125,7 @@ export async function shopAPI(req, env, H) {
     const user = await auth(req,env);
     const [products, requests, contacts, guides] = await Promise.all([
       db.prepare(`SELECT id,title,description,link,category,created_at,${productImageColumn} FROM shop_products WHERE is_active=1 ORDER BY created_at DESC LIMIT 100`).all(),
-      db.prepare("SELECT r.id,r.code,r.note,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,CASE WHEN a.key IS NOT NULL THEN 'Sản phẩm theo yêu cầu' ELSE p.title END AS product_title,COALESCE(a.value,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END) AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id WHERE r.user_id=? ORDER BY CASE WHEN r.status IN ('ready','rejected') AND r.seen_at IS NULL THEN 0 ELSE 1 END,r.created_at DESC LIMIT 60").bind(user.id).all(),
+      db.prepare("SELECT r.id,r.code,r.note,CASE WHEN d.key IS NOT NULL THEN 'web' ELSE r.channel END AS channel,d.value AS requested_link,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed,r.status,r.product_id,r.created_at,r.updated_at,r.seen_at,CASE WHEN a.key IS NOT NULL THEN 'Sản phẩm theo yêu cầu' ELSE p.title END AS product_title,COALESCE(a.value,CASE WHEN p.is_active=1 THEN p.link ELSE NULL END) AS product_link FROM shop_requests r LEFT JOIN shop_products p ON p.id=r.product_id LEFT JOIN settings d ON d.key='shop_request_direct:'||r.id LEFT JOIN settings a ON a.key='shop_request_reply:'||r.id LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id WHERE r.user_id=? AND (r.status='pending' OR r.updated_at>=datetime('now','-7 days')) ORDER BY CASE WHEN r.status IN ('ready','rejected') AND r.seen_at IS NULL THEN 0 ELSE 1 END,r.created_at DESC LIMIT 60").bind(user.id).all(),
       shopContacts(),guideImages()
     ]);
     return json({products:products.results,requests:requests.results,contacts,showcase_url:contacts.showcase_url,guide_images:guides});
@@ -133,8 +133,8 @@ export async function shopAPI(req, env, H) {
   if (path === '/api/shop/alerts' && method === 'GET') {
     const user = await auth(req,env);
     const [count,items]=await Promise.all([
-      db.prepare("SELECT COUNT(*) AS n FROM shop_requests WHERE user_id=? AND status IN ('ready','rejected') AND seen_at IS NULL").bind(user.id).first(),
-      db.prepare("SELECT r.id,r.code,r.status,r.updated_at,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed FROM shop_requests r LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id WHERE r.user_id=? AND r.status IN ('ready','rejected') AND r.seen_at IS NULL ORDER BY r.updated_at DESC,r.id DESC LIMIT 12").bind(user.id).all()
+      db.prepare("SELECT COUNT(*) AS n FROM shop_requests WHERE user_id=? AND status IN ('ready','rejected') AND updated_at>=datetime('now','-7 days') AND seen_at IS NULL").bind(user.id).first(),
+      db.prepare("SELECT r.id,r.code,r.status,r.updated_at,CASE WHEN sc.key IS NOT NULL THEN 1 ELSE 0 END AS showcase_confirmed FROM shop_requests r LEFT JOIN settings sc ON sc.key='shop_request_showcase:'||r.id WHERE r.user_id=? AND r.status IN ('ready','rejected') AND r.updated_at>=datetime('now','-7 days') AND r.seen_at IS NULL ORDER BY r.updated_at DESC,r.id DESC LIMIT 12").bind(user.id).all()
     ]);
     return json({unread:Number(count?.n||0),items:items.results});
   }
