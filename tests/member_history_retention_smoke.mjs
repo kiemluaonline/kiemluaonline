@@ -125,7 +125,11 @@ const pending=sqlite.prepare("SELECT evidence,member_details_pruned_at FROM task
 assert.equal(pending.evidence,'pending-proof','Unresolved task evidence is not cleaned');
 assert.equal(pending.member_details_pruned_at,null);
 const attempt=sqlite.prepare("SELECT captcha_a,captcha_b,ip,device_code,consumed_by FROM task_attempts WHERE id='attempt-old'").get();
-assert.deepEqual(attempt,{captcha_a:0,captcha_b:0,ip:'',device_code:'',consumed_by:'completion-old'});
+assert.equal(attempt.captcha_a,0);
+assert.equal(attempt.captcha_b,0);
+assert.equal(attempt.ip,'');
+assert.equal(attempt.device_code,'');
+assert.equal(attempt.consumed_by,'completion-old');
 assert.ok(sqlite.prepare("SELECT key FROM settings WHERE key='link_source_attempt:attempt-old'").get(),'Provider attempt snapshot remains available to Admin');
 assert.ok(sqlite.prepare("SELECT id FROM wallet_entries WHERE id='wallet-old'").get(),'Financial ledger is never deleted');
 assert.ok(sqlite.prepare("SELECT id FROM withdrawals WHERE id='withdraw-old-paid'").get(),'Admin withdrawal audit row is retained');
