@@ -113,7 +113,7 @@ assert.equal(memberOverview.approved,2,'Lifetime approved total remains unchange
 
 await worker.scheduled({cron:'0 2 * * *'},env);
 
-const compacted=sqlite.prepare("SELECT id,status,reward,evidence,ip,device_code,member_details_pruned_at FROM task_completions WHERE id='completion-old'").get();
+const compacted=sqlite.prepare("SELECT id,status,reward,evidence,ip,device_code FROM task_completions WHERE id='completion-old'").get();
 assert.equal(compacted.status,'approved');
 assert.equal(compacted.reward,500);
 assert.equal(compacted.evidence,'EVIDENCE_REMOVED_V1');
